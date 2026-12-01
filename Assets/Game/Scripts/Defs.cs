@@ -43,6 +43,8 @@ namespace RTS
         /// <summary>A dash shorter than this is refused as "No room to dash".</summary>
         public const float MinDashDistance = 0.5f;
         public const string StopResearchHotkey = "V";
+        /// <summary>A phased unit only re-emerges in a cell that opens onto at least this many free cells (not a walled-in pocket).</summary>
+        public const int PhaseExitRoom = 30;
     }
 
     /// <summary>A two-level research line. Index 0 of each array is level 1.</summary>
@@ -109,6 +111,8 @@ namespace RTS
         public float fieldRadius;
         /// <summary>Ore per second this turns out of lattice debris once complete (the Seamkin's Sounding Posts).</summary>
         public float resonanceOre;
+        /// <summary>Total ore of debris one structure can turn out before its pile is used up (0: none).</summary>
+        public float debrisPool;
         public bool IsTurret => damage > 0f;
     }
 
@@ -269,7 +273,7 @@ namespace RTS
             Add(f, new UnitDef { id = "bourdon", model = "Models/Thornwild/GreenSpikyBlob", modelTint = shade, name = "Bourdon", role = UnitRole.Heavy, ore = 150, flux = 75, supply = 3, buildTime = 26, hp = 245, armor = 2, armorType = ArmorType.Armored, speed = 2.6f, damage = 16, range = 5.5f, cooldown = 1.5f, hasBonus = true, bonusDamage = 10, bonusVs = ArmorType.Armored, radius = 0.85f, vision = 10, shape = Shape.Sphere, scale = new Vector3(1.6f, 1.2f, 1.6f), hotkey = "Q", description = "A great low voice given a body. Bonus damage against armored targets." });
 
             Add(f, new BuildingDef { id = "quietfold", model = "Models/Kenney/meteor_half", modelTint = shade, name = "Quietfold", ore = 400, buildTime = 55, hp = 1500, armor = 1, size = 4, supplyProvided = 12, dropOff = true, trains = { "carder" }, height = 2.2f, shape = Shape.Sphere, fieldRadius = 11f, hotkey = "Q", description = "Main base: a fold held open in the Seam. Trains Carders, receives resources and projects a resonance field." });
-            Add(f, new BuildingDef { id = "sounding_post", model = "Models/Kenney/rock_tallB", modelTint = shade, name = "Sounding Post", ore = 100, buildTime = 18, hp = 380, armor = 1, size = 2, supplyProvided = 8, height = 1.8f, shape = Shape.Cylinder, fieldRadius = 8f, resonanceOre = 0.2f, hotkey = "W", description = "Adds 8 supply, projects a resonance field and slowly turns lattice debris into ore." });
+            Add(f, new BuildingDef { id = "sounding_post", model = "Models/Kenney/rock_tallB", modelTint = shade, name = "Sounding Post", ore = 100, buildTime = 18, hp = 380, armor = 1, size = 2, supplyProvided = 8, height = 1.8f, shape = Shape.Cylinder, fieldRadius = 8f, resonanceOre = 0.2f, debrisPool = 300f, hotkey = "W", description = "Adds 8 supply, projects a resonance field and slowly turns lattice debris into ore." });
             Add(f, new BuildingDef { id = "tenter", model = "Models/Kenney/hangar_roundGlass", modelTint = shade, name = "Tenter", ore = 150, buildTime = 36, hp = 1000, armor = 1, size = 3, trains = { "thrum", "purl" }, height = 1.5f, hotkey = "E", description = "Draws Thrums and Purls out of the Seam." });
             Add(f, new BuildingDef { id = "belfry", model = "Models/Kenney/rock_tallA", modelTint = shade, name = "Belfry", ore = 150, flux = 100, buildTime = 42, hp = 1100, armor = 1, size = 3, trains = { "bourdon" }, requires = "tenter", height = 2.6f, shape = Shape.Cylinder, hotkey = "R", description = "Calls Bourdons and researches upgrades. Needs a Tenter." });
             Add(f, new BuildingDef { id = "knell", model = "Models/Kenney/turret_double", modelTint = shade, name = "Knell", ore = 100, buildTime = 22, hp = 380, armor = 1, size = 2, damage = 10, range = 6.5f, cooldown = 0.9f, height = 2f, shape = Shape.Cylinder, hotkey = "T", description = "A struck note that carries. Defends what the fields hold." });

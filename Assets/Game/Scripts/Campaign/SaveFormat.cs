@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace RTS
 {
-    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered, salvaged; public int unitsBuilt, unitsLost, kills; public int[] upgrades; }
+    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered, salvaged, oreFromDebris; public int unitsBuilt, unitsLost, kills; public int[] upgrades; }
 
     [Serializable]
     public class UnitSave
@@ -42,6 +42,8 @@ namespace RTS
         public float rallyX, rallyZ;
         public int rallyNodeX = -1, rallyNodeY = -1;
         public List<string> queue = new List<string>();
+        /// <summary>Ore a Sounding Post has already turned out of its debris pile (0 in saves from before the pile, which load full).</summary>
+        public float debrisUsed;
     }
 
     [Serializable] public class ResourceSave { public int type, cellX, cellY, amount; public bool seen; }
@@ -123,6 +125,7 @@ namespace RTS
             foreach (var b in s.buildings)
             {
                 if (b == null || string.IsNullOrEmpty(b.def) || b.owner < 0 || b.owner >= s.players.Count) return "The save has a structure with a bad owner or type.";
+                if (!Finite(b.debrisUsed) || b.debrisUsed < 0f) return "The save has a structure with a bad debris pile.";
                 b.queue ??= new List<string>();
             }
             foreach (var r in s.resources) if (r == null || r.amount < 0) return "The save has a bad resource node.";

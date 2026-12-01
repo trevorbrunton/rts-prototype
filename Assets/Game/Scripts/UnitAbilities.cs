@@ -24,7 +24,9 @@ namespace RTS
         // Phasing: in the Seam (untargetable, can't attack) and drifting toward phaseTo until phaseLeft runs out
         bool phased;
         float phaseLeft;
-        Vector3 phaseTo;
+        Vector3 phaseTo, phaseFrom;
+        /// <summary>A cell a phased unit may come out in: free, and not a pocket walled in by rock or structures.</summary>
+        static readonly System.Func<Vector2Int, bool> OpenExit = c => World.I.grid.HasWayOut(c, AbilityTuning.PhaseExitRoom);
         GameObject phaseWisp;
         // resonance fields: whether this unit stands in one of its owner's fields, rechecked a few times a second
         bool inField;
@@ -63,6 +65,8 @@ namespace RTS
         public float Range => AbilityRules.AttackRange(def, anchored);
         /// <summary>Current damage per shot including weapons research and a resonance field.</summary>
         public float Damage => UpgradeRules.Damage(def, owner.WeaponLevel) * FieldRules.DamageFactor(owner.faction, inField);
+        /// <summary>Current bonus damage against its bonus armour type, boosted by a resonance field like the rest of the shot.</summary>
+        public float BonusDamage => def.bonusDamage * FieldRules.DamageFactor(owner.faction, inField);
         float Speed => def.speed * (slowTimer > 0f ? slowFactor : 1f);
 
         // ---------- Checks ----------
@@ -143,10 +147,10 @@ namespace RTS
             var grid = World.I.grid;
             if (a.kind == AbilityKind.Phase)
             {
-                // the Seam passes under rocks and structures; it only has to come out somewhere open
+                // the Seam passes under rocks and structures; it only has to come out somewhere open, within its range:
+                // a blocked end moves back along the line toward the start
                 Vector3 to = AbilityRules.PhaseEnd(Pos, point, a.range, World.I.width, World.I.height);
-                var cell = grid.WorldToCell(to);
-                if (grid.IsBlocked(cell)) to = MapGrid.CellCenter(grid.NearestFree(cell, 8));
+                to = AbilityRules.PhaseLanding(Pos, to, OpenExit);
                 Pay(a);
                 StartPhase(to, a.duration);
                 return true;
@@ -266,6 +270,7 @@ namespace RTS
             Stop();
             phased = true;
             phaseLeft = seconds;
+            phaseFrom = new Vector3(Pos.x, 0f, Pos.z);
             phaseTo = new Vector3(to.x, 0f, to.z);
             slowTimer = 0f;
             ShowPhased(true);
@@ -275,6 +280,12 @@ namespace RTS
 
         void Emerge()
         {
+            // something built over the spot meanwhile, or the time ran out over rock: come out on the way back instead
+            if (!OpenExit(World.I.grid.WorldToCell(Pos)))
+            {
+                Vector3 p = AbilityRules.PhaseLanding(phaseFrom, Pos, OpenExit);
+                transform.position = new Vector3(p.x, transform.position.y, p.z);
+            }
             phased = false; phaseLeft = 0f; moving = false;
             ShowPhased(false);
             // an order given while in the Seam starts now, from where it came out
@@ -301,6 +312,7 @@ namespace RTS
             to.x = Mathf.Clamp(to.x, 0.5f, w.width - 0.5f); to.z = Mathf.Clamp(to.z, 0.5f, w.height - 0.5f);
             phased = true;
             phaseLeft = Mathf.Min(secondsLeft, a.duration);
+            phaseFrom = new Vector3(Pos.x, 0f, Pos.z);   // where it went in isn't saved: the way back runs to where it is now
             phaseTo = new Vector3(to.x, 0f, to.z);
             ShowPhased(true);
         }
@@ -316,6 +328,8 @@ namespace RTS
         void TickPhase(float dt)
         {
             phaseLeft -= dt;
+            // a structure placed on the exit mid-phase: pick a new exit on the way back
+            if (World.I.grid.IsBlockedWorld(phaseTo)) phaseTo = AbilityRules.PhaseLanding(phaseFrom, phaseTo, OpenExit);
             Vector3 to = phaseTo - Pos; to.y = 0f;
             float d = to.magnitude;
             if (d > 0.01f)
@@ -436,7 +450,7 @@ namespace RTS
             foreach (var u in World.I.units)
                 if (u != mainTarget && u.alive && u.Targetable && u.owner != owner && Dist2D(u.Pos, c) - u.radius <= a.radius) hits.Add(u);
             if (hits.Count > 0) Fx.Play(FxType.Explosion, c + Vector3.up * 0.4f, owner.color, a.radius * 0.5f, 6);
-            foreach (var u in hits) u.TakeDamage(ComputeDamage(baseDamage * a.amount, def.hasBonus, def.bonusDamage * a.amount, def.bonusVs, u), this);
+            foreach (var u in hits) u.TakeDamage(ComputeDamage(baseDamage * a.amount, def.hasBonus, BonusDamage * a.amount, def.bonusVs, u), this);
             hits.Clear();
         }
     }

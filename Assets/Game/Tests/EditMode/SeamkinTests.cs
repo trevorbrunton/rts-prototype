@@ -142,13 +142,38 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void SoundingPostsSlowlyTurnDebrisIntoOre()
+        public void OnlySoundingPostsTurnDebrisIntoOre()
         {
-            Assert.Greater(S.Building(S.supply).resonanceOre, 0f);
-            Assert.Less(S.Building(S.supply).resonanceOre, 1f, "a trickle, not a second economy");
+            var post = S.Building(S.supply);
+            Assert.Greater(post.resonanceOre, 0f);
+            Assert.Less(post.resonanceOre, 1f, "a trickle, not a second economy");
+            Assert.That(post.debrisPool, Is.InRange(200f, 400f), "each post holds a finite pile of debris");
             foreach (var f in Factions.All)
                 foreach (var b in f.buildings.Values)
-                    if (b.id != S.supply) Assert.AreEqual(0f, b.resonanceOre, b.id);
+                    if (b.id != S.supply) { Assert.AreEqual(0f, b.resonanceOre, b.id); Assert.AreEqual(0f, b.debrisPool, b.id); }
+        }
+
+        [Test]
+        public void SoundingPostsSlowlyTurnAFinitePileOfDebrisIntoOre()
+        {
+            var w = NewWorld();
+            var me = w.players[0];
+            var def = S.Building(S.supply);
+            var post = w.SpawnBuilding(def, me, new Vector2Int(10, 10), true);
+            var site = w.SpawnBuilding(def, me, new Vector2Int(20, 20), false);
+            float ore0 = me.ore;
+
+            post.Step(1f); site.Step(1f);
+            Assert.AreEqual(ore0 + def.resonanceOre, me.ore, 1e-3, "one second of trickle from the finished post only");
+            Assert.AreEqual(def.resonanceOre, me.oreFromDebris, 1e-3, "counted in its own stat");
+            Assert.AreEqual(0f, me.oreGathered, 1e-4, "not counted as mined");
+            Assert.AreEqual(def.debrisPool - def.resonanceOre, post.DebrisLeft, 1e-3);
+
+            for (int i = 0; i < 4000; i++) post.Step(0.5f);
+            Assert.AreEqual(0f, post.DebrisLeft, 1e-3, "the pile runs out");
+            Assert.AreEqual(def.debrisPool, me.oreFromDebris, 1e-2, "a post gives its pile and no more");
+            Assert.AreEqual(ore0 + def.debrisPool, me.ore, 1e-2);
+            Assert.AreEqual(0f, me.oreGathered, 1e-4);
         }
 
         // ---------- Phasing ----------
@@ -225,6 +250,77 @@ namespace RTS.Tests
             Assert.IsTrue(purl.AbilityReady, "ready again after the cooldown");
         }
 
+        /// <summary>Rock (terrain) over cells x0..x0+n-1, y0..y0+n-1.</summary>
+        static void Rock(World w, int x0, int y0, int n) => w.grid.SetRect(x0, y0, n, n, 1);
+
+        static void AssertCameOutOpen(World w, Unit u, Vector3 from, float range)
+        {
+            Assert.IsFalse(u.Phased);
+            Assert.IsFalse(w.grid.IsBlockedWorld(u.Pos), "re-emerged on open ground, at " + u.Pos);
+            Assert.LessOrEqual(Unit.Dist2D(u.Pos, from), range + 0.01f, "never farther than the range");
+            Assert.IsTrue(w.grid.HasWayOut(w.grid.WorldToCell(u.Pos), 30), "not in a pocket it can't walk out of");
+        }
+
+        [Test]
+        public void PhasingIntoTheMiddleOfARockComesOutOnTheWayBackWithinRange()
+        {
+            var w = NewWorld();
+            var a = S.Unit("purl").ability;
+            Rock(w, 10, 16, 8);   // an 8x8 ridge rock, x 10-17
+            var from = new Vector3(5.5f, 0, 20.5f);
+            var purl = w.SpawnUnit(S.Unit("purl"), w.players[0], from);
+            Assert.IsTrue(purl.TryUseAbility(new Vector3(30f, 0, 20.5f), out var why), why);
+            Assert.LessOrEqual(Unit.Dist2D(purl.PhaseTarget, from), a.range + 0.01f, "the exit is chosen within range");
+            Step(purl, a.duration + 0.2f);
+            AssertCameOutOpen(w, purl, from, a.range);
+            Assert.Less(purl.Pos.x, 10f, "back on the near side: the far side is 13 away");
+        }
+
+        [Test]
+        public void PhasingIntoAPocketWalledInByStructuresComesOutWhereItCanWalk()
+        {
+            var w = NewWorld();
+            var a = S.Unit("purl").ability;
+            // a 1-cell pocket at (14,20), walled in by structures
+            w.grid.SetRect(13, 19, 3, 3, 2);
+            w.grid.SetRect(14, 20, 1, 1, 0);
+            var from = new Vector3(6.5f, 0, 20.5f);
+            var purl = w.SpawnUnit(S.Unit("purl"), w.players[0], from);
+            Assert.IsTrue(purl.TryUseAbility(new Vector3(14.5f, 0, 20.5f), out var why), why);
+            Step(purl, a.duration + 0.2f);
+            AssertCameOutOpen(w, purl, from, a.range);
+            Assert.AreNotEqual(new Vector2Int(14, 20), w.grid.WorldToCell(purl.Pos), "not inside the pocket");
+        }
+
+        [Test]
+        public void AStructurePlacedOnTheExitMidPhaseMovesTheExit()
+        {
+            var w = NewWorld();
+            var a = S.Unit("purl").ability;
+            var from = new Vector3(6.5f, 0, 20.5f);
+            var purl = w.SpawnUnit(S.Unit("purl"), w.players[0], from);
+            Assert.IsTrue(purl.TryUseAbility(new Vector3(14.5f, 0, 20.5f), out var why), why);
+            Step(purl, 0.3f);
+            var hq = Factions.Compact.Building(Factions.Compact.hq);
+            w.SpawnBuilding(hq, w.players[1], new Vector2Int(13, 19), true);   // covers the exit
+            Assert.IsTrue(w.grid.IsBlockedWorld(new Vector3(14.5f, 0, 20.5f)));
+            Step(purl, a.duration);
+            AssertCameOutOpen(w, purl, from, a.range);
+        }
+
+        [Test]
+        public void PhaseLandingWalksBackTowardTheStart()
+        {
+            var from = new Vector3(5.5f, 0, 20.5f);
+            // open only left of x = 10
+            var land = AbilityRules.PhaseLanding(from, new Vector3(14.5f, 0, 20.5f), c => c.x < 10);
+            Assert.Less(land.x, 10f);
+            Assert.Greater(land.x, 9f, "the first open cell on the way back, not the start");
+            Assert.AreEqual(20.5f, land.z, 1e-3);
+            var nowhere = AbilityRules.PhaseLanding(from, new Vector3(14.5f, 0, 20.5f), c => false);
+            Assert.AreEqual(from.x, nowhere.x, 1e-3, "nothing open: it comes out where it went in");
+        }
+
         [Test]
         public void PhasingFartherThanItsRangeStopsAtTheRange()
         {
@@ -270,7 +366,60 @@ namespace RTS.Tests
             Assert.AreEqual(20f, outside.hp, 1e-4, "weak outside: no mending");
         }
 
+        [Test]
+        public void TheFieldBoostScalesBonusDamageToo()
+        {
+            var w = NewWorld();
+            var hq = w.SpawnBuilding(S.Building(S.hq), w.players[0], new Vector2Int(5, 5), true);
+            var def = S.Unit("purl");
+            Assert.IsTrue(def.hasBonus && def.bonusVs == ArmorType.Light);
+            var purl = w.SpawnUnit(def, w.players[0], hq.Center + new Vector3(4f, 0, 0));
+            var picket = w.SpawnUnit(Factions.Compact.Unit("picket"), w.players[1], hq.Center + new Vector3(5.2f, 0, 0));
+            purl.Step(0.01f);
+            Assert.IsTrue(purl.InField);
+            float k = 1f + S.fieldDamageBonus;
+            Assert.AreEqual(def.bonusDamage * k, purl.BonusDamage, 1e-4, "the bonus the HUD shows is boosted too");
+            w.RefreshVisionNow();
+            purl.Attack(picket);
+            float hp = picket.hp;
+            Step(purl, 0.3f);
+            float dealt = hp - picket.hp;
+            Assert.AreEqual((def.damage + def.bonusDamage) * k - picket.armor, dealt, 1e-3, "the whole shot is boosted by the field");
+        }
+
+        // ---------- HUD ----------
+
+        [Test]
+        public void HudStatsRoundHalvesUp()
+        {
+            Assert.AreEqual(13, HUD.RoundStat(12.5f), "not banker's rounding");
+            Assert.AreEqual(12, HUD.RoundStat(12.49f));
+            Assert.AreEqual(15, HUD.RoundStat(14.5f));
+            Assert.AreEqual(0, HUD.RoundStat(0f));
+        }
+
         // ---------- three-faction setup ----------
+
+        [Test]
+        public void PickingAFactionInTheMenuPicksItsUsualOpponent()
+        {
+            var go = new GameObject("test gm");
+            var gm = go.AddComponent<GameManager>();
+            gm.PickFaction(1);
+            Assert.AreEqual(1, gm.factionIndex);
+            Assert.AreEqual(SelfPlaySetup.DefaultOpponent(1), gm.enemyFactionIndex, "the Drift meet the Compact, not a mirror");
+            gm.PickFaction(2);
+            Assert.AreEqual(SelfPlaySetup.DefaultOpponent(2), gm.enemyFactionIndex);
+            gm.PickFaction(0);
+            Assert.AreEqual(1, gm.enemyFactionIndex);
+            gm.PickOpponent(2);
+            gm.PickFaction(1);
+            Assert.AreEqual(2, gm.enemyFactionIndex, "an opponent the player picked stays picked");
+            gm.PickOpponent(1);
+            gm.PickFaction(0);
+            Assert.AreEqual(1, gm.enemyFactionIndex, "a mirror the player picked stays too");
+            Object.DestroyImmediate(go);
+        }
 
         [Test]
         public void SkirmishSidesCanBeAnyTwoFactions()
@@ -311,6 +460,14 @@ namespace RTS.Tests
             Assert.IsTrue(AbilityAI.ShouldPhaseEscape(20f, 100f, 2));
             Assert.IsFalse(AbilityAI.ShouldPhaseEscape(20f, 100f, 0), "nothing to escape from");
             Assert.IsFalse(AbilityAI.ShouldPhaseEscape(80f, 100f, 3), "healthy units stay in the fight");
+        }
+
+        [Test]
+        public void AIHealsOnlyHurtUnitsItCanReach()
+        {
+            Assert.IsTrue(AbilityAI.CanTreat(40f, 100f, true));
+            Assert.IsFalse(AbilityAI.CanTreat(40f, 100f, false), "a phased unit is out of reach in the Seam");
+            Assert.IsFalse(AbilityAI.CanTreat(99.8f, 100f, true), "already at full health (the ability's own test)");
         }
 
         [Test]

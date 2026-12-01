@@ -48,6 +48,9 @@ namespace RTS
             if (messages.Count > 4) messages.RemoveAt(0);
         }
 
+        /// <summary>Rounds a stat for display, halves away from zero (12.5 shows as 13; Mathf.RoundToInt would give 12).</summary>
+        public static int RoundStat(float x) => x >= 0f ? Mathf.FloorToInt(x + 0.5f) : -Mathf.FloorToInt(-x + 0.5f);
+
         public static void ClearMessages() => messages.Clear();
 
         /// <summary>True when a screen position (pixels, origin bottom-left) is over any interactive UI, or a menu is open.</summary>
@@ -256,7 +259,7 @@ namespace RTS
             {
                 int k = i;
                 var f = Factions.All[i];
-                factionBtns[i] = BigChoice(col, f.name, f.tagline + " " + f.traitText, new Vector2(i * (third + 10), y), third, 160, () => gm.factionIndex = k);
+                factionBtns[i] = BigChoice(col, f.name, f.tagline + " " + f.traitText, new Vector2(i * (third + 10), y), third, 160, () => gm.PickFaction(k));
                 factionBtns[i].sub.fontSize = 18;
                 var swatch = UIKit.Image(factionBtns[i].bg.transform, "Swatch", f.color);
                 swatch.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(8, 130), new Vector2(10, 0));
@@ -267,7 +270,7 @@ namespace RTS
             for (int i = 0; i < nf; i++)
             {
                 int k = i;
-                opponentBtns[i] = Small(col, "vs " + Factions.All[i].name, new Vector2(i * (third + 10), y), third, () => gm.enemyFactionIndex = k);
+                opponentBtns[i] = Small(col, "vs " + Factions.All[i].name, new Vector2(i * (third + 10), y), third, () => gm.PickOpponent(k));
             }
             y -= 104f;
 
@@ -1000,7 +1003,7 @@ namespace RTS
 
             if (e is Unit u)
             {
-                selStats.text = "Damage " + Mathf.RoundToInt(u.Damage) + (u.def.hasBonus ? " (+" + u.def.bonusDamage + " vs " + u.def.bonusVs.ToString().ToLower() + ")" : "") + "     Range " + u.Range + "     Speed " + u.def.speed;
+                selStats.text = "Damage " + RoundStat(u.Damage) + (u.def.hasBonus ? " (+" + RoundStat(u.BonusDamage) + " vs " + u.def.bonusVs.ToString().ToLower() + ")" : "") + "     Range " + u.Range + "     Speed " + u.def.speed;
                 if (!u.IsWorker && (u.owner.WeaponLevel > 0 || u.owner.ArmorLevel > 0))
                     selStats.text += "     <color=#ffd27a>Weapons " + u.owner.WeaponLevel + "  Armour " + u.owner.ArmorLevel + "</color>";
                 if (mine)

@@ -93,6 +93,23 @@ namespace RTS
             RenderSettings.ambientLight = new Color(0.45f, 0.47f, 0.52f);
         }
 
+        /// <summary>Whether the player chose an opponent in the menu; until then picking a faction picks its usual opponent.</summary>
+        bool opponentPicked;
+
+        /// <summary>The menu's faction button: also sets the usual opponent (no accidental mirror) unless one was picked.</summary>
+        public void PickFaction(int k)
+        {
+            factionIndex = SelfPlaySetup.ClampFaction(k);
+            if (!opponentPicked) enemyFactionIndex = SelfPlaySetup.DefaultOpponent(factionIndex);
+        }
+
+        /// <summary>The menu's opponent button. The choice then stays when the player changes faction.</summary>
+        public void PickOpponent(int k)
+        {
+            enemyFactionIndex = SelfPlaySetup.ClampFaction(k);
+            opponentPicked = true;
+        }
+
         public FactionDef PlayerFaction => Factions.All[SelfPlaySetup.ClampFaction(factionIndex)];
         public FactionDef EnemyFaction => Factions.All[SelfPlaySetup.ClampFaction(enemyFactionIndex)];
 

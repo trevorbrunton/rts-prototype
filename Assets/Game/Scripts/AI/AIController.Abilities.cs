@@ -181,7 +181,7 @@ namespace RTS
             hurtUnits.Clear(); hurtHp.Clear();
             foreach (var u in army)
             {
-                if (!u.alive || u.hp >= u.maxHp || attackerSet.Contains(u) && plans.Plan == ArmyPlan.Attack) continue;
+                if (!u.alive || !AbilityAI.CanTreat(u.hp, u.maxHp, u.Targetable) || attackerSet.Contains(u) && plans.Plan == ArmyPlan.Attack) continue;
                 if (Unit.Dist2D(u.Pos, homePos) > 30f || EnemyNear(u.Pos, 12f)) continue;
                 hurtUnits.Add(u); hurtHp.Add(new Vector2(u.hp, u.maxHp));
             }

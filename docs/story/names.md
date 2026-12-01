@@ -114,17 +114,18 @@ Vocabulary: music (notes, bells, chords) and cloth (carding, tenter frames, purl
 | Turret | **Knell** | `knell` | A tolled bell | Generic word; none found. |
 | Worker ability | **Darning** | | Mending cloth | None found. |
 | Light ability | **Dissonance** | | | Generic word. |
-| Raider ability | **Phase** (the signature, Phasing) | | | Generic verb, from the outline. Dota 2 has "Phase Shift" and "Phase Boots"; neither is called just Phase. |
+| Raider ability | **Phase** (the signature, Phasing) | | | Generic verb, from the outline. Dota 2 has "Phase Shift" and "Phase Boots"; neither is called just Phase. StarCraft II's Warp Prism has a "Phasing Mode" and Magic: The Gathering has a "phasing" keyword (see below). |
 | Heavy ability | **Toll** | | | Generic. |
 | Weapons research | **Keener Pitch** | | | None found. |
 | Armour research | **Close Weave** | | | None found. Hollow Knight: Silksong uses silk and weaving words, but no ability of this name. |
 
-**Trait (resonance fields):** the Quietfold (radius 11) and every Sounding Post (radius 8) project a field once complete. Seamkin units inside one of their own fields deal 25% more damage and mend 1.5% of their maximum health a second, in combat or out. Outside, they get nothing, and their units are a little frailer than their counterparts. Sounding Posts also turn lattice debris into a trickle of ore (0.2 a second each). Data: `FactionDef.fieldDamageBonus`, `fieldRegenPercent`, `BuildingDef.fieldRadius`, `resonanceOre`; rules in `FieldRules` (`Entity.cs`).
+**Trait (resonance fields):** the Quietfold (radius 11) and every Sounding Post (radius 8) project a field once complete. Seamkin units inside one of their own fields deal 25% more damage and mend 1.5% of their maximum health a second, in combat or out. Outside, they get nothing, and their units are a little frailer than their counterparts. Sounding Posts also turn lattice debris into a trickle of ore (0.2 a second each, from a pile of 300 per post; tracked apart from mined ore). Data: `FactionDef.fieldDamageBonus`, `fieldRegenPercent`, `BuildingDef.fieldRadius`, `resonanceOre`, `debrisPool`; rules in `FieldRules` (`Entity.cs`).
 
 **Phasing:** see the README.
 
 **Models (no new art):** every Seamkin model is one already in the project, shaded pale lilac (`modelTint`) and sized differently: Carder (Quaternius GreenBlob, small), Thrum (Cactoro), Purl (Dino, the one model nothing used), Bourdon (GreenSpikyBlob), Quietfold (Kenney meteor_half), Sounding Post (rock_tallB), Tenter (hangar_roundGlass), Belfry (rock_tallA), Knell (turret_double). **Gap:** they share shapes with the Drift and the Compact and need art of their own.
 
 **For Trevor to decide:**
+- **Phasing.** Kept: it is the signature mechanic from the story outline. Review of story 3b flagged two uses of the word: StarCraft II's Warp Prism has a "Phasing Mode" (it turns into a stationary power field), and Magic: The Gathering has a "phasing" keyword (a permanent briefly drops out of existence). Both are generic uses of a common word, and neither is a faction's signature, so the risk looks low. Rename only if you'd rather avoid the echo.
 - **Sounding Post is both the supply structure and the field.** The worker command card has room for five structures, so a separate field structure would have pushed one off the card. Supply growth now spreads the fields. A separate cheap field post needs a bigger card or a sub-menu.
 - **The campaign still uses the Drift** as chapter 1's raiders. The Seamkin could take that role now that they exist, but the missions were tuned against the Drift.

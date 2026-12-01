@@ -26,7 +26,7 @@ namespace RTS
                 elapsed = w.elapsed,
             };
             foreach (var p in w.players)
-                s.players.Add(new PlayerSave { ore = p.ore, flux = p.flux, oreGathered = p.oreGathered, fluxGathered = p.fluxGathered, unitsBuilt = p.unitsBuilt, unitsLost = p.unitsLost, kills = p.kills, salvaged = p.salvaged, upgrades = (int[])p.upgradeLevel.Clone() });
+                s.players.Add(new PlayerSave { ore = p.ore, flux = p.flux, oreGathered = p.oreGathered, fluxGathered = p.fluxGathered, unitsBuilt = p.unitsBuilt, unitsLost = p.unitsLost, kills = p.kills, salvaged = p.salvaged, oreFromDebris = p.oreFromDebris, upgrades = (int[])p.upgradeLevel.Clone() });
             // research in progress isn't saved: give its cost back in the save so loading never loses resources
             foreach (var b in w.buildings)
             {
@@ -65,7 +65,7 @@ namespace RTS
                 {
                     def = b.def.id, owner = b.owner.id, cellX = b.cell.x, cellY = b.cell.y, hp = b.hp,
                     complete = b.complete, progress = b.progress, prodTimer = b.prodTimer, seen = b.seenByLocal,
-                    hasRally = b.hasRally, rallyX = b.rallyPoint.x, rallyZ = b.rallyPoint.z, paid = b.paid,
+                    hasRally = b.hasRally, rallyX = b.rallyPoint.x, rallyZ = b.rallyPoint.z, paid = b.paid, debrisUsed = b.debrisUsed,
                 };
                 if (b.rallyNode != null && !b.rallyNode.depleted) { bs.rallyNodeX = b.rallyNode.cell.x; bs.rallyNodeY = b.rallyNode.cell.y; }
                 foreach (var q in b.queue) bs.queue.Add(q.id);
@@ -117,6 +117,7 @@ namespace RTS
                 if (bs.hasRally) b.SetRally(new Vector3(bs.rallyX, 0, bs.rallyZ), Node(nodes, bs.rallyNodeX, bs.rallyNodeY));
                 b.seenByLocal = bs.seen;
                 b.paid = bs.paid;
+                b.debrisUsed = Mathf.Clamp(bs.debrisUsed, 0f, def.debrisPool);
                 byCell[cell] = b;
             }
 
@@ -175,7 +176,7 @@ namespace RTS
                 var p = w.players[i]; var ps = s.players[i];
                 p.ore = Mathf.Max(0f, ps.ore); p.flux = Mathf.Max(0f, ps.flux);
                 p.oreGathered = ps.oreGathered; p.fluxGathered = ps.fluxGathered;
-                p.unitsBuilt = ps.unitsBuilt; p.unitsLost = ps.unitsLost; p.kills = ps.kills; p.salvaged = ps.salvaged;
+                p.unitsBuilt = ps.unitsBuilt; p.unitsLost = ps.unitsLost; p.kills = ps.kills; p.salvaged = ps.salvaged; p.oreFromDebris = Mathf.Max(0f, ps.oreFromDebris);
                 // researched upgrade levels (older saves have none); research in progress isn't saved and restarts from zero
                 if (ps.upgrades != null)
                     for (int u = 0; u < p.upgradeLevel.Length && u < ps.upgrades.Length; u++) p.upgradeLevel[u] = Mathf.Max(0, ps.upgrades[u]);

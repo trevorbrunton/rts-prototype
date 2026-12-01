@@ -30,6 +30,9 @@ namespace RTS
     /// <summary>Simple rules for when the AI uses its units' abilities. The controller supplies what each unit sees.</summary>
     public static class AbilityAI
     {
+        /// <summary>Whether a unit can be mended or repaired: hurt (by the ability's own full-health test) and targetable, so not in the Seam.</summary>
+        public static bool CanTreat(float hp, float maxHp, bool targetable) => targetable && hp < maxHp - 0.5f;
+
         /// <summary>Overclock with a target in range, and only with at least half health left after paying for it.</summary>
         public static bool ShouldOverclock(float hp, float maxHp, float hpCost, bool targetInRange) =>
             targetInRange && hp - hpCost >= maxHp * 0.5f;

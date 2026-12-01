@@ -184,18 +184,20 @@ namespace RTS
             hasRally = true; rallyPoint = p; rallyNode = node;
         }
 
-        void Update()
+        /// <summary>Ore this structure has turned out of its debris pile so far (Sounding Posts; saved).</summary>
+        public float debrisUsed;
+        /// <summary>Ore left in its debris pile.</summary>
+        public float DebrisLeft => Mathf.Max(0f, def.debrisPool - debrisUsed);
+
+        void Update() => Step(Time.deltaTime);
+
+        /// <summary>One frame of a structure's own work (also driven by hand in edit-mode tests).</summary>
+        public void Step(float dt)
         {
             if (!alive) return;
-            float dt = Time.deltaTime;
             if (dt <= 0f || !complete) return;
             Regenerate(dt);
-            if (def.resonanceOre > 0f)
-            {
-                // a Sounding Post slowly turns lattice debris into ore (counted as mined)
-                float ore = def.resonanceOre * dt;
-                owner.ore += ore; owner.oreGathered += ore;
-            }
+            TickDebris(dt);
 
             if (queue.Count > 0)
             {
@@ -206,6 +208,19 @@ namespace RTS
 
             if (def.IsTurret) UpdateTurret(dt);
             motion.Tick(false, target != null && World.I.IsValidTarget(this, target) ? target.Pos : (Vector3?)null, dt);
+        }
+
+        /// <summary>
+        /// A Sounding Post slowly turns lattice debris into ore until its own pile runs out, so extra posts can't be
+        /// farmed without end. Counted in oreFromDebris, never as mined ore (self-play stats, campaign ore goals).
+        /// </summary>
+        void TickDebris(float dt)
+        {
+            if (def.resonanceOre <= 0f) return;
+            float ore = Mathf.Min(def.resonanceOre * dt, DebrisLeft);
+            if (ore <= 0f) return;
+            debrisUsed += ore;
+            owner.ore += ore; owner.oreFromDebris += ore;
         }
 
         void SpawnFromQueue()

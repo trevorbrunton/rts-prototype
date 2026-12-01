@@ -202,6 +202,45 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void VersionTwoSavesGetTheEnemyFactionTheyPlayed()
+        {
+            for (int f = 0; f < 2; f++)
+            {
+                var old = OldSave();
+                old.factionIndex = f;
+                // a real version 2 file has no enemyFactionIndex at all
+                string json = System.Text.RegularExpressions.Regex.Replace(SaveCodec.ToJson(old), @"""enemyFactionIndex"":\d+,?", "");
+                StringAssert.DoesNotContain("enemyFactionIndex", json);
+                Assert.IsTrue(SaveCodec.TryParse(json, out var back, out var error), error);
+                Assert.AreEqual(SaveCodec.CurrentVersion, back.version, "2 -> 3 -> 4");
+                Assert.AreEqual(f, back.factionIndex);
+                Assert.AreEqual(1 - f, back.enemyFactionIndex, "a version 2 save played the other of the first two factions");
+                Assert.IsTrue(back.units.TrueForAll(u => u.phaseLeft == 0f && u.abilityCd == 0f));
+            }
+        }
+
+        [Test]
+        public void SoundingPostDebrisIsSavedAndOlderSavesStartWithAFullPile()
+        {
+            var s = Sample();
+            s.buildings.Add(new BuildingSave { def = "sounding_post", owner = 0, cellX = 4, cellY = 4, hp = 100f, complete = true, progress = 1f, debrisUsed = 120f });
+            s.players[0].oreFromDebris = 120f;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual(120f, back.buildings[back.buildings.Count - 1].debrisUsed, 1e-4);
+            Assert.AreEqual(120f, back.players[0].oreFromDebris, 1e-4);
+            // a save from before the pile existed has no field: nothing used yet
+            string json = System.Text.RegularExpressions.Regex.Replace(SaveCodec.ToJson(s), @",?""debrisUsed"":120(\.0)?", "");
+            StringAssert.DoesNotContain("120", json.Substring(json.LastIndexOf("sounding_post", System.StringComparison.Ordinal)));
+            Assert.IsTrue(SaveCodec.TryParse(json, out back, out error), error);
+            Assert.AreEqual(0f, back.buildings[back.buildings.Count - 1].debrisUsed);
+            foreach (var bad in new[] { -1f, float.NaN, float.PositiveInfinity })
+            {
+                s.buildings[s.buildings.Count - 1].debrisUsed = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "debrisUsed " + bad);
+            }
+        }
+
+        [Test]
         public void EveryMigratedIdExistsInAFaction()
         {
             foreach (var pair in SaveMigration.RenamedIds)

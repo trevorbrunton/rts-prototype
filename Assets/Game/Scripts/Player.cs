@@ -27,6 +27,8 @@ namespace RTS
         public float oreGathered, fluxGathered;
         /// <summary>Ore stripped from enemy wrecks (the Drift's salvage trait).</summary>
         public float salvaged;
+        /// <summary>Ore turned out of lattice debris by Sounding Posts (the Seamkin). Kept apart from oreGathered, which is mined ore.</summary>
+        public float oreFromDebris;
 
         public const int MaxSupply = 100;
 

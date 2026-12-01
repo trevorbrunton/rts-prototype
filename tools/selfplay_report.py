@@ -212,6 +212,7 @@ def main():
         cnt = {"win": 0, "lose": 0}
         research = {"win": [], "lose": []}
         salvage = {"win": [], "lose": []}
+        debris = {"win": [], "lose": []}
         for h, s, _ in matches:
             if h["winner"] not in ("p0", "p1"):
                 continue
@@ -225,6 +226,7 @@ def main():
                 r = s[side].get("researched", "0/0").split("/")
                 research[key].append(num(r[0]) + num(r[1]))
                 salvage[key].append(num(s[side].get("salvaged", 0)))
+                debris[key].append(num(s[side].get("debris", 0)))
         types = sorted(set(tot["win"]) | set(tot["lose"]))
         w(f"**The {faction.capitalize()}** ({cnt['win']} wins, {cnt['lose']} losses)")
         w("")
@@ -240,6 +242,9 @@ def main():
             w(f"| upgrade levels researched | {rw:.1f} | {rl:.1f} |")
         if any(salvage["win"]) or any(salvage["lose"]):
             w(f"| ore salvaged | {st.mean(salvage['win']) if salvage['win'] else 0:.0f} | {st.mean(salvage['lose']) if salvage['lose'] else 0:.0f} |")
+        if any(debris["win"]) or any(debris["lose"]):
+            # Sounding Post trickle, kept out of "mined" (which is ore and flux gathered by workers)
+            w(f"| ore from debris | {st.mean(debris['win']) if debris['win'] else 0:.0f} | {st.mean(debris['lose']) if debris['lose'] else 0:.0f} |")
         w("")
 
     # ---- economy curves
