@@ -270,6 +270,7 @@ namespace RTS.Tests
             var ai = new AIController(w, me, foe, p, 3);
             for (int i = 0; i < 6; i++) { w.RefreshVisionNow(); w.RecountSupply(); ai.Tick(3f); }
             StringAssert.Contains("rival=rhee", ai.stats.ToString());
+            Assert.AreNotEqual("opening", ai.stats.plan, "it thought");
             Assert.AreEqual("classic", new AIStats().rival);
             Assert.AreEqual(-1f, new AIStats().firstAttackAt);
         }

@@ -7,7 +7,8 @@ namespace RTS
     /// <summary>
     /// A response curve: maps one input (a power ratio, a share of a target, seconds idle over a limit) to a 0..1 desire.
     /// Linear and Smooth rise from 0 at <see cref="from"/> to 1 at <see cref="to"/> (Smooth eases in and out); Logistic
-    /// is an S around the midpoint whose steepness is <see cref="steep"/>. A curve with from &gt; to falls instead of rising.
+    /// is an S around the midpoint whose steepness is <see cref="steep"/>. A curve with from &gt; to falls instead of rising;
+    /// one with from == to is a rising step at that point.
     /// Plain numbers, so a rival's curves can be tuned like any other profile value.
     /// </summary>
     public struct UtilityCurve
@@ -41,7 +42,8 @@ namespace RTS
             }
         }
 
-        public override string ToString() => shape.ToString().ToLowerInvariant() + "(" + from.ToString("0.##") + ".." + to.ToString("0.##") + ")";
+        public override string ToString() => shape.ToString().ToLowerInvariant() + "(" + from.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + ".." +
+                                             to.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + ")";
     }
 
     /// <summary>
@@ -65,7 +67,7 @@ namespace RTS
         /// <summary>
         /// Picks one of the first <paramref name="count"/> scores. Temperature 0 (or less) takes the best (the first on
         /// a tie); above 0 any option may be picked, the better ones more often (softmax): 0.05 is nearly always the best,
-        /// 0.5 is close to even. Draws exactly one random number when the temperature is above 0, none otherwise.
+        /// 0.5 is close to even. Draws one random number when the temperature is above 0 and there is more than one option, none otherwise.
         /// </summary>
         public static int SoftPick(float[] scores, int count, float temperature, System.Random rng)
         {

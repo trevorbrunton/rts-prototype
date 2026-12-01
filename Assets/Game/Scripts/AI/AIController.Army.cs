@@ -18,6 +18,7 @@ namespace RTS
         readonly IdleClock homeIdle = new IdleClock();
         readonly List<EnemyIntel.KnownStructure> knownStructures = new List<EnemyIntel.KnownStructure>();
         Vector3 attackTarget, raidPoint;
+        Vector3 attackAim;   // the target picked, before any misclick noise moved it
 
         void AddAttacker(Unit u) { if (attackerSet.Add(u)) attackers.Add(u); }
         void ClearAttackers() { attackers.Clear(); attackerSet.Clear(); }
@@ -63,7 +64,8 @@ namespace RTS
                 if (kind == LaunchKind.Push) stats.pushes++;
                 if (stats.firstAttackAt < 0f) stats.firstAttackAt = now;
                 homeIdle.Reset();
-                attackTarget = noise.Misclick(noiseRng, PickAttackTarget(Centroid(home)));
+                attackAim = PickAttackTarget(Centroid(home));
+                attackTarget = noise.Misclick(noiseRng, attackAim);
                 foreach (var u in home) { AddAttacker(u); u.AttackMoveTo(attackTarget); }
                 home.Clear();
                 attackSupply = Mathf.Min(attackSupply + profile.attackSupplyStep, profile.maxAttackSupply);
@@ -107,9 +109,10 @@ namespace RTS
             Vector3 theirMain = default; float farthest = -1f;
             foreach (var k in knownStructures)
                 if (k.def.dropOff) { float d = Unit.Dist2D(k.pos, homePos); if (d > farthest) { farthest = d; theirMain = k.pos; } }
-            float ours = 0f;
-            foreach (var u in army) ours += CombatMath.Power(u.def, u.hp);
+            // the power of the group going: the attack force once out, the army at home when it launches
             bool attacking = plans.Plan == ArmyPlan.Attack;
+            float ours = 0f;
+            foreach (var u in attacking ? attackers : home) ours += CombatMath.Power(u.def, u.hp);
             int best = -1; float bestScore = float.MinValue;
             for (int i = 0; i < knownStructures.Count; i++)
             {
@@ -117,7 +120,7 @@ namespace RTS
                 bool outlying = k.def.dropOff && farthest >= 0f && Unit.Dist2D(k.pos, theirMain) > 10f;
                 float guard = intel.DefenceNear(k.pos, profile.enemyFightRadius, 10f, foeTurretBonus);
                 float score = RivalLogic.TargetScore(rival, k.def.dropOff, outlying, k.def.IsTurret, Unit.Dist2D(from, k.pos), guard, ours,
-                                                     attacking && Unit.Dist2D(k.pos, attackTarget) < 3f);
+                                                     attacking && Unit.Dist2D(k.pos, attackAim) < 3f);
                 if (score > bestScore) { bestScore = score; best = i; }
             }
             return knownStructures[best].pos;
@@ -180,7 +183,8 @@ namespace RTS
                 foreach (var u in attackers) u.MoveTo(rally);
                 return;
             }
-            attackTarget = noise.Misclick(noiseRng, PickAttackTarget(c));
+            attackAim = PickAttackTarget(c);
+            attackTarget = noise.Misclick(noiseRng, attackAim);
             foreach (var u in attackers) if (u.IsIdle) u.AttackMoveTo(attackTarget);
             // reinforcements gathered at home join the push
             if (profile.difficulty != Difficulty.Easy && !threat && home.Count >= 4)

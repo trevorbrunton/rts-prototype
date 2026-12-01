@@ -97,7 +97,8 @@ def quantile(xs, q):
 
 def fun_row(ms):
     """Fun proxies for a group of matches (see the report's Fun section), or None if none has fun data."""
-    fun = [h["fun"] for h, _, _ in ms if h.get("fun")]
+    ms = [m for m in ms if m[0].get("fun")]   # only matches with fun data, so every column counts the same matches
+    fun = [h["fun"] for h, _, _ in ms]
     if not fun:
         return None
     lengths = [num(h.get("time")) for h, _, _ in ms]

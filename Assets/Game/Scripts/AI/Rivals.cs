@@ -153,7 +153,9 @@ namespace RTS
         public float attack, moveOut, push, hold;
 
         public override string ToString() =>
-            "attack=" + attack.ToString("0.00") + " moveOut=" + moveOut.ToString("0.00") + " push=" + push.ToString("0.00") + " hold=" + hold.ToString("0.00");
+            "attack=" + F(attack) + " moveOut=" + F(moveOut) + " push=" + F(push) + " hold=" + F(hold);
+
+        static string F(float x) => x.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>Utility scoring for rivals. Pure rules, no scene: the controller supplies what it knows.</summary>
