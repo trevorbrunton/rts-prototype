@@ -346,6 +346,34 @@ namespace RTS
             yield return null;
         }
 
+        /// <summary>Retry from a checkpoint: a step done marks one, a defeat after it restarts there with that step still done.</summary>
+        IEnumerator CheckpointCheck()
+        {
+            var gm = GameManager.I;
+            Check(gm.StartMission(0), "checkpoint check: mission 1 starts");
+            Time.timeScale = 6f;
+            yield return new WaitForSecondsRealtime(0.3f);
+            Check(!gm.HasCheckpoint, "checkpoint check: none at the start");
+            var first = gm.mission.tracker.Current;
+            Check(first != null && gm.mission.tracker.Complete(first.id), "checkpoint check: the first objective completes");
+            yield return new WaitForSecondsRealtime(0.5f);
+            Check(gm.HasCheckpoint, "checkpoint check: completing an objective marks a checkpoint");
+            int done = gm.mission.tracker.PrimaryDoneCount;
+            foreach (var b in World.I.buildings.ToArray()) if (b.owner == World.I.local) b.Die();
+            yield return WaitForEnd(20f);
+            Check(gm.state == GameState.Ended && !gm.won, "checkpoint check: the mission is lost");
+            Check(gm.RetryFromCheckpoint(), "checkpoint check: retry from the checkpoint");
+            yield return new WaitForSecondsRealtime(0.3f);
+            Check(gm.state == GameState.Playing && gm.mission != null && gm.mission.tracker.PrimaryDoneCount == done && World.I.HasAnyBuilding(World.I.local),
+                  "checkpoint check: back in play with " + done + " objective(s) done and the base standing");
+            Check(gm.HasCheckpoint, "checkpoint check: the checkpoint is kept for another try");
+            gm.QuitToMenu();
+            Check(!gm.HasCheckpoint && gm.state == GameState.Menu, "checkpoint check: quitting to the menu drops the checkpoint");
+            Time.timeScale = 1f;
+            yield return null;
+            Debug.Log("RTS campaign test: checkpoint checked (" + done + " done)");
+        }
+
         static string ObjectiveStates(MissionDirector m)
         {
             var parts = new List<string>();
@@ -385,6 +413,7 @@ namespace RTS
             Check(!gm.StartMission(1) && gm.state == GameState.Menu && gm.mission == null, "a locked mission doesn't start");
             yield return FailedProgressWriteThenContinue();
             yield return TrialGateCheck();
+            yield return CheckpointCheck();
             for (int i = 0; i < CampaignDefs.Missions.Count; i++)
             {
                 Check(gm.Progress.IsUnlocked(i), "mission " + (i + 1) + " unlocked before playing it");

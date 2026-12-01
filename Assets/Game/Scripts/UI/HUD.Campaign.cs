@@ -375,7 +375,7 @@ namespace RTS
             var gm = GameManager.I;
             if (gm.mission == null) return;
             int next = gm.mission.index + 1;
-            if (!gm.won) { gm.RetryMission(); return; }
+            if (!gm.won) { if (!gm.RetryFromCheckpoint()) gm.RetryMission(); return; }
             gm.QuitToMenu();
             // only brief the next mission if the win actually unlocked it on disk; otherwise back to mission select
             if (next < CampaignDefs.Missions.Count && gm.Progress.IsUnlocked(next) && Entitlements.CanPlay(CampaignDefs.Missions[next])) ShowBriefing(next); else ShowCampaign();
@@ -406,7 +406,7 @@ namespace RTS
             }
             debriefStats.text = sb.ToString();
             bool last = m.index + 1 >= CampaignDefs.Missions.Count;
-            debriefContinue.SetText(!gm.won ? "Try again" : last ? "Finish" : CampaignDefs.IsLastInChapter(m.index) ? "Next chapter" : "Next mission");
+            debriefContinue.SetText(!gm.won ? (gm.HasCheckpoint ? "From checkpoint" : "Try again") : last ? "Finish" : CampaignDefs.IsLastInChapter(m.index) ? "Next chapter" : "Next mission");
         }
 
         // ---------- In-game: objective text and hint ----------
