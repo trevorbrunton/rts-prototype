@@ -431,6 +431,13 @@ namespace RTS
             if (a.targeting == AbilityTargeting.Point)
             {
                 if (!CameraRig.I.ScreenToGround(screen, out var g)) return;
+                var casters = new List<Unit>(units);
+                if (GM.HoldUntilResume(a.name, () => AbilityOrders.UseAtPoint(casters.FindAll(u => u != null && u.alive), a, g)))
+                {
+                    Effect.Marker(g, new Color(0.4f, 0.9f, 1f));
+                    if (!keep) CancelMode();
+                    return;
+                }
                 why = AbilityOrders.UseAtPoint(units, a, g);
                 if (why == null) Effect.Marker(g, new Color(0.4f, 0.9f, 1f));
             }
@@ -440,6 +447,13 @@ namespace RTS
                 if (e == null) why = a.targeting == AbilityTargeting.Enemy ? "Pick an enemy" : "Pick a friendly unit or structure";
                 else
                 {
+                    var casters = new List<Unit>(units);
+                    if (GM.HoldUntilResume(a.name, () => e != null && e.alive ? AbilityOrders.UseOn(casters.FindAll(u => u != null && u.alive), a, e) : "The target is gone"))
+                    {
+                        Effect.Marker(e.Pos, a.targeting == AbilityTargeting.Enemy ? new Color(1f, 0.3f, 0.25f) : new Color(0.3f, 1f, 0.4f));
+                        if (!keep) CancelMode();
+                        return;
+                    }
                     why = AbilityOrders.UseOn(units, a, e);
                     if (why == null) Effect.Marker(e.Pos, a.targeting == AbilityTargeting.Enemy ? new Color(1f, 0.3f, 0.25f) : new Color(0.3f, 1f, 0.4f));
                 }

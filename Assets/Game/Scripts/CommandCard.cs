@@ -151,7 +151,10 @@ namespace RTS
             if (a.NeedsTarget) action = () => InputController.I.BeginAbilityTarget(a);
             else action = () =>
             {
-                var r = AbilityOrders.UseInstant(InputController.OwnSelectedUnits(), a);
+                var casters = new List<Unit>(InputController.OwnSelectedUnits());
+                // while time is held (tactical pause) it waits, and pays, until time resumes
+                if (GameManager.I != null && GameManager.I.HoldUntilResume(a.name, () => AbilityOrders.UseInstant(casters.FindAll(u => u != null && u.alive), a))) return;
+                var r = AbilityOrders.UseInstant(casters, a);
                 if (r != null) HUD.Message(a.name + ": " + r);
             };
             c = (tooltip, ParseKey(a.hotkey), action);

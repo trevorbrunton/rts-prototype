@@ -469,6 +469,7 @@ namespace RTS
                 messageLines[i] = m;
             }
 
+            speedShown = (false, -1);   // the controls are new: show the current speed on them
             BuildMinimap(g);
             BuildQuickButtons(g);
             BuildCommandCard(g);

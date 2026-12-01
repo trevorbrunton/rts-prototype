@@ -159,6 +159,7 @@ namespace RTS
         string BeginMatch(SaveGame restore)
         {
             speed.Reset();
+            heldActions.Clear();
             Time.timeScale = 1f;
             ClearWorld();
             ai = null; localAI = null; waves = null; enemy = null; mission = null; won = false;
@@ -265,12 +266,40 @@ namespace RTS
             Time.timeScale = speed.Scale;   // back to a tactical pause or slow motion if one was on
         }
 
-        /// <summary>Holds or releases time without leaving the battlefield (P, or the Pause button).</summary>
+        /// <summary>Holds or releases time without leaving the battlefield (P, or the Pause button). Releasing runs the held abilities.</summary>
         public void ToggleTacticalPause()
         {
             if (state != GameState.Playing) return;
             speed.TogglePause();
             ApplySpeed();
+            if (!speed.Held) RunHeldActions();
+        }
+
+        // abilities used while time is held: they take effect (and pay) when time resumes, like every other order
+        readonly System.Collections.Generic.List<(string what, System.Func<string> run)> heldActions = new System.Collections.Generic.List<(string, System.Func<string>)>();
+        public int HeldActionCount => heldActions.Count;
+
+        /// <summary>
+        /// While time is held, keeps an action that would take effect at once (an ability) for when time resumes and
+        /// returns true; otherwise returns false and the caller runs it now. The action returns a failure reason or null.
+        /// </summary>
+        public bool HoldUntilResume(string what, System.Func<string> run)
+        {
+            if (state != GameState.Playing || !speed.Held) return false;
+            heldActions.Add((what, run));
+            HUD.Message(what + ": happens when time resumes");
+            return true;
+        }
+
+        void RunHeldActions()
+        {
+            var list = heldActions.ToArray();
+            heldActions.Clear();
+            foreach (var (what, run) in list)
+            {
+                string why = run();
+                if (why != null) HUD.Message(what + ": " + why);
+            }
         }
 
         /// <summary>-1 slower, +1 faster, 0 cycles (the touch button). Keeps a tactical pause held.</summary>
@@ -287,6 +316,7 @@ namespace RTS
         public void QuitToMenu()
         {
             speed.Reset();
+            heldActions.Clear();
             Time.timeScale = 1f;
             ClearWorld();
             RestoreMenuChoice();
