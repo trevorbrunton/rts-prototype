@@ -28,7 +28,7 @@ namespace RTS
         public WaveDirector(World w, Player raiders, Player target, Difficulty diff)
         {
             this.w = w; this.raiders = raiders; this.target = target;
-            sizeMultiplier = diff == Difficulty.Easy ? 0.65f : 1f;
+            sizeMultiplier = diff == Difficulty.Easy ? 0.65f : diff == Difficulty.Hard ? 1.25f : 1f;
             spawns = new[] { new Vector3(4, 0, 50), new Vector3(50, 0, 96), new Vector3(96, 0, 50) };
         }
 

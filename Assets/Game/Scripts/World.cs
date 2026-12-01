@@ -21,8 +21,12 @@ namespace RTS
         public readonly List<Entity> selection = new List<Entity>();
         public FogOfWar fog;
         public float elapsed;
-        /// <summary>Seed for the next match's gameplay random numbers (set by test hooks for repeatable runs).</summary>
+        /// <summary>
+        /// Seed for gameplay randomness in the next world. Automated runs set it (and SeedFixed) for repeatable matches;
+        /// normal play picks a new one per match so the computer doesn't make the same choices every game.
+        /// </summary>
         public static int Seed = 1;
+        public static bool SeedFixed;
         /// <summary>Gameplay randomness only. Effects, sound and model variety use UnityEngine.Random, so they can't change a match.</summary>
         public System.Random rng;
         readonly List<VisionMap> visions = new List<VisionMap>();
@@ -37,6 +41,7 @@ namespace RTS
             I = world;
             world.width = w; world.height = h;
             world.grid = new MapGrid(w, h);
+            if (!SeedFixed) Seed = System.Environment.TickCount & 0x7fffffff;
             world.rng = new System.Random(Seed);
             return world;
         }

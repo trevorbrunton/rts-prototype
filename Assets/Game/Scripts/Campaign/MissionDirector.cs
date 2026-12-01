@@ -121,7 +121,14 @@ namespace RTS
             foreach (var u in w.units)
             {
                 if (!u.alive || u.owner != gm.enemy || u.IsWorker) continue;
-                if (gm.waves != null && gm.waves.IsWaveUnit(u)) continue;   // the wave director already sends these at the core
+                if (gm.waves != null && gm.waves.IsWaveUnit(u))
+                {
+                    // raiders only ever fight for the core: one chasing a target home, or picking fights after a kill,
+                    // more than ~20 cells out is turned back to attack-move on the core
+                    if (Unit.Dist2D(u.Pos, Scenarios.CoreCenter) > 20f && !(u.order == OrderType.AttackMove && u.target == null && Unit.Dist2D(u.destination, Scenarios.CoreCenter) < 6f))
+                        u.AttackMoveTo(Scenarios.CoreCenter);
+                    continue;
+                }
                 bool far = Unit.Dist2D(u.Pos, Scenarios.CoreCenter) > Scenarios.CoreRadius + 4f;
                 bool strayed = Unit.Dist2D(u.Pos, Scenarios.CoreCenter) > Scenarios.CoreRadius + 14f;
                 if ((far && u.IsIdle) || (strayed && u.order != OrderType.Move))

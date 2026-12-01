@@ -24,7 +24,7 @@ namespace RTS
         }
 
         /// <summary>The one place the computer opponent is created, so the skirmish, the campaign and restored saves agree.</summary>
-        public static AIController CreateAI(GameManager gm, World w, Player ai, Player target) => new AIController(w, ai, target, gm.difficulty);
+        public static AIController CreateAI(GameManager gm, World w, Player ai, Player target) => new AIController(w, ai, target, gm.difficulty, World.Seed);
 
         public static void BuildMission(GameManager gm, World w, int index)
         {

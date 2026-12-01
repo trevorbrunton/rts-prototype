@@ -188,13 +188,19 @@ namespace RTS
         {
             public int units, buildings, resources, waveUnits, wave, explored, queued;
             public float elapsed, ore, hp;
-            public string objectives, sample;
+            public string objectives, sample, upgrades;
         }
 
         static Counts Count()
         {
             var gm = GameManager.I; var w = World.I;
             var c = new Counts { elapsed = w.elapsed, ore = w.local.ore, objectives = gm.mission != null ? ObjectiveStates(gm.mission) : "" };
+            // research in progress is refunded in the save, so count its cost as ore and flux in hand
+            foreach (var b in w.buildings)
+                if (b.alive && b.Researching && b.owner == w.local) { UpgradeRules.Cost(b.research, b.ResearchLevel, out int ro, out _, out _); c.ore += ro; }
+            var up = new System.Text.StringBuilder();
+            foreach (var p in w.players) up.Append(p.id).Append(':').Append(p.WeaponLevel).Append('/').Append(p.ArmorLevel).Append(' ');
+            c.upgrades = up.ToString();
             foreach (var u in w.units) if (u.alive) { c.units++; c.hp += u.hp; }
             foreach (var b in w.buildings) if (b.alive) { c.buildings++; c.hp += b.hp; c.queued += b.queue.Count; }
             foreach (var r in w.resources) if (!r.depleted) c.resources++;
@@ -235,6 +241,7 @@ namespace RTS
             Check(Mathf.Abs(before.ore - after.ore) < 0.5f, label + ": ore " + before.ore + " vs " + after.ore);
             Check(Mathf.Abs(before.hp - after.hp) < 1f, label + ": total hit points " + before.hp + " vs " + after.hp);
             Check(before.queued == after.queued, label + ": production queues " + before.queued + " vs " + after.queued);
+            Check(before.upgrades == after.upgrades, label + ": upgrade levels " + before.upgrades + " vs " + after.upgrades);
             Check(before.wave == after.wave && before.waveUnits == after.waveUnits, label + ": waves " + before.wave + "/" + before.waveUnits + " vs " + after.wave + "/" + after.waveUnits);
             Check(before.objectives == after.objectives, label + ": objectives " + before.objectives + " vs " + after.objectives);
             Check(before.sample == after.sample, label + ": per-entity type, owner, position, hp and progress match" + FirstDifference(before.sample, after.sample));
@@ -273,6 +280,15 @@ namespace RTS
                 var f = w.local.faction;
                 var cell = FreeCellNear(f.Building(f.supply), hq.Center + new Vector3(6, 0, 6));
                 if (cell.HasValue && !w.TryStartBuilding(worker, f.Building(f.supply), cell.Value, out var why)) Debug.Log("RTS save test: could not start a structure: " + why);
+                // a researched level (must survive) and a research in progress (refunded in the save)
+                w.local.upgradeLevel[(int)UpgradeType.Weapons] = 1;
+                var labCell = FreeCellNear(f.Building(f.researchAt), hq.Center + new Vector3(-8, 0, 6));
+                if (labCell.HasValue)
+                {
+                    var lab = w.SpawnBuilding(f.Building(f.researchAt), w.local, labCell.Value, true);
+                    w.local.ore += 300; w.local.flux += 300;
+                    if (!lab.TryResearch(UpgradeType.Armor, out var rwhy)) Debug.Log("RTS save test: could not start research: " + rwhy);
+                }
             });
             yield return SaveRoundTrip("holdout", () => { gm.scenario = ScenarioId.Holdout; gm.StartGame(); }, () => { gm.waves.nextWaveAt = World.I.elapsed; });
             yield return SaveRoundTrip("Hold the Line", () => gm.StartMission(1), () =>
