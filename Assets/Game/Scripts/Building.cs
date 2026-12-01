@@ -16,6 +16,8 @@ namespace RTS
         public ResourceNode rallyNode;
 
         Transform model;
+        bool modelIsArt;
+        ModelMotion motion;
         Vector3 fullScale, fullPos;
         float cooldown, scanTimer;
         Entity target;
@@ -41,26 +43,42 @@ namespace RTS
             float s = def.size * 0.9f, h = def.height;
             Color body = Color.Lerp(new Color(0.55f, 0.55f, 0.6f), owner.color, 0.55f);
             Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, 0.05f, 0), new Vector3(def.size * 0.98f, 0.1f, def.size * 0.98f), Visuals.Lit(Visuals.Darken(body, 0.5f)));
-            GameObject m;
-            switch (def.shape)
+            b.motion = go.AddComponent<ModelMotion>();
+            var modelT = Art.Spawn(def.model, go.transform, new Vector2(def.size * 0.92f, def.size * 0.92f), h * 1.6f, def.modelYaw, owner.color, 0.85f);
+            if (modelT != null)
             {
-                case Shape.Sphere:
-                    m = Visuals.Prim(PrimitiveType.Sphere, go.transform, new Vector3(0, 0, 0), new Vector3(s, h * 2f, s), Visuals.Lit(body));
-                    break;
-                case Shape.Cylinder:
-                    m = Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, h * 0.5f, 0), new Vector3(s, h * 0.5f, s), Visuals.Lit(body));
-                    break;
-                default:
-                    m = Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, h * 0.5f, 0), new Vector3(s, h, s), Visuals.Lit(body));
-                    break;
+                b.model = modelT;
+                b.modelIsArt = true;
+                Art.AddPickCollider(go, new Vector3(def.size * 0.95f, h, def.size * 0.95f), new Vector3(0, h * 0.5f, 0));
+                // owner-coloured trim around the pad
+                Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, 0.11f, 0), new Vector3(def.size * 1.0f, 0.02f, def.size * 1.0f), Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.22f)), false);
+                b.motion.Init(null, def.IsTurret ? Art.FindChild(modelT, "turret", "head", "cannon", "spire") : null, null);
             }
-            b.model = m.transform;
-            b.fullScale = m.transform.localScale;
-            b.fullPos = m.transform.localPosition;
-            // owner-coloured stripe on top so ownership reads from far away
-            Visuals.Prim(PrimitiveType.Cube, m.transform, new Vector3(0, 0.5f, 0), new Vector3(0.5f, 0.06f, 0.5f), Visuals.Lit(owner.color), false);
-            if (def.IsTurret)
-                Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, h + 0.3f, 0.3f), new Vector3(0.35f, 0.35f, 1.1f), Visuals.Lit(Visuals.Darken(owner.color, 0.6f)), false);
+            else
+            {
+                GameObject m;
+                switch (def.shape)
+                {
+                    case Shape.Sphere:
+                        m = Visuals.Prim(PrimitiveType.Sphere, go.transform, new Vector3(0, 0, 0), new Vector3(s, h * 2f, s), Visuals.Lit(body));
+                        break;
+                    case Shape.Cylinder:
+                        m = Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, h * 0.5f, 0), new Vector3(s, h * 0.5f, s), Visuals.Lit(body));
+                        break;
+                    default:
+                        m = Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, h * 0.5f, 0), new Vector3(s, h, s), Visuals.Lit(body));
+                        break;
+                }
+                b.model = m.transform;
+                // owner-coloured stripe on top so ownership reads from far away
+                Visuals.Prim(PrimitiveType.Cube, m.transform, new Vector3(0, 0.5f, 0), new Vector3(0.5f, 0.06f, 0.5f), Visuals.Lit(owner.color), false);
+                Transform head = null;
+                if (def.IsTurret)
+                    head = Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, h + 0.3f, 0.3f), new Vector3(0.35f, 0.35f, 1.1f), Visuals.Lit(Visuals.Darken(owner.color, 0.6f)), false).transform;
+                b.motion.Init(null, head, null);
+            }
+            b.fullScale = b.model.localScale;
+            b.fullPos = b.model.localPosition;
 
             b.selectionRing = Visuals.SelectionRing(go.transform, def.size * 0.55f, new Color(0.3f, 1f, 0.4f));
             World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 2);
@@ -83,7 +101,7 @@ namespace RTS
             if (model == null) return;
             float k = complete ? 1f : Mathf.Lerp(0.15f, 1f, progress);
             model.localScale = new Vector3(fullScale.x, fullScale.y * k, fullScale.z);
-            model.localPosition = def.shape == Shape.Sphere ? fullPos : new Vector3(fullPos.x, fullPos.y * k, fullPos.z);
+            model.localPosition = def.shape == Shape.Sphere || modelIsArt ? fullPos : new Vector3(fullPos.x, fullPos.y * k, fullPos.z);
         }
 
         public void AddBuildProgress(float dt)
@@ -95,6 +113,7 @@ namespace RTS
             {
                 progress = 1f; complete = true;
                 World.I.OnBuildingComplete(this);
+                Fx.Play(FxType.Dust, Center, Color.white, def.size * 0.6f, 12);
             }
             UpdateModel();
         }
@@ -161,6 +180,7 @@ namespace RTS
             }
 
             if (def.IsTurret) UpdateTurret(dt);
+            motion.Tick(false, target != null && World.I.IsValidTarget(this, target) ? target.Pos : (Vector3?)null, dt);
         }
 
         void SpawnFromQueue()
@@ -171,6 +191,7 @@ namespace RTS
             queue.RemoveAt(0);
             prodTimer = 0f;
             var u = World.I.SpawnUnit(def0, owner, spawn);
+            if (owner == World.I.local) Audio.Sting(Alert.UnitReady);
             if (u.IsWorker)
             {
                 var node = rallyNode != null && !rallyNode.depleted ? rallyNode : (!hasRally ? World.I.FindNearestResource(Center, ResourceType.Ore, 14f) : null);
@@ -193,7 +214,12 @@ namespace RTS
             {
                 cooldown = def.cooldown;
                 Vector3 hit = target.ClosestPoint(Center) + Vector3.up * 0.6f;
-                Effect.Tracer(Center + Vector3.up * (def.height + 0.3f), hit, Color.Lerp(owner.color, Color.white, 0.6f));
+                Vector3 muzzle = Center + Vector3.up * (def.height + 0.3f);
+                Effect.Tracer(muzzle, hit, Color.Lerp(owner.color, Color.white, 0.6f));
+                Fx.Play(FxType.Muzzle, muzzle, owner.color, 1.4f);
+                Fx.Play(FxType.Sparks, hit, owner.color, 1f, 6);
+                motion.Fire();
+                Audio.Play(Sfx.Turret, muzzle);
                 target.TakeDamage(ComputeDamage(def.damage, false, 0f, ArmorType.Light, target), this);
             }
         }

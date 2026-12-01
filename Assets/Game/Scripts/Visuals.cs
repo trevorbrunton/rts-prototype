@@ -104,6 +104,10 @@ namespace RTS
             return go;
         }
 
+        /// <summary>Resource colours used by crystals, vents, carried cargo and sparkles.</summary>
+        public static readonly Color OreColor = new Color(0.35f, 0.85f, 1f);
+        public static readonly Color FluxColor = new Color(0.6f, 1f, 0.35f);
+
         public static Color Darken(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, c.a);
     }
 
@@ -128,22 +132,6 @@ namespace RTS
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var e = go.AddComponent<Effect>();
             e.life = 0.08f; e.line = lr;
-        }
-
-        public static void Burst(Vector3 pos, float size, Color c, float life = 0.35f)
-        {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Object.Destroy(go.GetComponent<Collider>());
-            go.transform.SetParent(World.Root, false);
-            go.transform.position = pos;
-            var e = go.AddComponent<Effect>();
-            e.rend = go.GetComponent<Renderer>();
-            e.rend.material = Visuals.NewUnlit(new Color(c.r, c.g, c.b, 0.7f));
-            e.color = c;
-            e.life = life;
-            e.startScale = Vector3.one * size * 0.3f;
-            e.endScale = Vector3.one * size;
-            go.transform.localScale = e.startScale;
         }
 
         public static void Marker(Vector3 pos, Color c)

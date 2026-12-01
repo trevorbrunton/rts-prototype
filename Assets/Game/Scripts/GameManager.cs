@@ -46,13 +46,19 @@ namespace RTS
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             gameObject.AddComponent<CameraRig>();
             gameObject.AddComponent<InputController>();
+            gameObject.AddComponent<Audio>();
             gameObject.AddComponent<HUD>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            gameObject.AddComponent<DevHooks>();   // test hooks exist only in the editor and development builds
+#endif
             EnsureLight();
         }
 
+        void Start() { Audio.Music("Menu"); }
+
         static void EnsureLight()
         {
-            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+            foreach (var l in FindObjectsByType<Light>())
                 if (l.type == LightType.Directional) return;
             var go = new GameObject("Sun");
             DontDestroyOnLoad(go);
@@ -75,12 +81,18 @@ namespace RTS
             var world = World.Create(scenario == ScenarioId.Skirmish ? 120 : 100, scenario == ScenarioId.Skirmish ? 120 : 100);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
             else Scenarios.BuildHoldout(this, world);
+            Scenarios.Decorate(world);
+            Scenarios.BatchScenery();
+            var owners = new System.Collections.Generic.List<(FactionDef, Color)>();
+            foreach (var p in world.players) owners.Add((p.faction, p.color));
+            UI.Portraits.Prewarm(owners);
             world.fog = new FogOfWar(world) { enabled = fogEnabled };
             world.fog.Refresh();
             state = GameState.Playing;
             checkTimer = 2f;
             HUD.ClearMessages();
             HUD.Message(objective);
+            Audio.Music("Game");
         }
 
         void ClearWorld()
@@ -114,6 +126,7 @@ namespace RTS
             Time.timeScale = 1f;
             ClearWorld();
             state = GameState.Menu;
+            Audio.Music("Menu");
         }
 
         void End(bool victory, string detail)
@@ -121,6 +134,7 @@ namespace RTS
             won = victory;
             endTitle = victory ? "Victory" : "Defeat";
             endDetail = detail;
+            Audio.Sting(victory ? Alert.Victory : Alert.Defeat);
             state = GameState.Ended;
             Time.timeScale = 0f;
         }

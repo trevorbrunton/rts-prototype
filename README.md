@@ -1,6 +1,11 @@
-# RTS Prototype: phase 1
+# RTS Prototype
 
-The first playable framework for an original real-time strategy game, built in Unity 6. Everything is created in code from simple shapes, so it runs with no art assets and no scene setup.
+An original real-time strategy game in Unity 6 (6000.6). The game builds itself in code, so it needs no scene setup.
+
+- **Phase 1** made it playable: two scenarios, two factions, economy, combat, fog of war and controls for desktop and phones.
+- **Slice 2, "Look and sound"**, added free (CC0) low-poly models, particle effects, sound effects, music, and menus and HUD rebuilt in Unity UI.
+
+![Battle](docs/screenshots/3-battle.png)
 
 ## What's in it
 
@@ -19,15 +24,19 @@ The first playable framework for an original real-time strategy game, built in U
   - Full mouse and keyboard scheme.
   - A touch scheme for phones: tap, long-press, drag to pan, pinch to zoom.
   - Control groups, an army button and an idle-worker button.
-- **UI:** menu, top resource bar, selection panel, command card with costs and hotkeys, alerts, pause and end-of-match stats.
+- **UI:** menu, top resource bar, selection panel, command card with costs and hotkeys, alerts, pause and end-of-match stats. It is built with Unity UI (uGUI), scales with the screen, stays inside phone safe areas, and keeps buttons at least about 44 pt when touch controls are on.
+- **Look:** low-poly models with team colours. The Directorate is mechanical: rovers, astronauts, a mech, hangars and turrets. The Thornwild is organic: blobs, a cactus creature, a dino, mushrooms, stumps and a cactus spire. Units have walk, idle and attack animations, turrets track their targets, and there are muzzle flashes, sparks, explosions, construction dust and mining sparkles. If a model is missing, the old shapes are used instead.
+- **Sound:** weapons, impacts, explosions, mining and building, UI clicks, voice-free alert stings (under attack, structure complete, unit ready, wave incoming, not enough resources, victory and defeat), and menu and in-game music.
 
 ## Open and play
 
-1. Install Unity Hub and Unity 6 LTS, adding iOS and Android Build Support if you'll build for phones.
+1. Install Unity Hub and Unity 6.6 (the project is on 6000.6.11f1), adding iOS and Android Build Support if you'll build for phones.
 2. In Unity Hub choose **Add > Add project from disk** and pick this `RTSPrototype` folder. Open it with Unity 6.
 3. The first time it opens, Unity may say it changed **Active Input Handling** to "Both". If so, close and reopen Unity.
 4. Run **RTS > Set up project** from the menu bar. This creates `Assets/Game/Main.unity`, adds it to the build and includes the shaders phone builds need.
 5. Open `Assets/Game/Main.unity` and press **Play**. Pick a scenario, faction and difficulty, then press Start.
+
+**Audio settings:** Master, Music and Effects volume sliders are on the main menu and the pause screen. They are saved between sessions.
 
 To try the phone controls on your Mac, turn **Touch controls** on in the menu. The mouse then behaves like a finger, and the scroll wheel stands in for pinch.
 
@@ -63,16 +72,49 @@ To try the phone controls on your Mac, turn **Touch controls** on in the menu. T
 | `WaveDirector.cs` | Raider waves for the holdout |
 | `InputController.cs` | Mouse, keyboard and touch input, selection and orders |
 | `CommandCard.cs` | Which buttons the current selection offers |
-| `HUD.cs` | All on-screen UI, minimap and health bars |
+| `UI/HUD.cs` | All on-screen UI (uGUI built in code), minimap and health bars |
+| `UI/UIKit.cs` | Panels, buttons, sliders and the safe-area fitter used by the HUD |
+| `UI/Portraits.cs` | Unit and structure icons rendered from the models |
+| `Art.cs` | Loads models from Resources, fits them to footprints, applies team colour |
+| `ModelMotion.cs` | Walk bob, recoil, turret heads, idle/walk/attack clips |
+| `Fx.cs` | Pooled particle effects |
+| `Audio.cs` | Sound effects, alert stings, music and volume settings |
+| `DevHooks.cs` | Command-line hooks for automated smoke tests and screenshots |
 | `FogOfWar.cs` | Fog of war for the player |
 | `CameraRig.cs` | Pan, zoom and jump camera |
-| `Visuals.cs` | Placeholder shapes, materials and effects |
+| `Visuals.cs` | Fallback shapes, materials, tracers and markers |
 | `Editor/EditorSetup.cs` | One-click project setup |
+| `Editor/ThirdPartyImport.cs` | Import rules for the CC0 models |
+| `Editor/BuildTools.cs`, `Editor/ArtReport.cs` | Batch-mode build and a report of every model |
 
-## Known limits (by design for phase 1)
+## Art and sound credits
 
-- Placeholder shapes instead of models, and no sound.
-- The UI uses Unity's simple immediate-mode GUI. It should move to Unity UI or UI Toolkit before release.
+All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and OpenGameArt (yd). [`Assets/ThirdParty/CREDITS.md`](Assets/ThirdParty/CREDITS.md) lists each pack, its author, source and licence.
+
+## Screenshots
+
+| Menu | Early skirmish |
+| --- | --- |
+| ![Menu](docs/screenshots/1-menu.png) | ![Skirmish](docs/screenshots/2-skirmish-early.png) |
+| **Battle** | **Holdout (Thornwild)** |
+| ![Battle](docs/screenshots/3-battle.png) | ![Holdout](docs/screenshots/4-holdout.png) |
+
+## Automated checks
+
+`DevHooks` lets a built player run without anyone at the keyboard:
+
+- `-rts-start skirmish|holdout` starts a match and stages a small battle.
+- `-rts-fast N` speeds up the game.
+- `-rts-quit-after S` logs match stats and quits after S seconds.
+- `-rts-shots DIR` saves the screenshots above.
+
+Build a development player with `-executeMethod RTS.EditorTools.BuildTools.BuildMac -rts-out <path>`.
+
+## Known limits
+
+- The models are stand-ins from free packs, not final art. The Directorate's trooper and mech are cartoon animal pilots.
+- The alert stings were picked by name and haven't been listened to and tuned yet.
+- Unit models use about 5,000 to 8,500 triangles each. That's fine on desktop; large armies on phones may need simpler models.
 - The computer opponent follows a script. It doesn't scout or adapt.
 - Only one ability per unit type (its attack). Upgrades and special abilities come later.
 - No saving, accounts or subscriptions yet.

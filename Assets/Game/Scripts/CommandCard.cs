@@ -10,6 +10,8 @@ namespace RTS
         public bool enabled = true;
         public bool active;
         public System.Action action;
+        public UnitDef unit;          // for icons
+        public BuildingDef building;  // for icons
         public string KeyLabel => key == KeyCode.None ? "" : key.ToString();
     }
 
@@ -45,7 +47,7 @@ namespace RTS
                     foreach (var id in me.faction.buildMenu)
                     {
                         var def = me.faction.Building(id);
-                        var btn = new CommandButton { label = def.name, sub = Cost(def.ore, def.flux), key = Key(def.hotkey), tooltip = def.description };
+                        var btn = new CommandButton { label = def.name, sub = Cost(def.ore, def.flux), key = Key(def.hotkey), tooltip = def.description, building = def };
                         if (!string.IsNullOrEmpty(def.requires) && !w.HasComplete(me, def.requires)) { btn.enabled = false; btn.disabledReason = "Requires " + me.faction.Building(def.requires).name; }
                         else if (me.ore < def.ore) { btn.enabled = false; btn.disabledReason = "Not enough ore"; }
                         else if (me.flux < def.flux) { btn.enabled = false; btn.disabledReason = "Not enough flux"; }
@@ -68,7 +70,7 @@ namespace RTS
                 foreach (var tid in first.def.trains)
                 {
                     var udef = me.faction.Unit(tid);
-                    var btn = new CommandButton { label = udef.name, sub = Cost(udef.ore, udef.flux), key = Key(udef.hotkey), tooltip = udef.description };
+                    var btn = new CommandButton { label = udef.name, sub = Cost(udef.ore, udef.flux), key = Key(udef.hotkey), tooltip = udef.description, unit = udef };
                     if (!first.CanTrain(udef, out var why)) { btn.enabled = false; btn.disabledReason = why; }
                     btn.action = () => TrainOne(udef);
                     list.Add(btn);
@@ -90,13 +92,24 @@ namespace RTS
                 if (best == null || b.queue.Count < best.queue.Count) best = b;
             }
             if (best == null) return;
-            if (!best.Enqueue(udef, out var reason)) HUD.Message(reason);
+            if (!best.Enqueue(udef, out var reason))
+            {
+                HUD.Message(reason);
+                // the "not enough" sting only for missing resources; a full queue or a supply block gets the plain error click
+                if (reason != null && reason.StartsWith("Not enough")) Audio.Sting(Alert.NotEnough); else Audio.UI(Sfx.Error);
+            }
         }
 
         public static void Press(CommandButton b)
         {
             if (b == null) return;
-            if (!b.enabled) { if (!string.IsNullOrEmpty(b.disabledReason)) HUD.Message(b.disabledReason); return; }
+            if (!b.enabled)
+            {
+                if (!string.IsNullOrEmpty(b.disabledReason)) HUD.Message(b.disabledReason);
+                if (b.disabledReason != null && b.disabledReason.StartsWith("Not enough")) Audio.Sting(Alert.NotEnough); else Audio.UI(Sfx.Error);
+                return;
+            }
+            Audio.UI();
             b.action?.Invoke();
         }
     }

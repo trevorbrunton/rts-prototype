@@ -24,7 +24,9 @@ namespace RTS
         float repathTimer, cooldown, scanTimer, mineTimer, stuckTimer;
         Vector3 stuckCheckPos;
         Transform model;
+        ModelMotion motion;
         GameObject carryVisual;
+        float dustTimer;
 
         public override string DisplayName => def.name;
         public override string Description => def.description;
@@ -43,18 +45,35 @@ namespace RTS
             u.hp = u.maxHp = def.hp; u.armor = def.armor; u.armorType = def.armorType;
             u.vision = def.vision; u.radius = def.radius;
 
-            var prim = Visuals.ToPrimitive(def.shape);
-            float y;
-            switch (def.shape)
-            {
-                case Shape.Capsule: case Shape.Cylinder: y = def.scale.y; break;
-                default: y = def.scale.y * 0.5f; break;
-            }
-            var body = Visuals.Prim(prim, go.transform, new Vector3(0, y, 0), def.scale, Visuals.Lit(owner.color));
-            u.model = body.transform;
-            // a darker "visor" shows which way the unit faces
             float topY = def.shape == Shape.Capsule || def.shape == Shape.Cylinder ? def.scale.y * 1.6f : def.scale.y * 0.75f;
-            Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, topY, def.scale.z * 0.4f), new Vector3(def.scale.x * 0.5f, def.scale.y * 0.2f, def.scale.z * 0.3f), Visuals.Lit(Visuals.Darken(owner.color, 0.4f)), false);
+            u.motion = go.AddComponent<ModelMotion>();
+            var modelT = Art.Spawn(def.model, go.transform, new Vector2(def.radius * 2.4f, def.radius * 2.4f), def.Height, def.modelYaw, owner.color, 0.85f);
+            if (modelT != null)
+            {
+                u.model = modelT;
+                Art.AddPickCollider(go, new Vector3(def.radius * 2f, def.Height, def.radius * 2f), new Vector3(0, def.Height * 0.5f, 0));
+                // owner colour disc under the model so ownership reads at a glance
+                Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.02f, 0), new Vector3(def.radius * 1.6f, 0.01f, def.radius * 1.6f), Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.3f)), false);
+                topY = def.Height;
+                u.motion.Init(modelT, null, def.model);
+            }
+            else
+            {
+                var prim = Visuals.ToPrimitive(def.shape);
+                float y;
+                switch (def.shape)
+                {
+                    case Shape.Capsule: case Shape.Cylinder: y = def.scale.y; break;
+                    default: y = def.scale.y * 0.5f; break;
+                }
+                var holder = new GameObject("Body").transform;
+                holder.SetParent(go.transform, false);
+                Visuals.Prim(prim, holder, new Vector3(0, y, 0), def.scale, Visuals.Lit(owner.color));
+                // a darker "visor" shows which way the unit faces
+                Visuals.Prim(PrimitiveType.Cube, holder, new Vector3(0, topY, def.scale.z * 0.4f), new Vector3(def.scale.x * 0.5f, def.scale.y * 0.2f, def.scale.z * 0.3f), Visuals.Lit(Visuals.Darken(owner.color, 0.4f)), false);
+                u.model = holder;
+                u.motion.Init(holder, null, null);
+            }
             if (def.IsWorker)
             {
                 u.carryVisual = Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, topY + 0.35f, -0.1f), Vector3.one * 0.3f, Visuals.Lit(Color.white), false);
@@ -163,11 +182,12 @@ namespace RTS
             }
 
             CheckStuck(dt);
+            motion.Tick(moving, target != null && World.I.IsValidTarget(this, target) ? target.Pos : (Vector3?)null, dt);
             if (carryVisual != null)
             {
                 bool show = carry > 0;
                 if (carryVisual.activeSelf != show) carryVisual.SetActive(show);
-                if (show) carryVisual.GetComponent<Renderer>().sharedMaterial = Visuals.Lit(carryType == ResourceType.Ore ? new Color(0.35f, 0.85f, 1f) : new Color(0.6f, 1f, 0.35f));
+                if (show) carryVisual.GetComponent<Renderer>().sharedMaterial = Visuals.Lit(carryType == ResourceType.Ore ? Visuals.OreColor : Visuals.FluxColor);
             }
         }
 
@@ -216,10 +236,16 @@ namespace RTS
             cooldown = def.cooldown;
             float dmg = ComputeDamage(def.damage, def.hasBonus, def.bonusDamage, def.bonusVs, target);
             Vector3 hit = target.ClosestPoint(Pos) + Vector3.up * 0.6f;
+            motion.Fire();
+            Vector3 muzzle = Pos + Vector3.up * (def.Height * 0.6f) + transform.forward * def.radius;
             if (def.range > 2f)
-                Effect.Tracer(Pos + Vector3.up * (def.scale.y + 0.2f), hit, Color.Lerp(owner.color, Color.white, 0.5f));
-            else
-                Effect.Burst(hit, 0.7f, Color.white, 0.15f);
+            {
+                Effect.Tracer(muzzle, hit, Color.Lerp(owner.color, Color.white, 0.5f));
+                Fx.Play(FxType.Muzzle, muzzle, owner.color, def.radius * 1.5f);
+                Audio.Play(def.role == UnitRole.Heavy ? Sfx.ShotHeavy : Sfx.Shot, muzzle);
+            }
+            else Audio.Play(Sfx.Melee, hit);
+            Fx.Play(FxType.Sparks, hit, owner.color, 1f, def.role == UnitRole.Heavy ? 10 : 5);
             target.TakeDamage(dmg, this);
         }
 
@@ -262,7 +288,13 @@ namespace RTS
                 {
                     mineTimer = 0f;
                     carryType = gatherNode.type;
+                    var nodePos = gatherNode.Pos;
                     carry = gatherNode.Take();
+                    if (carry > 0)
+                    {
+                        Fx.Play(FxType.Sparkle, nodePos + Vector3.up * 0.6f, carryType == ResourceType.Ore ? Visuals.OreColor : Visuals.FluxColor);
+                        if (owner == World.I.local) Audio.Play(Sfx.Mine, nodePos);
+                    }
                     if (carry > 0) { order = OrderType.ReturnCargo; path = null; }
                 }
             }
@@ -285,6 +317,7 @@ namespace RTS
                 if (carryType == ResourceType.Ore) { owner.ore += amount; owner.oreGathered += amount; }
                 else { owner.flux += amount; owner.fluxGathered += amount; }
                 carry = 0; path = null; moving = false;
+                Fx.Play(FxType.Sparkle, Pos + Vector3.up * 0.8f, carryType == ResourceType.Ore ? Visuals.OreColor : Visuals.FluxColor, 1f, 4);
                 if (gatherNode == null || gatherNode.depleted) gatherNode = World.I.FindNearestResource(Pos, lastGatherType, 16f);
                 order = gatherNode != null ? OrderType.Gather : OrderType.Idle;
             }
@@ -305,6 +338,13 @@ namespace RTS
                 moving = false; path = null;
                 Face(buildTarget.Pos);
                 buildTarget.AddBuildProgress(dt);
+                dustTimer -= dt;
+                if (dustTimer <= 0f)
+                {
+                    dustTimer = 0.6f;
+                    Fx.Play(FxType.Dust, buildTarget.ClosestPoint(Pos), Color.white, 1f);
+                    if (owner == World.I.local) Audio.Play(Sfx.Construct, buildTarget.Center);
+                }
             }
             else ApproachPoint(buildTarget.ClosestPoint(Pos), dt, d);
         }

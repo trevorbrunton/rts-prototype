@@ -1,0 +1,1042 @@
+using System.Collections.Generic;
+using RTS.UI;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace RTS
+{
+    /// <summary>
+    /// All on-screen UI, built in code with uGUI so it needs no scene or prefab setup.
+    /// One Canvas (reference 1920x1080, scaled with the screen) holds the menu, the in-game HUD,
+    /// the pause and end screens; a second canvas underneath holds health bars and the selection box.
+    /// Everything except full-screen backdrops sits inside the screen's safe area.
+    /// </summary>
+    public class HUD : MonoBehaviour
+    {
+        public static HUD I;
+
+        static readonly List<(string text, float time)> messages = new List<(string, float)>();
+
+        Canvas canvas, worldCanvas;
+        CanvasScaler scaler, worldScaler;
+        GraphicRaycaster raycaster;
+        readonly List<RaycastResult> hits = new List<RaycastResult>();
+        PointerEventData ped;
+        RectTransform root, worldRoot;
+
+        GameObject menu, game, pause, end, help;
+
+        void Awake()
+        {
+            I = this;
+            EnsureEventSystem();
+            BuildCanvases();
+            BuildMenu();
+            BuildGame();
+            BuildPause();
+            BuildEnd();
+            BuildHelp();
+        }
+
+        public static void Message(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            if (messages.Count > 0 && messages[messages.Count - 1].text == text) messages.RemoveAt(messages.Count - 1);
+            messages.Add((text, Time.unscaledTime));
+            if (messages.Count > 4) messages.RemoveAt(0);
+        }
+
+        public static void ClearMessages() => messages.Clear();
+
+        /// <summary>True when a screen position (pixels, origin bottom-left) is over any interactive UI, or a menu is open.</summary>
+        public static bool IsPointerOverUI(Vector2 screen)
+        {
+            if (I == null) return false;
+            var gm = GameManager.I;
+            if (gm != null && gm.state != GameState.Playing) return true;
+            var es = EventSystem.current;
+            if (es == null) return false;
+            // a finger currently on the screen at this spot: ask the EventSystem about that finger
+            for (int i = 0; i < Input.touchCount; i++)
+            {
+                var t = Input.GetTouch(i);
+                if ((t.position - screen).sqrMagnitude < 4f && es.IsPointerOverGameObject(t.fingerId)) return true;
+            }
+            if (I.ped == null) I.ped = new PointerEventData(es);
+            I.ped.position = screen;
+            I.hits.Clear();
+            I.raycaster.Raycast(I.ped, I.hits);
+            return I.hits.Count > 0;
+        }
+
+        // ---------- Setup ----------
+
+        static void EnsureEventSystem()
+        {
+            if (EventSystem.current != null) return;
+            var go = new GameObject("EventSystem");
+            DontDestroyOnLoad(go);
+            var es = go.AddComponent<EventSystem>();
+            es.sendNavigationEvents = false;   // Space and Enter are game hotkeys, not "submit"
+            go.AddComponent<StandaloneInputModule>();
+        }
+
+        void BuildCanvases()
+        {
+            worldCanvas = MakeCanvas("World UI", 0, out worldScaler);
+            worldRoot = (RectTransform)worldCanvas.transform;
+            canvas = MakeCanvas("HUD", 10, out scaler);
+            raycaster = canvas.gameObject.AddComponent<GraphicRaycaster>();
+            root = UIKit.Rect("Safe Area", canvas.transform).Stretch();
+            root.gameObject.AddComponent<SafeAreaFit>();
+        }
+
+        Canvas MakeCanvas(string name, int order, out CanvasScaler cs)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.layer = 5;
+            go.transform.SetParent(transform, false);
+            var c = go.AddComponent<Canvas>();
+            c.renderMode = RenderMode.ScreenSpaceOverlay;
+            c.sortingOrder = order;
+            c.pixelPerfect = false;
+            cs = go.AddComponent<CanvasScaler>();
+            cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            cs.referenceResolution = new Vector2(1920, 1080);
+            cs.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            return c;
+        }
+
+        CanvasScaler[] scalers;
+
+        void UpdateScaling()
+        {
+            // phones get a smaller reference so every button stays at least about 44 pt
+            bool touch = GameManager.I != null && GameManager.I.touchMode;
+            var reference = touch ? new Vector2(1280, 720) : new Vector2(1920, 1080);
+            float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 1.77f;
+            float match = aspect >= reference.x / reference.y ? 1f : 0f;
+            scalers ??= new[] { scaler, worldScaler };
+            foreach (var cs in scalers)
+            {
+                if (cs.referenceResolution != reference) cs.referenceResolution = reference;
+                cs.matchWidthOrHeight = match;
+            }
+        }
+
+        // ---------- Frame ----------
+
+        void Update()
+        {
+            UpdateScaling();
+            var gm = GameManager.I;
+            if (gm == null) return;
+            bool inMenu = gm.state == GameState.Menu;
+            SetActive(menu, inMenu);
+            SetActive(game, !inMenu && World.I != null);
+            SetActive(pause, gm.state == GameState.Paused);
+            SetActive(end, gm.state == GameState.Ended);
+            if (help.activeSelf && gm.state == GameState.Playing) help.SetActive(false);
+            worldRoot.gameObject.SetActive(!inMenu && World.I != null);
+
+            if (inMenu) RefreshMenu(gm);
+            else if (World.I != null)
+            {
+                RefreshGame(gm);
+                RefreshWorldOverlays(World.I);
+            }
+            if (gm.state == GameState.Paused) RefreshPause(gm);
+            if (gm.state == GameState.Ended) RefreshEnd(gm);
+        }
+
+        static void SetActive(GameObject go, bool v) { if (go.activeSelf != v) go.SetActive(v); }
+
+        // ---------- Menu ----------
+
+        UIKit.Btn skirmishBtn, holdoutBtn, easyBtn, normalBtn, touchBtn, fogBtn;
+        readonly UIKit.Btn[] factionBtns = new UIKit.Btn[2];
+
+        void BuildMenu()
+        {
+            var gm = GameManager.I;
+            var backdrop = UIKit.Image(canvas.transform, "Menu", new Color(0.02f, 0.03f, 0.05f, 1f), true);
+            backdrop.rectTransform.Stretch();
+            backdrop.transform.SetAsFirstSibling();
+            menu = backdrop.gameObject;
+            var glow = UIKit.Image(backdrop.transform, "Glow", new Color(UIKit.Accent.r, UIKit.Accent.g, UIKit.Accent.b, 0.06f), false, UIKit.Round);
+            glow.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(2400, 1400), new Vector2(0, 500));
+
+            var safe = UIKit.Rect("Safe", backdrop.transform).Stretch();
+            safe.gameObject.AddComponent<SafeAreaFit>();
+            var col = UIKit.Rect("Column", safe);
+            col.Place(new Vector2(0.5f, 0.5f), new Vector2(1240, 1040), Vector2.zero);
+
+            float y = 0f;
+            var title = UIKit.Label(col, "Title", "PROJECT RTS", 68, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
+            title.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 84), new Vector2(0, y));
+            var line = UIKit.Image(col, "Rule", UIKit.Accent);
+            line.rectTransform.Place(new Vector2(0, 1), new Vector2(120, 4), new Vector2(0, y - 86));
+            var subtitle = UIKit.Label(col, "Subtitle", "Prototype. Working title; names are placeholders.", 24, UIKit.TextDim);
+            subtitle.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 34), new Vector2(0, y - 98));
+            y -= 150f;
+
+            Header(col, "SCENARIO", ref y);
+            float half = 615f;
+            skirmishBtn = BigChoice(col, "Skirmish: Ridgeline", "1v1 against the computer. Build a base, raise an army, destroy every enemy structure.", new Vector2(0, y), half, 120, () => gm.scenario = ScenarioId.Skirmish);
+            holdoutBtn = BigChoice(col, "Holdout: Last Light", "Defend a walled compound against 10 waves of raiders coming through three gates.", new Vector2(half + 10, y), half, 120, () => gm.scenario = ScenarioId.Holdout);
+            y -= 140f;
+
+            Header(col, "YOUR FACTION", ref y);
+            for (int i = 0; i < 2; i++)
+            {
+                int k = i;
+                var f = Factions.All[i];
+                factionBtns[i] = BigChoice(col, f.name, f.tagline + " " + f.traitText, new Vector2(i * (half + 10), y), half, 120, () => gm.factionIndex = k);
+                var swatch = UIKit.Image(factionBtns[i].bg.transform, "Swatch", f.color);
+                swatch.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(8, 100), new Vector2(10, 0));
+            }
+            y -= 140f;
+
+            Header(col, "OPTIONS", ref y);
+            float q = (1240f - 30f) / 4f;
+            easyBtn = Small(col, "Easy", new Vector2(0, y), q, () => gm.difficulty = Difficulty.Easy);
+            normalBtn = Small(col, "Normal", new Vector2(q + 10, y), q, () => gm.difficulty = Difficulty.Normal);
+            touchBtn = Small(col, "Touch controls", new Vector2(2 * (q + 10), y), q, () => gm.touchMode = !gm.touchMode);
+            fogBtn = Small(col, "Fog of war", new Vector2(3 * (q + 10), y), q, () => gm.fogEnabled = !gm.fogEnabled);
+            y -= 104f;
+
+            Header(col, "AUDIO", ref y);
+            AudioSliders(col, new Vector2(0, y), 1240f);
+            y -= 84f;
+
+            var start = UIKit.Button(col, "Start", "START", gm.StartGame, 40);
+            start.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(0, y));
+            start.SetOn(true);
+            var how = UIKit.Button(col, "HowTo", "How to play", () => help.SetActive(!help.activeSelf), 28);
+            how.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(half + 10, y));
+        }
+
+        static void Header(Transform parent, string text, ref float y)
+        {
+            var h = UIKit.Label(parent, "Header", text, 24, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold).Disp();
+            h.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 34), new Vector2(0, y));
+            y -= 42f;
+        }
+
+        static UIKit.Btn BigChoice(Transform parent, string name, string desc, Vector2 pos, float w, float h, System.Action onClick)
+        {
+            var b = UIKit.Button(parent, name, name, () => onClick(), 32);
+            b.Rt.Place(new Vector2(0, 1), new Vector2(w, h), pos);
+            b.label.alignment = TextAnchor.UpperLeft;
+            b.label.rectTransform.Stretch(30, 16, 12, h - 54);
+            b.sub.text = desc;
+            b.sub.fontSize = 22;
+            b.sub.alignment = TextAnchor.UpperLeft;
+            b.sub.rectTransform.Stretch(30, 16, 54, 4);
+            return b;
+        }
+
+        static UIKit.Btn Small(Transform parent, string text, Vector2 pos, float w, System.Action onClick)
+        {
+            var b = UIKit.Button(parent, text, text, () => onClick(), 26);
+            b.Rt.Place(new Vector2(0, 1), new Vector2(w, UIKit.MinTouch), pos);
+            return b;
+        }
+
+        /// <summary>A volume slider that also follows changes made elsewhere (the menu and pause screens share the values).</summary>
+        static Slider VolumeSlider(Transform parent, string name, System.Func<float> get, UnityEngine.Events.UnityAction<float> set)
+        {
+            var s = UIKit.Slider(parent, name, name, get(), set);
+            Audio.VolumesChanged += () => { if (s != null && !Mathf.Approximately(s.value, get())) s.SetValueWithoutNotify(get()); };
+            return s;
+        }
+
+        static void AudioSliders(Transform parent, Vector2 pos, float width)
+        {
+            float w = (width - 40f) / 3f;
+            var a = VolumeSlider(parent, "Master", () => Audio.Master, v => Audio.Master = v);
+            ((RectTransform)a.transform.parent).Place(new Vector2(0, 1), new Vector2(w, 64), pos);
+            var m = VolumeSlider(parent, "Music", () => Audio.MusicVol, v => Audio.MusicVol = v);
+            ((RectTransform)m.transform.parent).Place(new Vector2(0, 1), new Vector2(w, 64), pos + new Vector2(w + 20, 0));
+            var e = VolumeSlider(parent, "Effects", () => Audio.EffectsVol, v => Audio.EffectsVol = v);
+            ((RectTransform)e.transform.parent).Place(new Vector2(0, 1), new Vector2(w, 64), pos + new Vector2(2 * (w + 20), 0));
+        }
+
+        void RefreshMenu(GameManager gm)
+        {
+            skirmishBtn.SetOn(gm.scenario == ScenarioId.Skirmish);
+            holdoutBtn.SetOn(gm.scenario == ScenarioId.Holdout);
+            for (int i = 0; i < 2; i++) factionBtns[i].SetOn(gm.factionIndex == i);
+            easyBtn.SetOn(gm.difficulty == Difficulty.Easy);
+            normalBtn.SetOn(gm.difficulty == Difficulty.Normal);
+            touchBtn.SetOn(gm.touchMode); touchBtn.SetText("Touch controls: " + (gm.touchMode ? "on" : "off"));
+            fogBtn.SetOn(gm.fogEnabled); fogBtn.SetText("Fog of war: " + (gm.fogEnabled ? "on" : "off"));
+        }
+
+        // ---------- Help ----------
+
+        Text helpText;
+
+        void BuildHelp()
+        {
+            var backdrop = UIKit.Image(canvas.transform, "Help", new Color(0, 0, 0, 0.6f), true);
+            backdrop.rectTransform.Stretch();
+            help = backdrop.gameObject;
+            var p = UIKit.Panel(backdrop.transform, "Panel");
+            p.Place(new Vector2(0.5f, 0.5f), new Vector2(1300, 900), Vector2.zero);
+            var t = UIKit.Label(p, "Title", "HOW TO PLAY", 40, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
+            t.rectTransform.Place(new Vector2(0, 1), new Vector2(1000, 56), new Vector2(36, -28));
+            helpText = UIKit.Label(p, "Body", "", 24, UIKit.Text);
+            helpText.rectTransform.Stretch(36, 36, 100, 130);
+            helpText.lineSpacing = 1.1f;
+            var close = UIKit.Button(p, "Close", "Close", () => help.SetActive(false), 28);
+            close.Rt.Place(new Vector2(1, 0), new Vector2(240, UIKit.MinTouch), new Vector2(-36, 28));
+            help.SetActive(false);
+        }
+
+        static string helpTouch, helpDesk;
+
+        static string HelpText(bool touch)
+        {
+            if (touch && helpTouch != null) return helpTouch;
+            if (!touch && helpDesk != null) return helpDesk;
+            string common = "<b>Goal:</b> workers gather ore (blue crystals) and flux (green vents). Spend them on structures and units. Every unit uses supply, so build supply structures as you grow.\n\n";
+            string desk = "<b>Mouse and keyboard</b>\nLeft-click select, drag to box-select, double-click or Ctrl-click to select all of a type on screen, Shift to add.\nRight-click to move, attack, gather, build or set a rally point.\nA attack-move, S stop, H hold. Q W E R T: build or train (shown on buttons). C cancel.\nCtrl+1-5 set group, 1-5 select group (twice to jump). F1 idle worker, F2 whole army, Space last alert, Backspace home.\nArrow keys, screen edges or middle-drag to pan; mouse wheel to zoom. Esc pause.";
+            string tch = "<b>Touch</b>\nTap a unit to select it; double-tap or long-press for all of that type on screen.\nWith units selected, tap the ground to move, an enemy to attack, a crystal to gather.\nLong-press the ground to attack-move. Drag to pan, pinch to zoom.\nBox button: the next drag selects an area. Set + a number saves a group; a number recalls it.\nWhen placing a structure, drag the outline and lift your finger to build.";
+            string text = common + (touch ? tch + "\n\n" + desk : desk + "\n\n" + tch);
+            if (touch) helpTouch = text; else helpDesk = text;
+            return text;
+        }
+
+        void LateUpdate()
+        {
+            if (help.activeSelf && GameManager.I != null) { var t = HelpText(GameManager.I.touchMode); if (!ReferenceEquals(helpText.text, t)) helpText.text = t; }
+        }
+
+        // ---------- In-game HUD ----------
+
+        Text resourcesText, objectiveText, hintText, tooltipText;
+        RectTransform objectivePanel, hintPanel, tooltipPanel, cardPanel;
+        UIKit.Btn hintCancel, armyBtn, idleBtn, setBtn, boxBtn, clearBtn, baseBtn;
+        readonly UIKit.Btn[] groupBtns = new UIKit.Btn[5];
+        readonly Text[] messageLines = new Text[4];
+        readonly UIKit.Btn[] cardBtns = new UIKit.Btn[8];
+        List<CommandButton> cardData = new List<CommandButton>();
+        int hoveredCard = -1;
+
+        void BuildGame()
+        {
+            var g = UIKit.Rect("Game", root).Stretch();
+            game = g.gameObject;
+
+            // top bar
+            var top = UIKit.Panel(g, "Top Bar");
+            top.Place(new Vector2(0.5f, 1f), new Vector2(860, 64), new Vector2(0, -10));
+            resourcesText = UIKit.Label(top, "Resources", "", 28, UIKit.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
+            resourcesText.rectTransform.Stretch(16, 16, 0, 0);
+
+            var menuBtn = UIKit.Button(g, "Menu", "Menu", () => GameManager.I.Pause(), 28);
+            menuBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10));
+
+            objectivePanel = UIKit.Panel(g, "Objective");
+            objectivePanel.Place(new Vector2(0, 1), new Vector2(460, 92), new Vector2(12, -10));
+            objectiveText = UIKit.Label(objectivePanel, "Text", "", 22, UIKit.TextDim);
+            objectiveText.rectTransform.Stretch(18, 14, 10, 8);
+
+            for (int i = 0; i < messageLines.Length; i++)
+            {
+                var m = UIKit.Label(g, "Message " + i, "", 26, UIKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+                m.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(1100, 36), new Vector2(0, -86 - i * 36));
+                var sh = m.gameObject.AddComponent<Shadow>();
+                sh.effectColor = new Color(0, 0, 0, 0.8f); sh.effectDistance = new Vector2(2, -2);
+                messageLines[i] = m;
+            }
+
+            BuildMinimap(g);
+            BuildQuickButtons(g);
+            BuildCommandCard(g);
+            BuildSelectionPanel(g);
+        }
+
+        void BuildQuickButtons(Transform g)
+        {
+            var input = (System.Func<InputController>)(() => InputController.I);
+            float x = 12f, y = 12f + MinimapSize + 12f;
+            float colW = 5 * UIKit.MinTouch + 4 * 5f;
+            float half = (colW - 6f) / 2f;
+            armyBtn = UIKit.Button(g, "Army", "Army", () => input().SelectArmy(), 26);
+            armyBtn.Rt.Place(Vector2.zero, new Vector2(half, UIKit.MinTouch), new Vector2(x, y));
+            armyBtn.key.text = "F2";
+            idleBtn = UIKit.Button(g, "Idle", "Idle workers", () => input().SelectIdleWorker(), 24);
+            idleBtn.Rt.Place(Vector2.zero, new Vector2(half, UIKit.MinTouch), new Vector2(x + half + 6, y));
+            idleBtn.key.text = "F1";
+            y += UIKit.MinTouch + 6f;
+            for (int i = 0; i < 5; i++)
+            {
+                int k = i;
+                var b = UIKit.Button(g, "Group " + (i + 1), (i + 1).ToString(), () => input().GroupButton(k), 28);
+                b.Rt.Place(Vector2.zero, new Vector2(UIKit.MinTouch, UIKit.MinTouch), new Vector2(x + i * (UIKit.MinTouch + 5f), y));
+                groupBtns[i] = b;
+            }
+            y += UIKit.MinTouch + 6f;
+            float t = (colW - 18f) / 4f;
+            setBtn = UIKit.Button(g, "Set", "Set", () => input().setGroupArmed = !input().setGroupArmed, 24);
+            setBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x, y));
+            boxBtn = UIKit.Button(g, "Box", "Box", () => input().boxArmed = !input().boxArmed, 24);
+            boxBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x + (t + 6), y));
+            clearBtn = UIKit.Button(g, "Clear", "Clear", () => input().ClearSelection(), 24);
+            clearBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x + 2 * (t + 6), y));
+            baseBtn = UIKit.Button(g, "Base", "Base", () => { var hq = World.I.MainBase(World.I.local); if (hq != null) CameraRig.I.JumpTo(hq.Center); }, 24);
+            baseBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x + 3 * (t + 6), y));
+        }
+
+        const float CardW = 130f, CardH = 112f, CardGap = 6f;
+
+        void BuildCommandCard(Transform g)
+        {
+            float cw = 4 * CardW + 3 * CardGap, ch = 2 * CardH + CardGap;
+            cardPanel = UIKit.Panel(g, "Command Card");
+            cardPanel.Place(new Vector2(1, 0), new Vector2(cw + 20, ch + 20), new Vector2(-12, 12));
+            for (int i = 0; i < 8; i++)
+            {
+                int k = i;
+                var b = UIKit.Button(cardPanel, "Slot " + i, "", () => PressCard(k), 22, true, false);   // CommandCard.Press plays the sound
+                b.Rt.Place(new Vector2(0, 1), new Vector2(CardW, CardH), new Vector2(10 + (i % 4) * (CardW + CardGap), -10 - (i / 4) * (CardH + CardGap)));
+                b.label.alignment = TextAnchor.LowerCenter;
+                b.label.rectTransform.Stretch(4, 4, 4, 26);
+                b.label.resizeTextMaxSize = 20;
+                b.sub.fontSize = 16;
+                b.sub.rectTransform.Stretch(2, 2, 2, 4);
+                UIKit.AddHover(b.bg.gameObject, () => hoveredCard = k, () => { if (hoveredCard == k) hoveredCard = -1; });
+                cardBtns[i] = b;
+            }
+
+            hintPanel = UIKit.Panel(g, "Hint");
+            hintPanel.Place(new Vector2(1, 0), new Vector2(cw + 20, 92), new Vector2(-12, 12 + ch + 20 + 8));
+            hintText = UIKit.Label(hintPanel, "Text", "", 22, UIKit.Text, TextAnchor.MiddleLeft);
+            hintText.rectTransform.Stretch(18, 190, 6, 6);
+            hintCancel = UIKit.Button(hintPanel, "Cancel", "Cancel", () => InputController.I.CancelMode(), 24);
+            hintCancel.Rt.Place(new Vector2(1, 0.5f), new Vector2(160, UIKit.MinTouch - 8), new Vector2(-6, 0));
+
+            tooltipPanel = UIKit.Panel(g, "Tooltip");
+            tooltipPanel.Place(new Vector2(1, 0), new Vector2(cw + 20, 92), new Vector2(-12, 12 + ch + 20 + 8));
+            tooltipText = UIKit.Label(tooltipPanel, "Text", "", 22, UIKit.Text, TextAnchor.MiddleLeft);
+            tooltipText.rectTransform.Stretch(18, 18, 6, 6);
+        }
+
+        int cardSig;
+        float cardTimer;
+
+        static int CardSignature(InputController input)
+        {
+            var w = World.I;
+            int h = w.selection.Count * 31 + (int)input.mode * 7 + (input.placingDef != null ? input.placingDef.GetHashCode() : 0);
+            for (int i = 0; i < w.selection.Count && i < 4; i++) h = h * 17 + w.selection[i].GetHashCode();
+            h = h * 13 + Mathf.FloorToInt(w.local.ore) * 3 + Mathf.FloorToInt(w.local.flux) + w.local.supplyUsed * 101 + w.local.SupplyLimit * 7;
+            return h;
+        }
+
+        void PressCard(int i)
+        {
+            if (i < cardData.Count) CommandCard.Press(cardData[i]);
+        }
+
+        // ---------- Selection panel ----------
+
+        RectTransform selPanel, singleView, multiView, queueRow;
+        Text selName, selHealth, selStats, selState, selDesc, selHint, queueLabel, moreText, emptyText;
+        Image selIcon, selHpFill;
+        readonly UIKit.Btn[] queueBtns = new UIKit.Btn[5];
+        readonly List<(UIKit.Btn btn, Image hp)> tiles = new List<(UIKit.Btn, Image)>();
+        readonly List<Entity> tileEntities = new List<Entity>();
+        const float TileSize = 84f;
+
+        void BuildSelectionPanel(Transform g)
+        {
+            float left = 12 + MinimapSize + 12, right = 12 + 4 * CardW + 3 * CardGap + 20 + 12;
+            selPanel = UIKit.Panel(g, "Selection");
+            selPanel.anchorMin = new Vector2(0, 0); selPanel.anchorMax = new Vector2(1, 0);
+            selPanel.pivot = new Vector2(0, 0);
+            selPanel.offsetMin = new Vector2(left, 12); selPanel.offsetMax = new Vector2(-right, 12 + 2 * CardH + CardGap + 20);
+
+            emptyText = UIKit.Label(selPanel, "Empty", "", 22, UIKit.TextDim, TextAnchor.MiddleLeft);
+            emptyText.rectTransform.Stretch(24, 24, 16, 16);
+
+            singleView = UIKit.Rect("Single", selPanel).Stretch(16, 16, 12, 12);
+            var iconBack = UIKit.Image(singleView, "IconBack", new Color(1, 1, 1, 0.05f));
+            iconBack.rectTransform.Place(new Vector2(0, 1), new Vector2(120, 120), Vector2.zero);
+            selIcon = UIKit.Image(iconBack.transform, "Icon", Color.white);
+            selIcon.rectTransform.Stretch(4, 4, 4, 4);
+            selIcon.preserveAspect = true;
+            selHpFill = UIKit.Bar(singleView, "HP", new Color(0.3f, 1f, 0.45f), out var hpBack);
+            hpBack.rectTransform.Place(new Vector2(0, 1), new Vector2(120, 10), new Vector2(0, -126));
+            selName = UIKit.Label(singleView, "Name", "", 32, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold);
+            selName.rectTransform.Place(new Vector2(0, 1), new Vector2(700, 42), new Vector2(136, 0));
+            selHealth = UIKit.Label(singleView, "Health", "", 22, UIKit.Text);
+            selHealth.rectTransform.Place(new Vector2(0, 1), new Vector2(700, 30), new Vector2(136, -44));
+            selStats = UIKit.Label(singleView, "Stats", "", 20, UIKit.TextDim);
+            selStats.rectTransform.Place(new Vector2(0, 1), new Vector2(760, 28), new Vector2(136, -74));
+            selState = UIKit.Label(singleView, "State", "", 20, UIKit.TextDim);
+            selState.rectTransform.Place(new Vector2(0, 1), new Vector2(760, 28), new Vector2(136, -102));
+            selDesc = UIKit.Label(singleView, "Desc", "", 20, UIKit.TextDim);
+            selDesc.rectTransform.Place(new Vector2(0, 1), new Vector2(760, 52), new Vector2(136, -130));
+
+            queueRow = UIKit.Rect("Queue", singleView);
+            queueRow.Place(new Vector2(0, 0), new Vector2(760, 120), new Vector2(136, 0));
+            queueLabel = UIKit.Label(queueRow, "Label", "Training", 20, UIKit.TextDim, TextAnchor.UpperLeft);
+            queueLabel.rectTransform.Place(new Vector2(0, 1), new Vector2(400, 26), Vector2.zero);
+            for (int i = 0; i < 5; i++)
+            {
+                var b = UIKit.Button(queueRow, "Q" + i, "", () => SelectedBuilding()?.CancelLast(), 16, true);
+                b.Rt.Place(new Vector2(0, 1), new Vector2(104, UIKit.MinTouch), new Vector2(i * 110, -28));
+                b.label.alignment = TextAnchor.LowerCenter;
+                b.icon.rectTransform.Stretch(4, 4, 4, 22);
+                queueBtns[i] = b;
+            }
+            // beside the queue buttons, so it never covers them
+            selHint = UIKit.Label(singleView, "Hint", "", 18, UIKit.TextDim, TextAnchor.MiddleLeft);
+            selHint.rectTransform.Place(new Vector2(0, 0), new Vector2(260, UIKit.MinTouch), new Vector2(136 + 5 * 110 + 10, 0));
+
+            multiView = UIKit.Rect("Multi", selPanel).Stretch(12, 12, 12, 12);
+            moreText = UIKit.Label(selPanel, "More", "", 20, UIKit.TextDim, TextAnchor.LowerRight);
+            moreText.rectTransform.Stretch(12, 16, 12, 10);
+        }
+
+        Building SelectedBuilding()
+        {
+            var w = World.I;
+            return w != null && w.selection.Count == 1 ? w.selection[0] as Building : null;
+        }
+
+        // ---------- Minimap ----------
+
+        const float MinimapSize = 300f;
+        RawImage minimapImage;
+        RectTransform minimapRect;
+        readonly Image[] viewFrame = new Image[4];
+        Texture2D minimap;
+        Color32[] minimapPixels;
+        float minimapTimer;
+
+        void BuildMinimap(Transform g)
+        {
+            var frame = UIKit.Panel(g, "Minimap");
+            frame.Place(Vector2.zero, new Vector2(MinimapSize + 12, MinimapSize + 12), new Vector2(6, 6));
+            var raw = UIKit.Rect("Map", frame);
+            raw.Stretch(6, 6, 6, 6);
+            minimapImage = raw.gameObject.AddComponent<RawImage>();
+            minimapImage.raycastTarget = true;
+            minimapRect = raw;
+            var view = raw.gameObject.AddComponent<MinimapView>();
+            view.hud = this;
+            for (int i = 0; i < 4; i++)
+            {
+                viewFrame[i] = UIKit.Image(raw, "View " + i, new Color(1, 1, 1, 0.9f));
+                viewFrame[i].rectTransform.anchorMin = viewFrame[i].rectTransform.anchorMax = Vector2.zero;
+                viewFrame[i].rectTransform.pivot = Vector2.zero;
+            }
+        }
+
+        /// <summary>Normalised point on the minimap (0..1 from bottom-left) to world.</summary>
+        public Vector3 MinimapToWorld(Vector2 n)
+        {
+            var w = World.I;
+            return new Vector3(n.x * w.width, 0, n.y * w.height);
+        }
+
+        public bool ScreenToMinimap(Vector2 screen, Camera eventCam, out Vector2 normalized)
+        {
+            normalized = Vector2.zero;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(minimapRect, screen, eventCam, out var local)) return false;
+            var r = minimapRect.rect;
+            normalized = new Vector2((local.x - r.xMin) / r.width, (local.y - r.yMin) / r.height);
+            normalized.x = Mathf.Clamp01(normalized.x); normalized.y = Mathf.Clamp01(normalized.y);
+            return true;
+        }
+
+        void RefreshMinimap(World w)
+        {
+            minimapTimer -= Time.unscaledDeltaTime;
+            if (minimap == null || minimap.width != w.width || minimapTimer <= 0f) { RebuildMinimap(w); minimapTimer = 0.25f; }
+            if (minimapImage.texture != minimap) minimapImage.texture = minimap;
+
+            var corners = CameraRig.I.ViewCorners();
+            float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+            foreach (var c in corners) { minX = Mathf.Min(minX, c.x); maxX = Mathf.Max(maxX, c.x); minZ = Mathf.Min(minZ, c.z); maxZ = Mathf.Max(maxZ, c.z); }
+            var r = minimapRect.rect;
+            float x0 = Mathf.Clamp01(minX / w.width) * r.width, x1 = Mathf.Clamp01(maxX / w.width) * r.width;
+            float y0 = Mathf.Clamp01(minZ / w.height) * r.height, y1 = Mathf.Clamp01(maxZ / w.height) * r.height;
+            const float t = 2f;
+            SetLine(viewFrame[0], x0, y0, x1 - x0, t);
+            SetLine(viewFrame[1], x0, y1 - t, x1 - x0, t);
+            SetLine(viewFrame[2], x0, y0, t, y1 - y0);
+            SetLine(viewFrame[3], x1 - t, y0, t, y1 - y0);
+        }
+
+        static void SetLine(Image img, float x, float y, float w, float h)
+        {
+            img.rectTransform.anchoredPosition = new Vector2(x, y);
+            img.rectTransform.sizeDelta = new Vector2(Mathf.Max(0, w), Mathf.Max(0, h));
+        }
+
+        void RebuildMinimap(World w)
+        {
+            int W = w.width, H = w.height;
+            if (minimap == null || minimap.width != W || minimap.height != H)
+            {
+                if (minimap != null) Destroy(minimap);
+                minimap = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+                minimapPixels = new Color32[W * H];
+            }
+            var ground = new Color32(40, 50, 46, 255);
+            var rock = new Color32(104, 96, 88, 255);
+            var ore = new Color32(90, 210, 255, 255);
+            var flux = new Color32(150, 255, 90, 255);
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                    minimapPixels[y * W + x] = w.grid.Kind(x, y) == 1 ? rock : ground;
+            foreach (var r in w.resources) Plot(r.cell.x, r.cell.y, W, H, r.type == ResourceType.Ore ? ore : flux, 0);
+            foreach (var b in w.buildings)
+            {
+                if (!b.visibleToLocal) continue;
+                Color32 c = b.owner.color;
+                for (int y = b.cell.y; y < b.cell.y + b.def.size; y++)
+                    for (int x = b.cell.x; x < b.cell.x + b.def.size; x++)
+                        Plot(x, y, W, H, c, 0);
+            }
+            if (w.fog != null && w.fog.enabled)
+            {
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        byte st = w.fog.StateAt(x, y);
+                        if (st == 2) continue;
+                        var p = minimapPixels[y * W + x];
+                        float k = st == 1 ? 0.55f : 0.15f;
+                        minimapPixels[y * W + x] = new Color32((byte)(p.r * k), (byte)(p.g * k), (byte)(p.b * k), 255);
+                    }
+            }
+            foreach (var u in w.units)
+            {
+                if (!u.alive || !u.visibleToLocal) continue;
+                Color32 c = u.owner == w.local ? new Color32(90, 255, 120, 255) : new Color32(255, 80, 70, 255);
+                var cell = w.grid.WorldToCell(u.Pos);
+                Plot(cell.x, cell.y, W, H, c, 1);
+            }
+            minimap.SetPixels32(minimapPixels);
+            minimap.Apply(false);
+        }
+
+        void Plot(int x, int y, int W, int H, Color32 c, int r)
+        {
+            for (int dy = -r; dy <= r; dy++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    int px = x + dx, py = y + dy;
+                    if (px >= 0 && py >= 0 && px < W && py < H) minimapPixels[py * W + px] = c;
+                }
+        }
+
+        // ---------- Refresh: in-game ----------
+
+        UIKit.Btn[] touchOnlyBtns;
+
+        void RefreshGame(GameManager gm)
+        {
+            var w = World.I;
+            var me = w.local;
+            var input = InputController.I;
+
+            bool blocked = me.supplyUsed >= me.SupplyLimit && me.SupplyLimit < Player.MaxSupply;
+            int mins = Mathf.FloorToInt(w.elapsed / 60f), secs = Mathf.FloorToInt(w.elapsed % 60f);
+            resourcesText.text = "<color=#80d9ff>ORE</color> " + Mathf.FloorToInt(me.ore) + "      <color=#a8ff80>FLUX</color> " + Mathf.FloorToInt(me.flux) +
+                                 "      " + (blocked ? "<color=#ff7a6b>" : "") + "SUPPLY " + me.supplyUsed + "/" + me.SupplyLimit + (blocked ? "</color>" : "") +
+                                 "      <color=#9aa8b4>" + mins + ":" + secs.ToString("00") + "</color>";
+
+            objectiveText.text = gm.scenario == ScenarioId.Holdout && gm.waves != null
+                ? "<color=#e6eef5><b>Wave " + gm.waves.wave + " / " + gm.waves.totalWaves + "</b></color>\n" + (gm.waves.wave < gm.waves.totalWaves ? "Next wave in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s" : "Final wave") + ". Raiders left: " + gm.waves.Remaining
+                : "<color=#e6eef5><b>Objective</b></color>\nDestroy every enemy structure.";
+
+            for (int i = 0; i < messageLines.Length; i++)
+            {
+                var line = messageLines[i];
+                if (i >= messages.Count) { line.text = ""; continue; }
+                float age = Time.unscaledTime - messages[i].time;
+                line.text = age > 5f ? "" : messages[i].text;
+                var c = line.color; c.a = Mathf.Clamp01(5f - age); line.color = c;
+            }
+
+            RefreshMinimap(w);
+
+            // quick buttons
+            int idle = input.IdleWorkerCount();
+            idleBtn.SetText("Idle workers: " + idle);
+            idleBtn.SetOn(idle > 0);
+            for (int i = 0; i < 5; i++)
+            {
+                int n = input.groups[i].Count;
+                groupBtns[i].sub.text = n > 0 ? n.ToString() : "";
+                groupBtns[i].SetEnabled(n > 0 || gm.touchMode && input.setGroupArmed);
+            }
+            bool touch = gm.touchMode;
+            touchOnlyBtns ??= new[] { setBtn, boxBtn, clearBtn, baseBtn };
+            foreach (var b in touchOnlyBtns) SetActive(b.bg.gameObject, touch);
+            setBtn.SetOn(input.setGroupArmed);
+            boxBtn.SetOn(input.boxArmed);
+            armyBtn.key.text = touch ? "" : "F2";
+            idleBtn.key.text = touch ? "" : "F1";
+
+            RefreshCommandCard(input, touch);
+            RefreshSelection(w, input, touch);
+        }
+
+        void RefreshCommandCard(InputController input, bool touch)
+        {
+            // rebuild the buttons only when the selection, mode or resources change, or every quarter second for cooldowns and queues
+            int sig = CardSignature(input);
+            cardTimer -= Time.unscaledDeltaTime;
+            if (sig != cardSig || cardTimer <= 0f) { cardData = CommandCard.Build(); cardSig = sig; cardTimer = 0.25f; }
+            var me = World.I.local;
+            for (int i = 0; i < 8; i++)
+            {
+                var b = cardBtns[i];
+                if (i >= cardData.Count)
+                {
+                    b.SetText(""); b.sub.text = ""; b.key.text = ""; b.icon.enabled = false;
+                    b.SetOn(false); b.SetEnabled(true); b.button.interactable = false;
+                    b.bg.color = new Color(1, 1, 1, 0.03f);
+                    continue;
+                }
+                var d = cardData[i];
+                b.button.interactable = true;
+                b.SetOn(d.active);
+                b.SetEnabled(d.enabled);
+                Sprite icon = d.unit != null ? Portraits.For(d.unit, me.color) : d.building != null ? Portraits.For(d.building, me.color) : null;
+                b.icon.sprite = icon; b.icon.enabled = icon != null;
+                // with an icon the name goes small at the bottom and the cost replaces the sub line
+                b.SetText(d.label);
+                b.label.alignment = icon != null ? TextAnchor.LowerCenter : TextAnchor.MiddleCenter;
+                b.label.rectTransform.Stretch(4, 4, icon != null ? 60 : 4, icon != null ? 22 : 24);
+                b.sub.text = d.sub ?? "";
+                b.key.text = d.key != KeyCode.None && !touch ? d.KeyLabel : "";
+            }
+
+            // placement or attack hint, otherwise the hovered button's tooltip
+            string hint = null;
+            if (input.mode == InputController.Mode.Placing && input.placingDef != null)
+                hint = "Placing " + input.placingDef.name + (touch ? ". Drag the outline and lift to build." : ". Left-click to build, Shift for more.");
+            else if (input.mode == InputController.Mode.AttackTarget)
+                hint = touch ? "Tap the ground to attack-move." : "Left-click to attack-move.";
+            SetActive(hintPanel.gameObject, hint != null);
+            if (hint != null) hintText.text = hint;
+
+            string tip = null;
+            if (!touch && hoveredCard >= 0 && hoveredCard < cardData.Count)
+            {
+                var d = cardData[hoveredCard];
+                tip = "<b>" + d.label + "</b>  " + d.tooltip + (d.enabled ? "" : "  <color=#ff8a80>(" + d.disabledReason + ")</color>");
+            }
+            SetActive(tooltipPanel.gameObject, tip != null);
+            if (tip != null)
+            {
+                tooltipText.text = tip;
+                tooltipPanel.anchoredPosition = new Vector2(-12, 12 + 2 * CardH + CardGap + 20 + 8 + (hint != null ? 100 : 0));
+            }
+        }
+
+        void RefreshSelection(World w, InputController input, bool touch)
+        {
+            var sel = w.selection;
+            SetActive(emptyText.gameObject, sel.Count == 0);
+            SetActive(singleView.gameObject, sel.Count == 1);
+            SetActive(multiView.gameObject, sel.Count > 1);
+            moreText.text = "";
+            if (sel.Count == 0)
+            {
+                emptyText.text = touch
+                    ? "Tap a unit or structure to select it. Long-press a unit to select all of that type on screen."
+                    : "Click a unit or structure to select it, or drag a box around units. Right-click to give orders.";
+                return;
+            }
+            if (sel.Count == 1) { RefreshSingle(sel[0], w, touch); return; }
+
+            var r = multiView.rect;
+            int perRow = Mathf.Max(1, Mathf.FloorToInt((r.width + 6) / (TileSize + 6)));
+            int rows = Mathf.Max(1, Mathf.FloorToInt((r.height + 6) / (TileSize + 6)));
+            int max = perRow * rows;
+            while (tiles.Count < Mathf.Min(sel.Count, max))
+            {
+                int k = tiles.Count;
+                var b = UIKit.Button(multiView, "Tile " + k, "", () => { if (k < tileEntities.Count && tileEntities[k] != null) InputController.I.Select(tileEntities[k]); }, 16, true);
+                b.icon.rectTransform.Stretch(4, 4, 4, 12);
+                var hp = UIKit.Bar(b.bg.transform, "HP", Color.green, out var back);
+                back.rectTransform.anchorMin = new Vector2(0, 0); back.rectTransform.anchorMax = new Vector2(1, 0);
+                back.rectTransform.pivot = new Vector2(0.5f, 0);
+                back.rectTransform.offsetMin = new Vector2(5, 4); back.rectTransform.offsetMax = new Vector2(-5, 10);
+                tiles.Add((b, hp));
+            }
+            tileEntities.Clear();
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                var (b, hp) = tiles[i];
+                bool show = i < sel.Count && i < max;
+                SetActive(b.bg.gameObject, show);
+                if (!show) continue;
+                var e = sel[i];
+                tileEntities.Add(e);
+                b.Rt.Place(new Vector2(0, 1), new Vector2(TileSize, TileSize), new Vector2((i % perRow) * (TileSize + 6), -(i / perRow) * (TileSize + 6)));
+                var icon = Portraits.For(e);
+                b.icon.sprite = icon; b.icon.enabled = icon != null;
+                b.SetText(icon != null ? "" : (e.DisplayName.Length > 6 ? e.DisplayName.Substring(0, 6) : e.DisplayName));
+                float frac = e.hp / e.maxHp;
+                hp.fillAmount = frac;
+                hp.color = Color.Lerp(new Color(1f, 0.3f, 0.3f), new Color(0.3f, 1f, 0.45f), frac);
+            }
+            if (sel.Count > max) moreText.text = "+" + (sel.Count - max) + " more";
+        }
+
+        void RefreshSingle(Entity e, World w, bool touch)
+        {
+            bool mine = e.owner == w.local;
+            selName.text = e.DisplayName + (mine ? "" : "  <color=#ff8a80><size=22>enemy</size></color>");
+            selHealth.text = "Health " + Mathf.CeilToInt(e.hp) + " / " + Mathf.CeilToInt(e.maxHp) + "     Armor " + e.armor;
+            float frac = e.hp / e.maxHp;
+            selHpFill.fillAmount = frac;
+            selHpFill.color = Color.Lerp(new Color(1f, 0.3f, 0.3f), new Color(0.3f, 1f, 0.45f), frac);
+            var icon = Portraits.For(e);
+            selIcon.sprite = icon; selIcon.enabled = icon != null;
+            selStats.text = selState.text = selDesc.text = selHint.text = "";
+            SetActive(queueRow.gameObject, false);
+
+            if (e is Unit u)
+            {
+                selStats.text = "Damage " + u.def.damage + (u.def.hasBonus ? " (+" + u.def.bonusDamage + " vs " + u.def.bonusVs.ToString().ToLower() + ")" : "") + "     Range " + u.def.range + "     Speed " + u.def.speed;
+                if (mine)
+                {
+                    string state = OrderText(u);
+                    if (u.carry > 0) state += "     Carrying " + u.carry + " " + u.carryType.ToString().ToLower();
+                    selState.text = state;
+                }
+                selDesc.text = u.def.description;
+            }
+            else if (e is Building b)
+            {
+                if (!b.complete)
+                {
+                    selStats.text = "Under construction: " + Mathf.FloorToInt(b.progress * 100f) + "%" + (mine ? ". A worker must stay to finish it." : "");
+                    return;
+                }
+                selStats.text = b.def.description + (b.def.supplyProvided > 0 ? "  (+" + b.def.supplyProvided + " supply)" : "");
+                if (mine && b.queue.Count > 0)
+                {
+                    SetActive(queueRow.gameObject, true);
+                    for (int i = 0; i < queueBtns.Length; i++)
+                    {
+                        var qb = queueBtns[i];
+                        bool show = i < b.queue.Count;
+                        SetActive(qb.bg.gameObject, show);
+                        if (!show) continue;
+                        var qd = b.queue[i];
+                        var qi = Portraits.For(qd, b.owner.color);
+                        qb.icon.sprite = qi; qb.icon.enabled = qi != null;
+                        qb.SetText(i == 0 ? Mathf.FloorToInt(b.ProductionFraction * 100f) + "%" : (qi != null ? "" : qd.name));
+                        qb.SetOn(i == 0);
+                    }
+                    selHint.text = touch ? "Tap the queue to cancel the last unit." : "Click the queue to cancel the last unit.";
+                }
+                else if (mine && b.def.trains.Count > 0)
+                    selState.text = b.hasRally ? "Rally point set. New units go there." : (touch ? "Tap the ground to set a rally point." : "Right-click the ground to set a rally point.");
+            }
+        }
+
+        static string OrderText(Unit u)
+        {
+            switch (u.order)
+            {
+                case OrderType.Move: return "Moving";
+                case OrderType.AttackMove: return u.target != null ? "Fighting" : "Attack-moving";
+                case OrderType.Attack: return "Attacking " + (u.target != null ? u.target.DisplayName : "");
+                case OrderType.Gather: return "Gathering " + (u.gatherNode != null ? u.gatherNode.type.ToString().ToLower() : "");
+                case OrderType.ReturnCargo: return "Returning cargo";
+                case OrderType.Build: return "Building " + (u.buildTarget != null ? u.buildTarget.def.name : "");
+                case OrderType.Hold: return "Holding position";
+                default: return "Idle";
+            }
+        }
+
+        // ---------- World overlays: health bars and the selection box ----------
+
+        readonly List<(Image back, Image fill)> bars = new List<(Image, Image)>();
+        int barCount;
+        Image boxFill, boxEdge;
+
+        void RefreshWorldOverlays(World w)
+        {
+            var cam = CameraRig.I.cam;
+            barCount = 0;
+            foreach (var u in w.units)
+            {
+                if (!u.alive || !u.visibleToLocal) continue;
+                bool sel = w.selection.Contains(u);
+                if (!sel && u.hp >= u.maxHp - 0.5f) continue;
+                Bar(cam, u.Pos + Vector3.up * (u.def.Height + 0.45f), Mathf.Clamp(u.radius * 80f, 40f, 96f), u.hp / u.maxHp, u.owner == w.local ? new Color(0.3f, 1f, 0.45f) : new Color(1f, 0.35f, 0.3f));
+            }
+            foreach (var b in w.buildings)
+            {
+                if (!b.alive || !b.visibleToLocal) continue;
+                bool sel = w.selection.Contains(b);
+                Vector3 top = b.Center + Vector3.up * (b.def.height + 0.6f);
+                float width = b.def.size * 26f;
+                if (sel || b.hp < b.maxHp - 0.5f) Bar(cam, top, width, b.hp / b.maxHp, b.owner == w.local ? new Color(0.3f, 1f, 0.45f) : new Color(1f, 0.35f, 0.3f));
+                if (!b.complete) Bar(cam, top + Vector3.up * 0.55f, width, b.progress, new Color(0.4f, 0.7f, 1f));
+                else if (b.Producing && b.owner == w.local) Bar(cam, top + Vector3.up * 0.55f, width, b.ProductionFraction, UIKit.Gold);
+            }
+            for (int i = barCount; i < bars.Count; i++) SetActive(bars[i].back.gameObject, false);
+
+            var input = InputController.I;
+            if (boxFill == null)
+            {
+                boxFill = UIKit.Image(worldRoot, "Box", new Color(0.3f, 1f, 0.45f, 0.12f));
+                boxEdge = UIKit.Image(boxFill.transform, "Edge", new Color(0.3f, 1f, 0.45f, 0.9f), false, UIKit.Frame);
+                boxEdge.rectTransform.Stretch();
+                boxFill.rectTransform.anchorMin = boxFill.rectTransform.anchorMax = boxFill.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            }
+            bool boxing = input != null && input.IsBoxing;
+            SetActive(boxFill.gameObject, boxing);
+            if (boxing)
+            {
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(worldRoot, input.BoxStart, null, out var a);
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(worldRoot, input.BoxEnd, null, out var b);
+                boxFill.rectTransform.anchoredPosition = (a + b) * 0.5f;
+                boxFill.rectTransform.sizeDelta = new Vector2(Mathf.Abs(a.x - b.x), Mathf.Abs(a.y - b.y));
+            }
+        }
+
+        void Bar(Camera cam, Vector3 world, float width, float frac, Color c)
+        {
+            Vector3 sp = cam.WorldToScreenPoint(world);
+            if (sp.z <= 0 || sp.x < -100 || sp.y < -100 || sp.x > Screen.width + 100 || sp.y > Screen.height + 100) return;
+            if (barCount >= bars.Count)
+            {
+                var fill = UIKit.Bar(worldRoot, "Bar", c, out var back);
+                back.rectTransform.anchorMin = back.rectTransform.anchorMax = back.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                bars.Add((back, fill));
+            }
+            var (bk, fl) = bars[barCount++];
+            SetActive(bk.gameObject, true);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(worldRoot, sp, null, out var local);
+            bk.rectTransform.anchoredPosition = local;
+            bk.rectTransform.sizeDelta = new Vector2(width, 9);
+            fl.fillAmount = Mathf.Clamp01(frac);
+            fl.color = c;
+        }
+
+        // ---------- Pause ----------
+
+        UIKit.Btn pauseTouchBtn;
+        Text pauseHelp;
+
+        void BuildPause()
+        {
+            var gm = GameManager.I;
+            var backdrop = UIKit.Image(canvas.transform, "Pause", new Color(0, 0, 0, 0.62f), true);
+            backdrop.rectTransform.Stretch();
+            pause = backdrop.gameObject;
+            var safe = UIKit.Rect("Safe", backdrop.transform).Stretch();
+            safe.gameObject.AddComponent<SafeAreaFit>();
+            var p = UIKit.Panel(safe, "Panel");
+            p.Place(new Vector2(0.5f, 0.5f), new Vector2(1500, 900), Vector2.zero);
+            var t = UIKit.Label(p, "Title", "PAUSED", 56, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
+            t.rectTransform.Place(new Vector2(0, 1), new Vector2(560, 70), new Vector2(40, -30));
+            float y = -120f, w = 560f;
+            var resume = UIKit.Button(p, "Resume", "Resume", gm.Resume, 30);
+            resume.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); resume.SetOn(true); y -= 100;
+            var restart = UIKit.Button(p, "Restart", "Restart scenario", gm.StartGame, 30);
+            restart.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); y -= 100;
+            pauseTouchBtn = UIKit.Button(p, "Touch", "Touch controls", () => { gm.touchMode = !gm.touchMode; InputController.I.CancelMode(); }, 30);
+            pauseTouchBtn.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); y -= 100;
+            var quit = UIKit.Button(p, "Quit", "Quit to menu", gm.QuitToMenu, 30);
+            quit.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); y -= 120;
+            var audioHeader = UIKit.Label(p, "AudioHeader", "AUDIO", 24, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold).Disp();
+            audioHeader.rectTransform.Place(new Vector2(0, 1), new Vector2(w, 34), new Vector2(40, y)); y -= 44;
+            foreach (var (name, get, set) in new (string, System.Func<float>, UnityEngine.Events.UnityAction<float>)[]
+                     { ("Master", () => Audio.Master, v => Audio.Master = v), ("Music", () => Audio.MusicVol, v => Audio.MusicVol = v), ("Effects", () => Audio.EffectsVol, v => Audio.EffectsVol = v) })
+            {
+                var s = VolumeSlider(p, name, get, set);
+                ((RectTransform)s.transform.parent).Place(new Vector2(0, 1), new Vector2(w, 60), new Vector2(40, y));
+                y -= 64;
+            }
+            pauseHelp = UIKit.Label(p, "Help", "", 22, UIKit.TextDim);
+            pauseHelp.rectTransform.Stretch(660, 40, 120, 40);
+            pause.SetActive(false);
+        }
+
+        void RefreshPause(GameManager gm)
+        {
+            pauseTouchBtn.SetText("Touch controls: " + (gm.touchMode ? "on" : "off"));
+            pauseTouchBtn.SetOn(gm.touchMode);
+            var ht = HelpText(gm.touchMode);
+            if (!ReferenceEquals(pauseHelp.text, ht)) pauseHelp.text = ht;
+        }
+
+        // ---------- End ----------
+
+        Text endTitle, endDetail, endStats;
+
+        void BuildEnd()
+        {
+            var gm = GameManager.I;
+            var backdrop = UIKit.Image(canvas.transform, "End", new Color(0, 0, 0, 0.66f), true);
+            backdrop.rectTransform.Stretch();
+            end = backdrop.gameObject;
+            var p = UIKit.Panel(backdrop.transform, "Panel");
+            p.Place(new Vector2(0.5f, 0.5f), new Vector2(900, 640), Vector2.zero);
+            endTitle = UIKit.Label(p, "Title", "", 80, UIKit.Text, TextAnchor.UpperCenter, FontStyle.Bold).Disp();
+            endTitle.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(840, 100), new Vector2(0, -40));
+            endDetail = UIKit.Label(p, "Detail", "", 28, UIKit.Text, TextAnchor.UpperCenter);
+            endDetail.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(840, 40), new Vector2(0, -150));
+            endStats = UIKit.Label(p, "Stats", "", 24, UIKit.TextDim, TextAnchor.UpperCenter);
+            endStats.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(840, 120), new Vector2(0, -210));
+            endStats.lineSpacing = 1.2f;
+            var again = UIKit.Button(p, "Again", "Play again", gm.StartGame, 30);
+            again.Rt.Place(new Vector2(0.5f, 0), new Vector2(390, 90), new Vector2(-200, 40)); again.SetOn(true);
+            var back = UIKit.Button(p, "Back", "Back to menu", gm.QuitToMenu, 30);
+            back.Rt.Place(new Vector2(0.5f, 0), new Vector2(390, 90), new Vector2(200, 40));
+            end.SetActive(false);
+        }
+
+        void RefreshEnd(GameManager gm)
+        {
+            var w = World.I;
+            var me = w != null ? w.local : null;
+            endTitle.text = gm.endTitle.ToUpperInvariant();
+            endTitle.color = gm.won ? new Color(0.55f, 1f, 0.65f) : new Color(1f, 0.55f, 0.5f);
+            endDetail.text = gm.endDetail;
+            if (me != null)
+            {
+                int mins = Mathf.FloorToInt(w.elapsed / 60f), secs = Mathf.FloorToInt(w.elapsed % 60f);
+                endStats.text = "Time " + mins + ":" + secs.ToString("00") +
+                                "\nUnits built " + me.unitsBuilt + "     Units lost " + me.unitsLost + "     Kills " + me.kills +
+                                "\nOre gathered " + Mathf.FloorToInt(me.oreGathered) + "     Flux gathered " + Mathf.FloorToInt(me.fluxGathered);
+            }
+        }
+    }
+
+    /// <summary>Minimap input: left button or a finger moves the camera, right-click sends the selected units.</summary>
+    public class MinimapView : MonoBehaviour, IPointerDownHandler, IDragHandler
+    {
+        public HUD hud;
+
+        public void OnPointerDown(PointerEventData e) => Handle(e, true);
+        public void OnDrag(PointerEventData e) => Handle(e, false);
+
+        void Handle(PointerEventData e, bool down)
+        {
+            if (World.I == null || !hud.ScreenToMinimap(e.position, e.pressEventCamera, out var n)) return;
+            var world = hud.MinimapToWorld(n);
+            if (e.button == PointerEventData.InputButton.Left) CameraRig.I.JumpTo(world);
+            else if (e.button == PointerEventData.InputButton.Right && down) InputController.I.MoveOrderToWorld(world, false);
+        }
+    }
+}

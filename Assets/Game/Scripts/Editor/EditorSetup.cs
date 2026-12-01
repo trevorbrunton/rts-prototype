@@ -52,7 +52,8 @@ namespace RTS.EditorTools
                 list.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
                 EditorBuildSettings.scenes = list.ToArray();
             }
-            IncludeShaders("Standard", "Sprites/Default", "Universal Render Pipeline/Lit", "Universal Render Pipeline/Unlit");
+            IncludeShaders("Standard", "Sprites/Default", "Universal Render Pipeline/Lit", "Universal Render Pipeline/Unlit",
+                "Legacy Shaders/Particles/Additive", "Legacy Shaders/Particles/Alpha Blended", "UI/Default");
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = false;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;

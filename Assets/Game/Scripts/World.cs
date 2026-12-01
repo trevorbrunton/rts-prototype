@@ -74,8 +74,8 @@ namespace RTS
         {
             var p = worker.owner;
             if (!CanPlace(def, cell, p, out reason)) return false;
-            if (p.ore < def.ore) { reason = "Not enough ore"; return false; }
-            if (p.flux < def.flux) { reason = "Not enough flux"; return false; }
+            if (p.ore < def.ore) { reason = "Not enough ore"; if (p == local) Audio.Sting(Alert.NotEnough); return false; }
+            if (p.flux < def.flux) { reason = "Not enough flux"; if (p == local) Audio.Sting(Alert.NotEnough); return false; }
             p.Spend(def.ore, def.flux);
             var b = SpawnBuilding(def, p, cell, false);
             worker.Build(b);
@@ -84,7 +84,7 @@ namespace RTS
 
         public void OnBuildingComplete(Building b)
         {
-            if (b.owner == local) HUD.Message(b.def.name + " complete");
+            if (b.owner == local) { HUD.Message(b.def.name + " complete"); Audio.Sting(Alert.StructureComplete); }
         }
 
         public void Remove(Entity e)
@@ -108,6 +108,7 @@ namespace RTS
                 lastAttackAlert = Time.time;
                 lastAlertPos = victim.Pos;
                 HUD.Message(victim is Building ? "Your base is under attack (Space to view)" : "Your units are under attack (Space to view)");
+                Audio.Sting(Alert.UnderAttack);
             }
         }
 
