@@ -48,7 +48,9 @@ namespace RTS
             gameObject.AddComponent<InputController>();
             gameObject.AddComponent<Audio>();
             gameObject.AddComponent<HUD>();
-            gameObject.AddComponent<DevHooks>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            gameObject.AddComponent<DevHooks>();   // test hooks exist only in the editor and development builds
+#endif
             EnsureLight();
         }
 
@@ -56,7 +58,7 @@ namespace RTS
 
         static void EnsureLight()
         {
-            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+            foreach (var l in FindObjectsByType<Light>())
                 if (l.type == LightType.Directional) return;
             var go = new GameObject("Sun");
             DontDestroyOnLoad(go);
@@ -80,6 +82,10 @@ namespace RTS
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
             else Scenarios.BuildHoldout(this, world);
             Scenarios.Decorate(world);
+            Scenarios.BatchScenery();
+            var owners = new System.Collections.Generic.List<(FactionDef, Color)>();
+            foreach (var p in world.players) owners.Add((p.faction, p.color));
+            UI.Portraits.Prewarm(owners);
             world.fog = new FogOfWar(world) { enabled = fogEnabled };
             world.fog.Refresh();
             state = GameState.Playing;

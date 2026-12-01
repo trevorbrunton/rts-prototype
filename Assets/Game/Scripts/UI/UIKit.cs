@@ -19,10 +19,7 @@ namespace RTS.UI
         public static readonly Color ButtonOn = new Color(0.08f, 0.38f, 0.38f, 0.98f);
         public static readonly Color Text = new Color(0.9f, 0.94f, 0.97f);
         public static readonly Color TextDim = new Color(0.62f, 0.7f, 0.76f);
-        public static readonly Color Warn = new Color(1f, 0.48f, 0.42f);
         public static readonly Color Gold = new Color(1f, 0.82f, 0.37f);
-        public static readonly Color OreColor = new Color(0.5f, 0.85f, 1f);
-        public static readonly Color FluxColor = new Color(0.66f, 1f, 0.5f);
 
         /// <summary>Smallest touch target in canvas units. With the touch reference resolution this is about 44 pt.</summary>
         public const float MinTouch = 84f;
@@ -198,7 +195,7 @@ namespace RTS.UI
         }
 
         /// <summary>A button with a main label, an optional second line, a hotkey corner and an optional icon.</summary>
-        public static Btn Button(Transform parent, string name, string text, UnityAction onClick, int fontSize = 26, bool withIcon = false)
+        public static Btn Button(Transform parent, string name, string text, UnityAction onClick, int fontSize = 26, bool withIcon = false, bool clickSound = true)
         {
             var b = new Btn();
             b.bg = Image(parent, name, ButtonFill, true);
@@ -213,7 +210,7 @@ namespace RTS.UI
             colors.fadeDuration = 0.06f;
             b.button.colors = colors;
             b.button.navigation = new Navigation { mode = Navigation.Mode.None };
-            if (onClick != null) b.button.onClick.AddListener(() => { Audio.UI(); onClick(); });
+            if (onClick != null) b.button.onClick.AddListener(() => { if (clickSound) Audio.UI(); onClick(); });
 
             b.edge = Image(b.bg.transform, "Edge", new Color(1, 1, 1, 0.12f), false, Frame);
             b.edge.rectTransform.Stretch();

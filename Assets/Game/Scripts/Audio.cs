@@ -24,16 +24,34 @@ namespace RTS
         readonly Dictionary<Alert, float> lastAlert = new Dictionary<Alert, float>();
         string musicKey;
 
-        public static float Master { get => PlayerPrefs.GetFloat("vol_master", 0.8f); set { PlayerPrefs.SetFloat("vol_master", value); Apply(); } }
-        public static float MusicVol { get => PlayerPrefs.GetFloat("vol_music", 0.5f); set { PlayerPrefs.SetFloat("vol_music", value); Apply(); } }
-        public static float EffectsVol { get => PlayerPrefs.GetFloat("vol_fx", 0.8f); set { PlayerPrefs.SetFloat("vol_fx", value); Apply(); } }
+        // volumes are read from PlayerPrefs once and cached; writes go to PlayerPrefs but are only flushed
+        // to disk when the app pauses or quits, so dragging a slider doesn't hit the disk every frame
+        static float master = -1f, musicVol = -1f, effectsVol = -1f;
+
+        static void LoadVolumes()
+        {
+            if (master >= 0f) return;
+            master = PlayerPrefs.GetFloat("vol_master", 0.8f);
+            musicVol = PlayerPrefs.GetFloat("vol_music", 0.5f);
+            effectsVol = PlayerPrefs.GetFloat("vol_fx", 0.8f);
+        }
+
+        /// <summary>Raised whenever a volume changes, so every slider showing it can update.</summary>
+        public static event System.Action VolumesChanged;
+
+        public static float Master { get { LoadVolumes(); return master; } set { LoadVolumes(); master = value; PlayerPrefs.SetFloat("vol_master", value); Apply(); } }
+        public static float MusicVol { get { LoadVolumes(); return musicVol; } set { LoadVolumes(); musicVol = value; PlayerPrefs.SetFloat("vol_music", value); Apply(); } }
+        public static float EffectsVol { get { LoadVolumes(); return effectsVol; } set { LoadVolumes(); effectsVol = value; PlayerPrefs.SetFloat("vol_fx", value); Apply(); } }
 
         static void Apply()
         {
-            PlayerPrefs.Save();
             AudioListener.volume = Master;
             if (I != null && I.music != null) I.music.volume = MusicVol;
+            VolumesChanged?.Invoke();
         }
+
+        void OnApplicationPause(bool paused) { if (paused) PlayerPrefs.Save(); }
+        void OnApplicationQuit() => PlayerPrefs.Save();
 
         // minimum seconds between two sounds of one type, and their base volume
         static float Cooldown(Sfx s)

@@ -27,7 +27,6 @@ namespace RTS
         /// <summary>Optional model under a Resources folder, e.g. "Models/Directorate/trooper". Primitives are used when missing.</summary>
         public string model;
         public float modelYaw;
-        public string icon;
         public bool IsWorker => role == UnitRole.Worker;
         /// <summary>Height of the placeholder shape; models are fitted to it.</summary>
         public float Height => shape == Shape.Capsule || shape == Shape.Cylinder ? scale.y * 2f : scale.y;
@@ -51,7 +50,6 @@ namespace RTS
         /// <summary>Optional model under a Resources folder. Primitives are used when missing.</summary>
         public string model;
         public float modelYaw;
-        public string icon;
         public bool IsTurret => damage > 0f;
     }
 
@@ -60,7 +58,6 @@ namespace RTS
     {
         public static string OreModel = "Models/Kenney/rock_crystalsLargeA";
         public static string FluxModel = "Models/Kenney/crater";
-        public static string GroundTexture;   // none yet: the ground uses generated noise
         public static string[] RockModels = { "Models/Kenney/rock_largeA", "Models/Kenney/rock_largeB", "Models/Kenney/rock_largeC", "Models/Kenney/rock_largeD", "Models/Kenney/rock_tallA", "Models/Kenney/rock_tallB" };
         public static string[] Decor = { "Models/Kenney/rocks_smallA", "Models/Kenney/rocks_smallB", "Models/Kenney/meteor_half", "Models/Kenney/rock_smallA", "Models/Kenney/grass", "Models/Kenney/plant_bushSmall" };
     }

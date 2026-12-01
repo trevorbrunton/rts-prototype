@@ -27,7 +27,28 @@ namespace RTS.EditorTools
             }
             mi.importCameras = false;
             mi.importLights = false;
-            mi.isReadable = false;
+            // static props are combined into batches at runtime, which needs readable meshes; animated characters don't
+            mi.isReadable = !assetPath.Contains("/Quaternius-");
+        }
+
+        /// <summary>Music streams from disk (decompressing it would cost tens of MB of memory); effects stay in memory.</summary>
+        void OnPreprocessAudio()
+        {
+            if (!assetPath.StartsWith("Assets/ThirdParty/")) return;
+            var ai = (AudioImporter)assetImporter;
+            var settings = ai.defaultSampleSettings;
+            if (assetPath.Contains("/Audio/Music/"))
+            {
+                settings.loadType = AudioClipLoadType.Streaming;
+                settings.compressionFormat = AudioCompressionFormat.Vorbis;
+                settings.quality = 0.6f;
+                ai.loadInBackground = true;
+            }
+            else
+            {
+                settings.loadType = AudioClipLoadType.DecompressOnLoad;
+            }
+            ai.defaultSampleSettings = settings;
         }
 
         void OnPostprocessMaterial(Material m)
