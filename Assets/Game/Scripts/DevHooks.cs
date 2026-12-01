@@ -410,6 +410,8 @@ namespace RTS
                     yield return TestResearch(p, c);
                     ClearTestSpawns();
                     research.Add(p.faction.name + " weapons " + p.WeaponLevel + " armour " + p.ArmorLevel);
+                    yield return TestSignature(p, c);   // Gate Anchors and Moorings (Phasing is an ability, checked above)
+                    ClearTestSpawns();
                 }
                 Time.timeScale = 1f;
                 gm.QuitToMenu();
