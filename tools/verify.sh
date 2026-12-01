@@ -6,6 +6,7 @@
 #  4. headless smoke test of both scenarios (20 s, 4x speed, staged battle, pause/resume): no exceptions, must finish
 #  5. phone-layout run: touch on, phone DPI and notch, Low tier, screenshots incl. the folded HUD: no exceptions
 #  6. short stress run (50 a side): no exceptions, must finish
+#  6b. ability and research test (-rts-abilitytest): every check must pass
 #  7. with --bench: the 150-a-side benchmark on High and Low (numbers only)
 # Unity must not have this project open. Output: Logs/verify-*.log, Builds/verify/. Old output is removed first,
 # so a failed step can never be hidden by an earlier run's files.
@@ -77,6 +78,9 @@ run_player phone "RTS screenshot: .*6-folded" -screen-fullscreen 0 -screen-width
 
 echo "== short stress run (50 a side)"
 run_player stress "RTS stress test" -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -rts-stress 50
+
+echo "== ability and research test"
+run_player abilities "RTS ability test: .*passed" -batchmode -nographics -rts-abilitytest
 
 if [ "${1:-}" = "--bench" ]; then
   echo "== benchmark (150 a side, 1920x1080; desktop Low has no 70% render scale, that's phones only)"

@@ -13,6 +13,13 @@ namespace RTS
         public int supplyUsed, supplyCap;
         public float gatherMultiplier = 1f;
 
+        // research, indexed by UpgradeType
+        public readonly int[] upgradeLevel = new int[2];
+        public readonly bool[] researching = new bool[2];
+        public int WeaponLevel => upgradeLevel[(int)UpgradeType.Weapons];
+        public int ArmorLevel => upgradeLevel[(int)UpgradeType.Armor];
+        public int Level(UpgradeType t) => upgradeLevel[(int)t];
+
         // stats for the end screen
         public int unitsBuilt, unitsLost, kills;
         public float oreGathered, fluxGathered;

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace RTS
 {
-    public class Building : Entity
+    public partial class Building : Entity
     {
         public BuildingDef def;
         public Vector2Int cell;
@@ -178,6 +178,7 @@ namespace RTS
                 prodTimer += dt;
                 if (prodTimer >= queue[0].buildTime) SpawnFromQueue();
             }
+            TickResearch(dt);
 
             if (def.IsTurret) UpdateTurret(dt);
             motion.Tick(false, target != null && World.I.IsValidTarget(this, target) ? target.Pos : (Vector3?)null, dt);
@@ -228,6 +229,7 @@ namespace RTS
         {
             if (!alive) return;
             World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 0);
+            AbortResearch();
             base.Die();
         }
     }

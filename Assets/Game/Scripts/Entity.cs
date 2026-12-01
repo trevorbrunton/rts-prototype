@@ -76,8 +76,30 @@ namespace RTS
                 if (r != null && (selectionRing == null || r.gameObject != selectionRing)) r.enabled = v;
         }
 
+        float regrowLeft, regrowRate;
+
+        /// <summary>Restores health at once, up to the maximum.</summary>
+        public void Heal(float amount)
+        {
+            if (!alive || amount <= 0f) return;
+            hp = Mathf.Min(maxHp, hp + amount);
+        }
+
+        /// <summary>Restores <paramref name="total"/> health spread over <paramref name="seconds"/>.</summary>
+        public void AddRegrowth(float total, float seconds)
+        {
+            if (seconds <= 0f) { Heal(total); return; }
+            regrowRate = total / seconds; regrowLeft = seconds;
+        }
+
         protected void Regenerate(float dt)
         {
+            if (regrowLeft > 0f)
+            {
+                float step = Mathf.Min(dt, regrowLeft);
+                regrowLeft -= step;
+                Heal(regrowRate * step);
+            }
             if (owner != null && owner.faction.regenerates && hp < maxHp && Time.time - lastDamagedTime > 5f)
                 hp = Mathf.Min(maxHp, hp + maxHp * 0.01f * dt + 0.5f * dt);
         }

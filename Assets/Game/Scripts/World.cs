@@ -258,8 +258,8 @@ namespace RTS
             Vector3 dir = d > 0.001f ? new Vector3(dx / d, 0, dz / d) : new Vector3(Random.Range(-1f, 1f), 0, Random.Range(-1f, 1f)).normalized;
             float push = Mathf.Min(min - d, 4f * dt);
             // moving units shove idle ones more than the other way round; units on Hold stay put
-            float wa = a.order == OrderType.Hold ? 0f : (a.moving && !b.moving ? 0.25f : 0.5f);
-            float wb = b.order == OrderType.Hold ? 0f : (b.moving && !a.moving ? 0.25f : 0.5f);
+            float wa = a.order == OrderType.Hold || a.Anchored ? 0f : (a.moving && !b.moving ? 0.25f : 0.5f);
+            float wb = b.order == OrderType.Hold || b.Anchored ? 0f : (b.moving && !a.moving ? 0.25f : 0.5f);
             if (wa + wb <= 0f) return;
             float total = wa + wb;
             a.transform.position -= dir * push * (wa / total);
