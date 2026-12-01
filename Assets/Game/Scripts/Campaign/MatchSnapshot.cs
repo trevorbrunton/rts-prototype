@@ -46,6 +46,7 @@ namespace RTS
                     carry = u.carry, carryType = (int)u.carryType, gatherType = (int)u.lastGatherType,
                     wave = gm.waves != null && gm.waves.IsWaveUnit(u),
                     phaseLeft = u.PhaseTimeLeft, phaseX = u.PhaseTarget.x, phaseZ = u.PhaseTarget.z, abilityCd = u.AbilityCooldownLeft,
+                    paid = u.paid, anchored = u.Anchored, heldBeforeAnchor = u.HeldBeforeAnchor,
                 };
                 if (u.order == OrderType.Attack)
                 {
@@ -64,7 +65,7 @@ namespace RTS
                 {
                     def = b.def.id, owner = b.owner.id, cellX = b.cell.x, cellY = b.cell.y, hp = b.hp,
                     complete = b.complete, progress = b.progress, prodTimer = b.prodTimer, seen = b.seenByLocal,
-                    hasRally = b.hasRally, rallyX = b.rallyPoint.x, rallyZ = b.rallyPoint.z,
+                    hasRally = b.hasRally, rallyX = b.rallyPoint.x, rallyZ = b.rallyPoint.z, paid = b.paid,
                 };
                 if (b.rallyNode != null && !b.rallyNode.depleted) { bs.rallyNodeX = b.rallyNode.cell.x; bs.rallyNodeY = b.rallyNode.cell.y; }
                 foreach (var q in b.queue) bs.queue.Add(q.id);
@@ -115,6 +116,7 @@ namespace RTS
                 b.prodTimer = Mathf.Max(0f, bs.prodTimer);
                 if (bs.hasRally) b.SetRally(new Vector3(bs.rallyX, 0, bs.rallyZ), Node(nodes, bs.rallyNodeX, bs.rallyNodeY));
                 b.seenByLocal = bs.seen;
+                b.paid = bs.paid;
                 byCell[cell] = b;
             }
 
@@ -127,6 +129,7 @@ namespace RTS
                 var pos = new Vector3(Mathf.Clamp(us.x, 0.5f, w.width - 0.5f), 0f, Mathf.Clamp(us.z, 0.5f, w.height - 0.5f));
                 var u = w.SpawnUnit(def, owner, pos);
                 u.transform.rotation = Quaternion.Euler(0f, us.rotY, 0f);
+                u.paid = us.paid;
                 u.hp = Mathf.Clamp(us.hp, 1f, u.maxHp);
                 u.carry = Mathf.Max(0, us.carry);
                 u.carryType = us.carryType == 1 ? ResourceType.Flux : ResourceType.Ore;
@@ -159,6 +162,7 @@ namespace RTS
                         }
                         break;
                 }
+                if (us.anchored) u.RestoreAnchor(us.heldBeforeAnchor);
                 if (us.wave && gm.waves != null) gm.waves.Adopt(u);
                 // after its order: a unit in the Seam carries on toward where it re-emerges (orders wait until then)
                 u.RestoreAbilityCooldown(us.abilityCd);

@@ -80,23 +80,23 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void AnchoredBastionOutrangesAMobileOne()
+        public void ABracedGantryOutrangesAMobileOne()
         {
-            var bastion = Factions.Compact.Unit("gantry");
-            Assert.AreEqual(bastion.range, AbilityRules.AttackRange(bastion, false), 1e-4);
-            Assert.AreEqual(bastion.range + bastion.ability.range, AbilityRules.AttackRange(bastion, true), 1e-4);
-            Assert.Greater(AbilityRules.AttackRange(bastion, true), bastion.range + 2f);
+            var gantry = Factions.Compact.Unit("gantry");
+            Assert.AreEqual(gantry.range, AbilityRules.AttackRange(gantry, false), 1e-4);
+            Assert.AreEqual(gantry.range + gantry.ability.range, AbilityRules.AttackRange(gantry, true), 1e-4);
+            Assert.Greater(AbilityRules.AttackRange(gantry, true), gantry.range + 2f);
         }
 
         [Test]
         public void OverclockFiresFasterAndAnchorFiresSlower()
         {
-            var trooper = Factions.Compact.Unit("picket");
-            var bastion = Factions.Compact.Unit("gantry");
-            Assert.AreEqual(trooper.cooldown, AbilityRules.FireInterval(trooper, false, false), 1e-4);
-            Assert.AreEqual(trooper.cooldown * trooper.ability.multiplier, AbilityRules.FireInterval(trooper, true, false), 1e-4);
-            Assert.Less(AbilityRules.FireInterval(trooper, true, false), trooper.cooldown);
-            Assert.AreEqual(bastion.cooldown * bastion.ability.multiplier, AbilityRules.FireInterval(bastion, false, true), 1e-4);
+            var picket = Factions.Compact.Unit("picket");
+            var gantry = Factions.Compact.Unit("gantry");
+            Assert.AreEqual(picket.cooldown, AbilityRules.FireInterval(picket, false, false), 1e-4);
+            Assert.AreEqual(picket.cooldown * picket.ability.multiplier, AbilityRules.FireInterval(picket, true, false), 1e-4);
+            Assert.Less(AbilityRules.FireInterval(picket, true, false), picket.cooldown);
+            Assert.AreEqual(gantry.cooldown * gantry.ability.multiplier, AbilityRules.FireInterval(gantry, false, true), 1e-4);
         }
 
         [Test]

@@ -219,7 +219,7 @@ namespace RTS
             Vector3 from = homePos;
             foreach (var u in w.units) if (u.owner == me && u.alive) { from = u.Pos; break; }
             var t = PickTarget(from);
-            foreach (var u in w.units) if (u.owner == me && u.alive && u.IsIdle) u.AttackMoveTo(t);
+            foreach (var u in w.units) if (u.owner == me && u.alive && BaseRecovery.AllInTakes(u.order, u.Anchored)) u.AttackMoveTo(t);
         }
 
         /// <summary>

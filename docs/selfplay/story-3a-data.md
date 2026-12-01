@@ -84,3 +84,22 @@ Per side, averaged by difficulty. idleArmy and supplyBlocked are seconds; cancel
 - Sides whose army sat idle for more than half the match: 15.
 - Sides supply-blocked for over a minute: 1.
 
+
+## After the review of story 3a
+
+**Gantry price (150 ore + 75 flux, 225).** Round 1 cut the Bastion to 140 + 60 (200) when the Directorate won only 27% of mirrors. The Gantry that replaced it is a different unit: 260 HP and armour 3 (the Bastion had 220 and 2), speed 2.2 (was 2.6). It started at 160 + 80; the tuning above brought it to 150 + 75 while the Compact went from 37% to 47% of mirrors. That evidence supports a heavier, slightly dearer heavy rather than going back to 200, so 225 stays and `BalanceTests.TheGantryCosts150OrePlus75Flux` pins it. A price change should come with self-play numbers.
+
+**Changes in the review** (full data: [story-3a-review-data.md](story-3a-review-data.md), `tools/selfplay.sh story-3a-review 10 6`, 60 matches):
+
+- `BalanceTests.Value` now counts armour through the game's damage rule (`Entity.ComputeDamage`: armour subtracted, floor 0.5 per hit). Picket against Deckhand was 37% apart per cost, not 24%. The Deckhand went from 30 HP and 6 damage to 32 HP and 7 damage, which puts them 19% apart (tolerance 20%).
+- Salvage pays only for trained units and structures a worker started, so starting workers and main bases no longer pay out.
+- The Ringrunner uses the speeder model again (looks only).
+
+| Mirror (Compact wins of 10) | Before the review | After |
+|---|---|---|
+| Easy | 7 | 6 |
+| Normal | 1 | 0 |
+| Hard | 6 | 8 |
+| **All mirrors** | **14 of 30 (47%)** | **14 of 30 (47%)** |
+
+The overall split didn't move, and the per-difficulty swings are within what 10 matches per pairing can show. Normal mirrors still go to the Drift (0 of 10 now, 1 of 10 before): that is the open balance problem for the next full round. Higher difficulty won 27 of 30 cross matches (was 25). No exceptions, one timeout.

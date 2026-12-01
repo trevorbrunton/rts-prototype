@@ -26,6 +26,8 @@ namespace RTS
         public float phaseLeft, phaseX, phaseZ;
         /// <summary>Seconds until its ability is ready again. Version 4; older saves load ready.</summary>
         public float abilityCd;
+        public bool paid;                       // trained, so it gives salvage (Entity.paid)
+        public bool anchored, heldBeforeAnchor; // Anchor toggled on, and whether it was on Hold before (older saves: false)
     }
 
     [Serializable]
@@ -35,6 +37,8 @@ namespace RTS
         public int owner, cellX, cellY;
         public float hp, progress, prodTimer;
         public bool complete, seen, hasRally;
+        /// <summary>Started by a worker, so it gives salvage (Entity.paid).</summary>
+        public bool paid;
         public float rallyX, rallyZ;
         public int rallyNodeX = -1, rallyNodeY = -1;
         public List<string> queue = new List<string>();
@@ -159,10 +163,12 @@ namespace RTS
         {
             if (s.version == 2)
             {
-                foreach (var u in s.units) u.def = Map(u.def);
+                // version 2 didn't record who paid for what (salvage): count everything but raid waves as paid for
+                foreach (var u in s.units) { u.def = Map(u.def); u.paid = !u.wave; }
                 foreach (var b in s.buildings)
                 {
                     b.def = Map(b.def);
+                    b.paid = true;
                     for (int i = 0; i < b.queue.Count; i++) b.queue[i] = Map(b.queue[i]);
                 }
                 s.version = 3;

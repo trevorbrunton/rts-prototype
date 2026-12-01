@@ -61,11 +61,12 @@ namespace RTS
 
         /// <summary>
         /// Puts a unit on the map. <paramref name="trained"/>: it came out of production, so it counts in units built
-        /// (scenario spawns such as the starting workers, waves and restored saves don't).
+        /// and gives salvage when killed (scenario spawns such as the starting workers, waves and restored saves don't).
         /// </summary>
         public Unit SpawnUnit(UnitDef def, Player owner, Vector3 pos, bool trained = false)
         {
             var u = Unit.Create(def, owner, pos);
+            u.paid = trained;
             if (trained)
             {
                 owner.unitsBuilt++;
@@ -102,6 +103,7 @@ namespace RTS
             if (p.flux < def.flux) { reason = "Not enough flux"; if (p == local) Audio.Sting(Alert.NotEnough); return false; }
             p.Spend(def.ore, def.flux);
             var b = SpawnBuilding(def, p, cell, false);
+            b.paid = true;
             worker.Build(b);
             return true;
         }

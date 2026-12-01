@@ -55,19 +55,21 @@ namespace RTS.Tests
             rax.SetRally(new Vector3(15, 0, 16), null);
             var site = w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(20, 10), false);
             site.SetConstructionProgress(0.4f); site.hp = 160f;
+            site.paid = true;   // as if a worker had started it (World.TryStartBuilding)
             w.SpawnBuilding(foe.faction.Building(foe.faction.turret), foe, new Vector2Int(30, 30), true);
 
-            var trooper = w.SpawnUnit(f.Unit("picket"), me, new Vector3(20.5f, 0, 21.25f));
-            trooper.hp = 31f;
-            trooper.AttackMoveTo(new Vector3(30, 0, 28));
+            var picket = w.SpawnUnit(f.Unit("picket"), me, new Vector3(20.5f, 0, 21.25f), true);
+            picket.hp = 31f;
+            picket.AttackMoveTo(new Vector3(30, 0, 28));
             var rigger = w.SpawnUnit(f.WorkerDef, me, new Vector3(7.5f, 0, 7.5f));
             rigger.Gather(node);
             rigger.carry = 5; rigger.carryType = ResourceType.Ore;
             var builder = w.SpawnUnit(f.WorkerDef, me, new Vector3(18f, 0, 12f));
             builder.Build(site);
-            var spiner = w.SpawnUnit(foe.faction.Unit("deckhand"), foe, new Vector3(33f, 0, 25f));
-            spiner.HoldPosition();
+            var deckhand = w.SpawnUnit(foe.faction.Unit("deckhand"), foe, new Vector3(33f, 0, 25f));
+            deckhand.HoldPosition();
             me.ore = 345.5f; me.flux = 12f; me.kills = 3; me.oreGathered = 900f;
+            foe.salvaged = 37.5f;
             w.elapsed = 321.25f;
             return w;
         }
@@ -97,6 +99,8 @@ namespace RTS.Tests
             Assert.AreEqual(3, w2.players[0].kills);
             Assert.AreEqual(900f, w2.players[0].oreGathered, 1e-3);
 
+            Assert.AreEqual(37.5f, w2.players[1].salvaged, 1e-3, "salvaged ore survives a save");
+
             var t = w2.units.Find(u => u.def.id == "picket");
             Assert.AreEqual(20.5f, t.Pos.x, 1e-3); Assert.AreEqual(21.25f, t.Pos.z, 1e-3);
             Assert.AreEqual(31f, t.hp, 1e-3);
@@ -114,6 +118,11 @@ namespace RTS.Tests
 
             Assert.AreEqual(OrderType.Hold, w2.units.Find(u => u.owner == w2.players[1]).order);
 
+            // salvage pays only for what was paid for, and that survives a save
+            Assert.IsTrue(t.paid, "a trained unit");
+            Assert.IsFalse(g.paid, "a starting worker");
+            Assert.IsFalse(w2.units.Find(u => u.owner == w2.players[1]).paid, "a scenario spawn");
+
             var rax = w2.buildings.Find(x => x.def.id == "muster_yard");
             Assert.AreEqual(777f, rax.hp, 1e-3);
             Assert.AreEqual(2, rax.queue.Count);
@@ -123,6 +132,8 @@ namespace RTS.Tests
             var site = w2.buildings.Find(x => x.def.id == "bunkhouse");
             Assert.IsFalse(site.complete);
             Assert.AreEqual(0.4f, site.progress, 1e-3);
+            Assert.IsTrue(site.paid, "a structure a worker started");
+            Assert.IsFalse(rax.paid, "a scenario structure");
             Assert.AreEqual(640, w2.resources.Find(r => r.type == ResourceType.Ore).amount);
             Assert.IsTrue(w2.grid.IsBlocked(new Vector2Int(11, 11)), "structures block the grid again");
         }
@@ -132,10 +143,10 @@ namespace RTS.Tests
         {
             var w = BuildMatch();
             var save = RoundTrip(w);
-            var trooper = save.units.Find(u => u.def == "picket");
+            var picket = save.units.Find(u => u.def == "picket");
             const string unknownOrder = "FutureOrderForCompatibilityTest";
             Assert.IsFalse(System.Enum.IsDefined(typeof(OrderType), unknownOrder), "the test order must not exist");
-            trooper.order = unknownOrder;              // an order this build doesn't have
+            picket.order = unknownOrder;              // an order this build doesn't have
             save.units.Find(u => u.def == "deckhand").def = "mystery_beast";
             save.buildings[0].queue.Add("mystery_beast");
             save.units.Add(new UnitSave { def = "picket", owner = 7, x = 3, z = 3, hp = 10, order = "Idle" });
@@ -201,6 +212,37 @@ namespace RTS.Tests
             Assert.LessOrEqual(back.PhaseTimeLeft, a.duration);
             Assert.LessOrEqual(back.AbilityCooldownLeft, a.cooldown);
             Assert.That(back.PhaseTarget.x, Is.InRange(0f, 40f)); Assert.That(back.PhaseTarget.z, Is.InRange(0f, 40f));
+        }
+
+        [Test]
+        public void AnAnchoredGantryLoadsAnchoredAndUnanchorsToIdle()
+        {
+            var w = NewWorld();
+            var me = w.players[0];
+            var gantry = w.SpawnUnit(me.faction.Unit("gantry"), me, new Vector3(12f, 0, 12f));
+            Assert.IsTrue(gantry.TryUseAbility(out var why) && gantry.Anchored, "anchor: " + why);
+            Assert.AreEqual(OrderType.Hold, gantry.order);
+            var save = RoundTrip(w);
+
+            var w2 = NewWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
+            var b = w2.units.Find(u => u.def.id == "gantry");
+            Assert.IsTrue(b.Anchored, "the anchored state comes back with its Hold");
+            Assert.AreEqual(OrderType.Hold, b.order);
+            Assert.IsTrue(b.TryUseAbility(out why), "unanchor: " + why);
+            Assert.IsFalse(b.Anchored);
+            Assert.AreEqual(OrderType.Idle, b.order, "the anchor's Hold goes with it, so AllIn can order it");
+
+            // a save from before the field: the unit comes back on a plain Hold, not anchored
+            foreach (var us in save.units) us.anchored = false;
+            var w3 = NewWorld();
+            MatchSnapshot.Restore(gm, w3, save);
+            var old = w3.units.Find(u => u.def.id == "gantry");
+            Assert.IsFalse(old.Anchored);
+            Assert.AreEqual(OrderType.Hold, old.order);
+            Assert.IsTrue(BaseRecovery.AllInTakes(old.order, old.Anchored), "the all-in still takes it");
+            var fx = GameObject.Find("Effects");
+            if (fx != null) Object.DestroyImmediate(fx);
         }
 
         [Test]

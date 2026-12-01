@@ -32,12 +32,12 @@ namespace RTS.Tests
         [Test]
         public void WeaponLevelsAddDamagePerLevel()
         {
-            var trooper = Factions.Compact.Unit("picket");
-            var behemoth = Factions.Drift.Unit("rambarge");
-            Assert.AreEqual(trooper.damage, UpgradeRules.Damage(trooper, 0), 1e-4);
-            Assert.AreEqual(trooper.damage + trooper.weaponBonus, UpgradeRules.Damage(trooper, 1), 1e-4);
-            Assert.AreEqual(behemoth.damage + 2 * behemoth.weaponBonus, UpgradeRules.Damage(behemoth, 2), 1e-4);
-            Assert.Greater(behemoth.weaponBonus, trooper.weaponBonus, "heavies gain more per level");
+            var picket = Factions.Compact.Unit("picket");
+            var rambarge = Factions.Drift.Unit("rambarge");
+            Assert.AreEqual(picket.damage, UpgradeRules.Damage(picket, 0), 1e-4);
+            Assert.AreEqual(picket.damage + picket.weaponBonus, UpgradeRules.Damage(picket, 1), 1e-4);
+            Assert.AreEqual(rambarge.damage + 2 * rambarge.weaponBonus, UpgradeRules.Damage(rambarge, 2), 1e-4);
+            Assert.Greater(rambarge.weaponBonus, picket.weaponBonus, "heavies gain more per level");
         }
 
         [Test]
@@ -45,8 +45,8 @@ namespace RTS.Tests
         {
             var f = Factions.Drift;
             var up = f.Upgrade(UpgradeType.Armor);
-            var ravager = f.Unit("scrapjack");
-            Assert.AreEqual(ravager.armor + 2 * up.perLevel, UpgradeRules.Armor(ravager, up, 2), 1e-4);
+            var scrapjack = f.Unit("scrapjack");
+            Assert.AreEqual(scrapjack.armor + 2 * up.perLevel, UpgradeRules.Armor(scrapjack, up, 2), 1e-4);
             Assert.AreEqual(f.WorkerDef.armor, UpgradeRules.Armor(f.WorkerDef, up, 2), 1e-4);
             Assert.AreEqual(0f, f.WorkerDef.weaponBonus);
         }

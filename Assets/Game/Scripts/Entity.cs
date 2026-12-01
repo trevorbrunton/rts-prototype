@@ -67,6 +67,11 @@ namespace RTS
         public bool visibleToLocal = true;
         public bool seenByLocal;          // structures stay on screen once discovered
         public float lastDamagedTime = -99f;
+        /// <summary>
+        /// Someone paid for this: a unit that came out of production or a structure a worker started. Only these give salvage;
+        /// starting units and structures, scripted spawns and raid waves cost nothing.
+        /// </summary>
+        public bool paid;
         public GameObject selectionRing;
         Renderer[] renderers;
 
@@ -105,7 +110,7 @@ namespace RTS
                 {
                     var killer = source.owner;
                     killer.kills++;
-                    float salvage = SalvageRules.Ore(killer.faction, SalvageValue, killer.IsEnemy(owner));
+                    float salvage = SalvageRules.Ore(killer.faction, paid ? SalvageValue : 0f, killer.IsEnemy(owner));
                     if (salvage > 0f) { killer.ore += salvage; killer.salvaged += salvage; }
                 }
                 Die();

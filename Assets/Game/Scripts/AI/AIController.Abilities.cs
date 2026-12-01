@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace RTS
@@ -167,28 +168,34 @@ namespace RTS
             if (Used(u.TryUseAbility(prey.Pos, out _), a)) u.Attack(prey);
         }
 
+        readonly List<Unit> hurtUnits = new List<Unit>();
+        readonly List<Vector2> hurtHp = new List<Vector2>();
+
         /// <summary>Workers mend or repair one of our units that came out of a fight hurt, once the fight near it is over.</summary>
         void HealAfterFights()
         {
-            Unit patient = null; float worst = 0f;
+            // our workers share one heal (the faction's): pick the patient it is worth using on
+            AbilityDef heal = null;
+            foreach (var wk in workers) if (wk.Ability != null) { heal = wk.Ability; break; }
+            if (heal == null || me.flux - heal.flux < profile.abilityFluxReserve) return;
+            hurtUnits.Clear(); hurtHp.Clear();
             foreach (var u in army)
             {
                 if (!u.alive || u.hp >= u.maxHp || attackerSet.Contains(u) && plans.Plan == ArmyPlan.Attack) continue;
                 if (Unit.Dist2D(u.Pos, homePos) > 30f || EnemyNear(u.Pos, 12f)) continue;
-                float missing = u.maxHp - u.hp;
-                if (missing > worst) { worst = missing; patient = u; }
+                hurtUnits.Add(u); hurtHp.Add(new Vector2(u.hp, u.maxHp));
             }
-            if (patient == null) return;
+            int pick = AbilityAI.BestPatient(hurtHp, heal.amount);
+            if (pick < 0) return;
+            var patient = hurtUnits[pick];
             Unit healer = null; float bestD = 25f;
             foreach (var wk in workers)
             {
-                var a = wk.Ability;
-                if (a == null || !wk.AbilityReady || wk.order == OrderType.Build || wk.order == OrderType.Ability) continue;
-                if (!AbilityAI.NeedsHeal(patient.hp, patient.maxHp, a.amount) || me.flux - a.flux < profile.abilityFluxReserve) return;
+                if (wk.Ability != heal || !wk.AbilityReady || wk.order == OrderType.Build || wk.order == OrderType.Ability) continue;
                 float d = Unit.Dist2D(wk.Pos, patient.Pos);
                 if (d < bestD) { bestD = d; healer = wk; }
             }
-            if (healer != null && Roll()) Used(healer.TryUseAbility(patient, out _), healer.Ability);
+            if (healer != null && Roll()) Used(healer.TryUseAbility(patient, out _), heal);
         }
     }
 }
