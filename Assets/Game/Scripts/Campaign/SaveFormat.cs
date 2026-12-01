@@ -24,6 +24,10 @@ namespace RTS
         public bool wave;                       // part of a raider wave
         /// <summary>Seconds left in the Seam (0: not phased) and where the unit re-emerges. Version 4.</summary>
         public float phaseLeft, phaseX, phaseZ;
+        /// <summary>Where a phased unit went into the Seam, the far end of its way back to open ground. Version 4; saves
+        /// without it (hasPhaseFrom false) use where the unit is.</summary>
+        public bool hasPhaseFrom;
+        public float phaseFromX, phaseFromZ;
         /// <summary>Seconds until its ability is ready again. Version 4; older saves load ready.</summary>
         public float abilityCd;
         public bool paid;                       // trained, so it gives salvage (Entity.paid)
@@ -134,7 +138,8 @@ namespace RTS
             foreach (var u in s.units)
             {
                 if (u == null || string.IsNullOrEmpty(u.def) || u.owner < 0 || u.owner >= s.players.Count) return "The save has a unit with a bad owner or type.";
-                if (!Finite(u.phaseLeft) || u.phaseLeft < 0f || !Finite(u.phaseX) || !Finite(u.phaseZ) || !Finite(u.abilityCd) || u.abilityCd < 0f)
+                if (!Finite(u.phaseLeft) || u.phaseLeft < 0f || !Finite(u.phaseX) || !Finite(u.phaseZ) || !Finite(u.abilityCd) || u.abilityCd < 0f
+                    || !Finite(u.phaseFromX) || !Finite(u.phaseFromZ))
                     return "The save has a unit with a bad ability state.";
                 if (!Finite(u.gateLeft) || u.gateLeft < 0f) return "The save has a unit with a bad gate state.";
             }

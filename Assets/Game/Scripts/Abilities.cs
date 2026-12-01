@@ -110,33 +110,52 @@ namespace RTS
         public static float Tick(float timer, float dt) => Mathf.Max(0f, timer - dt);
 
         /// <summary>
-        /// Where a phased unit re-emerges: toward the chosen point, at most <paramref name="maxDist"/> away and inside a
-        /// width x height map. The Seam passes under obstacles, so unlike a dash nothing on the way stops it.
-        /// </summary>
-        /// <summary>
         /// Where a phased unit actually comes out when <paramref name="end"/> (already capped by PhaseEnd) may be blocked:
         /// the first cell <paramref name="isOpen"/> accepts walking back along the line toward <paramref name="from"/>, so
-        /// it is never farther than <paramref name="end"/> was. Its centre is used when that is no farther, otherwise the
-        /// point on the line. If nothing on the line is open, it comes out where it went in.
+        /// it is never farther than <paramref name="end"/> was. Like DashEnd it walks every cell the line passes through,
+        /// so a cell the line only clips is checked too. Its centre is used when that is no farther, otherwise the end
+        /// itself if that cell is open, or the middle of the line's stretch inside the cell. If nothing on the line is open, it comes out where it went in.
         /// </summary>
-        public static Vector3 PhaseLanding(Vector3 from, Vector3 end, System.Func<Vector2Int, bool> isOpen)
+        public static Vector3 PhaseLanding(Vector3 from, Vector3 end, Func<Vector2Int, bool> isOpen)
         {
             from.y = 0f; end.y = 0f;
             Vector3 back = from - end;
             float len = back.magnitude;
-            int steps = Mathf.CeilToInt(len / 0.25f);
-            for (int i = 0; i <= steps; i++)
+            var cell = new Vector2Int(Mathf.FloorToInt(end.x), Mathf.FloorToInt(end.z));
+            if (len < 0.001f) return isOpen(cell) ? end : from;
+            Vector3 dir = back / len;
+            int stepX = dir.x > 0f ? 1 : dir.x < 0f ? -1 : 0, stepZ = dir.z > 0f ? 1 : dir.z < 0f ? -1 : 0;
+            // distance along the way back to the next vertical (x) and horizontal (z) cell border, and between borders
+            float nextX = stepX == 0 ? float.PositiveInfinity : ((stepX > 0 ? cell.x + 1 : cell.x) - end.x) / dir.x;
+            float nextZ = stepZ == 0 ? float.PositiveInfinity : ((stepZ > 0 ? cell.y + 1 : cell.y) - end.z) / dir.z;
+            float deltaX = stepX == 0 ? float.PositiveInfinity : 1f / Mathf.Abs(dir.x);
+            float deltaZ = stepZ == 0 ? float.PositiveInfinity : 1f / Mathf.Abs(dir.z);
+            const float tie = 1e-5f;
+            float entered = 0f;   // distance back from the end where the line entered the current cell
+            while (true)
             {
-                Vector3 p = steps == 0 ? end : end + back * (i / (float)steps);
-                var cell = new Vector2Int(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z));
-                if (!isOpen(cell)) continue;
-                var centre = new Vector3(cell.x + 0.5f, 0f, cell.y + 0.5f);
-                Vector3 dc = centre - from;
-                return dc.magnitude <= len ? centre : p;
+                float left = Mathf.Min(Mathf.Min(nextX, nextZ), len);   // where it leaves this cell, or reaches the start
+                if (isOpen(cell))
+                {
+                    var centre = new Vector3(cell.x + 0.5f, 0f, cell.y + 0.5f);
+                    if ((centre - from).magnitude <= len) return centre;
+                    Vector3 p = entered == 0f ? end : end + dir * ((entered + left) * 0.5f);
+                    if (InCell(p, cell)) return p;
+                    // a stretch thinner than float precision: no point on the line is safely inside, try the next cell
+                }
+                if (left >= len) return from;
+                bool crossX = nextX <= nextZ + tie, crossZ = nextZ <= nextX + tie;
+                cell = new Vector2Int(cell.x + (crossX ? stepX : 0), cell.y + (crossZ ? stepZ : 0));
+                entered = left;
+                if (crossX) nextX += deltaX;
+                if (crossZ) nextZ += deltaZ;
             }
-            return from;
         }
 
+        /// <summary>
+        /// Where a phased unit re-emerges: toward the chosen point, at most <paramref name="maxDist"/> away and inside a
+        /// width x height map. The Seam passes under obstacles, so unlike a dash nothing on the way stops it.
+        /// </summary>
         public static Vector3 PhaseEnd(Vector3 from, Vector3 toward, float maxDist, int width, int height)
         {
             Vector3 dir = toward - from; dir.y = 0f;

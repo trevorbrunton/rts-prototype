@@ -196,10 +196,21 @@ def main():
     slot0 = ", ".join(f"{f.capitalize()} {sum(1 for _, s_, _ in matches if s_['p0']['faction'] == f)}" for f in factions)
     w(f"**p0 vs p1 by slot (decided mirror-difficulty matches):** p0 {s0} wins, p1 {s1} wins ({pct(s0, s0 + s1)} p0; " + ", ".join(per_diff) + "). "
       f"Slot 0 played: {slot0} (of {n} matches).")
+    # cross matches: compare the two sides' difficulty ranks in each match (either slot may hold the higher one)
+    rank = {"easy": 0, "normal": 1, "hard": 2}
     cross = [m for m in matches if m[1]["p0"]["difficulty"] != m[1]["p1"]["difficulty"]]
-    upsets = [m for m in cross if m[0]["winner"] == "p1"]
-    w(f"**Difficulty order in cross matches:** the higher difficulty (p0) won {len(cross) - len(upsets) - sum(1 for h,_,_ in cross if h['winner']=='draw')} of {len(cross)}; upsets: {len(upsets)}"
-      + ("" if not upsets else " (" + ", ".join(f"seed {h['seed']} {s['p0']['difficulty']} {s['p0']['faction']} lost to {s['p1']['difficulty']} {s['p1']['faction']}" for h, s, _ in upsets[:8]) + ")") + ".")
+
+    def higher(s):
+        return "p0" if rank.get(s["p0"]["difficulty"], -1) > rank.get(s["p1"]["difficulty"], -1) else "p1"
+    upsets = [m for m in cross if m[0]["winner"] in ("p0", "p1") and m[0]["winner"] != higher(m[1])]
+    cross_draws = sum(1 for h, _, _ in cross if h["winner"] not in ("p0", "p1"))
+
+    def upset_text(h, s):
+        lo = h["winner"]
+        hi = "p1" if lo == "p0" else "p0"
+        return f"seed {h['seed']} {s[hi]['difficulty']} {s[hi]['faction']} lost to {s[lo]['difficulty']} {s[lo]['faction']}"
+    w(f"**Difficulty order in cross matches:** the higher difficulty won {len(cross) - len(upsets) - cross_draws} of {len(cross)}; upsets: {len(upsets)}"
+      + ("" if not upsets else " (" + ", ".join(upset_text(h, s) for h, s, _ in upsets[:8]) + ")") + ".")
     w("")
 
     # ---- unit mixes of winners and losers
