@@ -150,7 +150,7 @@ namespace RTS
         {
             float usable = root.rect.width;
             if (usable <= 0f) return;
-            bool want = usable < 1700f;
+            bool want = usable < 1850f;   // the centred 860-wide top bar meets the objective panel below about 1804
             if (want == compact && game != null) return;
             compact = want;
             MinimapSize = compact ? 236f : 300f;
@@ -201,7 +201,19 @@ namespace RTS
 
         static void CycleGraphics() => QualityTier.Setting = (QualityTier.Choice)(((int)QualityTier.Setting + 1) % 3);
 
-        static string GraphicsLabel() => "Graphics: " + (QualityTier.Setting == QualityTier.Choice.Auto ? "auto (" + QualityTier.Current.ToString().ToLower() + ")" : QualityTier.Setting.ToString().ToLower());
+        static string gfxLabel;
+        static (QualityTier.Choice, Tier) gfxLabelFor;
+
+        static string GraphicsLabel()
+        {
+            var key = (QualityTier.Setting, QualityTier.Current);
+            if (gfxLabel == null || key != gfxLabelFor)
+            {
+                gfxLabelFor = key;
+                gfxLabel = "Graphics: " + (key.Item1 == QualityTier.Choice.Auto ? "auto (" + key.Item2.ToString().ToLower() + ")" : key.Item1.ToString().ToLower());
+            }
+            return gfxLabel;
+        }
         readonly UIKit.Btn[] factionBtns = new UIKit.Btn[2];
 
         void BuildMenu()
@@ -572,6 +584,7 @@ namespace RTS
         }
 
         const float QueueStep = 98f;
+        (int, bool) queueLabelFor = (-1, false);
 
         /// <summary>Shrinks a label's text (down to minSize) instead of cutting it off on narrow screens.</summary>
         static void BestFit(Text t, int minSize)
@@ -731,26 +744,28 @@ namespace RTS
         UIKit.Btn hideBtn, slimArmy, slimIdle;
 
         /// <summary>For automated screenshots: fold or unfold the touch HUD.</summary>
-        public static void SetFolded(bool v) { FoldPref = v; if (I != null) I.peekSuppressedCount = -1; }
+        public static void SetFolded(bool v) { FoldPref = v; if (I != null) I.peekSuppressedVersion = -1; }
 
         /// <summary>Folded: the selection panel, command card and quick buttons give way to one slim bar. Remembered between sessions.</summary>
-        static bool FoldPref
+        static int foldPref = -1;   // cached; -1 = not read yet
+        public static bool FoldPref
         {
-            get => PlayerPrefs.GetInt("hud_folded", 0) == 1;
-            set { PlayerPrefs.SetInt("hud_folded", value ? 1 : 0); PlayerPrefs.Save(); }
+            get { if (foldPref < 0) foldPref = PlayerPrefs.GetInt("hud_folded", 0); return foldPref == 1; }
+            set { foldPref = value ? 1 : 0; PlayerPrefs.SetInt("hud_folded", foldPref); PlayerPrefs.Save(); }
         }
 
         // while folded, selecting something opens the controls ("peek") until the selection empties again;
-        // pressing Hide during a peek closes them for that selection
-        int peekSuppressedCount = -1;
+        // pressing Hide during a peek closes them until the player changes the selection (units dying doesn't count)
+        int peekSuppressedVersion = -1;
+        int lastSlimIdle = -1, lastIdle = -1;
         bool folded;
 
         void ToggleFold()
         {
             var w = World.I;
-            if (folded) { FoldPref = false; peekSuppressedCount = -1; return; }
+            if (folded) { FoldPref = false; peekSuppressedVersion = -1; return; }
             FoldPref = true;
-            peekSuppressedCount = w != null ? w.selection.Count : 0;
+            peekSuppressedVersion = InputController.SelectionVersion;
         }
 
         void BuildSlimBar(Transform g)
@@ -770,8 +785,8 @@ namespace RTS
         void RefreshFold(World w, InputController input, bool touch, int idle)
         {
             int selCount = w.selection.Count;
-            if (peekSuppressedCount >= 0 && selCount != peekSuppressedCount) peekSuppressedCount = -1;
-            bool peek = (selCount > 0 || input.mode != InputController.Mode.Normal) && peekSuppressedCount < 0;
+            if (peekSuppressedVersion >= 0 && InputController.SelectionVersion != peekSuppressedVersion) peekSuppressedVersion = -1;
+            bool peek = (selCount > 0 || input.mode != InputController.Mode.Normal) && peekSuppressedVersion < 0;
             folded = touch && FoldPref && !peek;
 
             bool full = !folded;
@@ -785,7 +800,7 @@ namespace RTS
             if (!full) { SetActive(hintPanel.gameObject, false); SetActive(tooltipPanel.gameObject, false); }
             SetActive(slimBar.gameObject, folded);
             SetActive(hideBtn.bg.gameObject, touch && !folded);
-            slimIdle.SetText("Idle: " + idle);
+            if (idle != lastSlimIdle) { lastSlimIdle = idle; slimIdle.SetText("Idle: " + idle); }
             slimIdle.SetOn(idle > 0);
             if (compact) topBar.offsetMax = new Vector2(-(12 + 150 + 12 + (touch ? 158 : 0)), -10);
         }
@@ -821,7 +836,7 @@ namespace RTS
 
             // quick buttons
             int idle = input.IdleWorkerCount();
-            idleBtn.SetText("Idle workers: " + idle);
+            if (idle != lastIdle) { lastIdle = idle; idleBtn.SetText("Idle workers: " + idle); }
             idleBtn.SetOn(idle > 0);
             for (int i = 0; i < 5; i++)
             {
@@ -995,8 +1010,13 @@ namespace RTS
                         qb.SetText(i == 0 ? Mathf.FloorToInt(b.ProductionFraction * 100f) + "%" : (qi != null ? "" : qd.name));
                         qb.SetOn(i == 0);
                     }
-                    queueLabel.text = "Training" + (b.queue.Count > fit ? " (+" + (b.queue.Count - fit) + " more)" : "") +
-                                      "<color=#6f7d88>   " + (touch ? "Tap" : "Click") + " the queue to cancel the last unit.</color>";
+                    var qkey = (b.queue.Count > fit ? b.queue.Count - fit : 0, touch);
+                    if (qkey != queueLabelFor || queueLabel.text.Length == 0)
+                    {
+                        queueLabelFor = qkey;
+                        queueLabel.text = "Training" + (qkey.Item1 > 0 ? " (+" + qkey.Item1 + " more)" : "") +
+                                          "<color=#6f7d88>   " + (touch ? "Tap" : "Click") + " the queue to cancel the last unit.</color>";
+                    }
                 }
                 else if (mine && b.def.trains.Count > 0)
                     selState.text = b.hasRally ? "Rally point set. New units go there." : (touch ? "Tap the ground to set a rally point." : "Right-click the ground to set a rally point.");

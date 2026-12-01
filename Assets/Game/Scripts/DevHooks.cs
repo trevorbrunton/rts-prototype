@@ -35,7 +35,7 @@ namespace RTS
         {
             var gm = GameManager.I;
             string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
-            if (start == null && shots == null && quit == null && stress == null && Arg("-rts-touch") == null) { Destroy(this); yield break; }
+            if (start == null && shots == null && quit == null && stress == null && Arg("-rts-touch") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null) { Destroy(this); yield break; }
             if (Arg("-rts-touch") != null) gm.touchMode = Arg("-rts-touch") == "on";
             var insets = Arg("-rts-safe");
             if (insets != null)
@@ -83,11 +83,12 @@ namespace RTS
                         // the folded touch HUD with nothing selected
                         yield return new WaitForSecondsRealtime(0.3f);
                         InputController.I.ClearSelection();
+                        bool userFold = HUD.FoldPref;   // put the player's own setting back afterwards
                         HUD.SetFolded(true);
                         yield return new WaitForSecondsRealtime(0.5f);
                         Shot(shots, "6-folded");
                         yield return new WaitForSecondsRealtime(0.3f);
-                        HUD.SetFolded(false);
+                        HUD.SetFolded(userFold);
                     }
                     yield return new WaitForSecondsRealtime(0.5f);
                     gm.Pause();
@@ -132,13 +133,14 @@ namespace RTS
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
             StressBattle(perSide);
+            int unitsAtStart = World.I.units.Count;
             yield return new WaitForSecondsRealtime(2f);
             PerfMonitor.I.StartRecording();
             yield return new WaitForSecondsRealtime(5f);
             if (shotPath != null) yield return ShotRoutine(shotPath);
             yield return new WaitForSecondsRealtime(7f);
             Debug.Log("RTS stress test (" + perSide + " per side, " + Screen.width + "x" + Screen.height + ", " + QualityTier.Current + "): " + PerfMonitor.I.StopRecording() +
-                      "; units alive " + World.I.units.Count + "\nRTS stress counters: " + PerfMonitor.I.CounterSummary());
+                      "; units at start " + unitsAtStart + ", at end " + World.I.units.Count + "\nRTS stress counters: " + PerfMonitor.I.CounterSummary());
             Application.Quit();
         }
 

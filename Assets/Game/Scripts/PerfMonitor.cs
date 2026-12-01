@@ -20,7 +20,7 @@ namespace RTS
         float refresh;
 
         // recording for the stress test
-        readonly List<float> recorded = new List<float>();
+        readonly List<float> recorded = new List<float>(8192);   // preallocated so recording doesn't allocate mid-benchmark
         bool recording;
 
         void Awake()

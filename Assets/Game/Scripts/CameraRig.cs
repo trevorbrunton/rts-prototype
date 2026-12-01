@@ -32,6 +32,7 @@ namespace RTS
             cam.fieldOfView = 42f;
             cam.nearClipPlane = 0.5f;
             cam.farClipPlane = 400f;
+            cam.allowDynamicResolution = true;   // the Low tier renders the world at 70% on phones (QualityTier.ApplyRenderScale)
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.04f, 0.05f, 0.08f);
             Apply();

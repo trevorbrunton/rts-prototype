@@ -34,7 +34,7 @@ namespace RTS
         {
             if (World.I != null && World.I.fog != null && World.I.fog.enabled && !World.I.fog.IsVisible(pos)) return;
             // low tier: drop some of the small effects; explosions always play
-            if (QualityTier.Current == Tier.Low && type != FxType.Explosion && Random.value > QualityTier.ParticleScale) return;
+            if (QualityTier.Current == Tier.Low && type != FxType.Explosion && Random.value > QualityTier.EffectKeepChance) return;
             I.Emit(type, pos, color, size, count);
         }
 
