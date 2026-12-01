@@ -432,13 +432,16 @@ namespace RTS
             {
                 if (!CameraRig.I.ScreenToGround(screen, out var g)) return;
                 var casters = new List<Unit>(units);
-                if (GM.HoldUntilResume(a.name, () => AbilityOrders.UseAtPoint(casters.FindAll(u => u != null && u.alive), a, g)))
+                // checked now, so a press that can't work keeps targeting on as it does in running time
+                string early = HeldCheck(casters, a, null);
+                if (early != null) why = early;
+                else if (GM.HoldUntilResume(a.name, () => AbilityOrders.UseAtPoint(casters.FindAll(u => u != null && u.alive), a, g)))
                 {
                     Effect.Marker(g, new Color(0.4f, 0.9f, 1f));
                     if (!keep) CancelMode();
                     return;
                 }
-                why = AbilityOrders.UseAtPoint(units, a, g);
+                else why = AbilityOrders.UseAtPoint(units, a, g);
                 if (why == null) Effect.Marker(g, new Color(0.4f, 0.9f, 1f));
             }
             else
@@ -448,13 +451,15 @@ namespace RTS
                 else
                 {
                     var casters = new List<Unit>(units);
-                    if (GM.HoldUntilResume(a.name, () => e != null && e.alive ? AbilityOrders.UseOn(casters.FindAll(u => u != null && u.alive), a, e) : "The target is gone"))
+                    string early = HeldCheck(casters, a, e);
+                    if (early != null) why = early;
+                    else if (GM.HoldUntilResume(a.name, () => e != null && e.alive ? AbilityOrders.UseOn(casters.FindAll(u => u != null && u.alive), a, e) : "The target is gone"))
                     {
                         Effect.Marker(e.Pos, a.targeting == AbilityTargeting.Enemy ? new Color(1f, 0.3f, 0.25f) : new Color(0.3f, 1f, 0.4f));
                         if (!keep) CancelMode();
                         return;
                     }
-                    why = AbilityOrders.UseOn(units, a, e);
+                    else why = AbilityOrders.UseOn(units, a, e);
                     if (why == null) Effect.Marker(e.Pos, a.targeting == AbilityTargeting.Enemy ? new Color(1f, 0.3f, 0.25f) : new Color(0.3f, 1f, 0.4f));
                 }
             }
@@ -467,6 +472,23 @@ namespace RTS
                 return;
             }
             if (!keep) CancelMode();
+        }
+
+        /// <summary>
+        /// While time is held: why no selected caster could use this ability (on this target) right now, or null.
+        /// Returns null whenever time runs, so the normal path decides.
+        /// </summary>
+        string HeldCheck(List<Unit> casters, AbilityDef a, Entity target)
+        {
+            if (GM == null || !GM.speed.Held) return null;
+            string reason = null;
+            foreach (var u in casters)
+            {
+                if (!AbilityOrders.IsCaster(u, a)) continue;
+                if (target != null ? u.CanUseAbilityOn(target, out var r) : u.CanUseAbility(out r)) return null;
+                reason ??= r;
+            }
+            return reason ?? AbilityOrders.NoCaster;
         }
 
         /// <summary>Moorings: places the outline of a hulk to choose where it moors (same controls as placing a structure).</summary>

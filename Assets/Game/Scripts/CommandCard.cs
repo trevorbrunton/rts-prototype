@@ -153,6 +153,15 @@ namespace RTS
             {
                 var casters = new List<Unit>(InputController.OwnSelectedUnits());
                 // while time is held (tactical pause) it waits, and pays, until time resumes
+                if (GameManager.I != null && GameManager.I.speed.Held && a.targeting != AbilityTargeting.Toggle &&
+                    !casters.Exists(u => AbilityOrders.IsCaster(u, a) && u.CanUseAbility(out _)))
+                {
+                    // nothing could use it now either: say so at once instead of when time resumes
+                    string why = null;
+                    foreach (var u in casters) if (AbilityOrders.IsCaster(u, a) && !u.CanUseAbility(out var held)) { why = held; break; }
+                    HUD.Message(a.name + ": " + (why ?? AbilityOrders.NoCaster));
+                    return;
+                }
                 if (GameManager.I != null && GameManager.I.HoldUntilResume(a.name, () => AbilityOrders.UseInstant(casters.FindAll(u => u != null && u.alive), a))) return;
                 var r = AbilityOrders.UseInstant(casters, a);
                 if (r != null) HUD.Message(a.name + ": " + r);
