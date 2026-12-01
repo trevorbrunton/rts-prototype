@@ -65,7 +65,12 @@ namespace RTS
                 // workers-only selections trade Hold for their ability so the build menu still fits on the card
                 bool allWorkers = units.TrueForAll(u => u.IsWorker);
                 if (!allWorkers)
-                    list.Add(new CommandButton { label = "Hold", sub = "position", key = KeyCode.H, tooltip = "Stay here and fire at enemies in range", action = () => { var sel = InputController.OwnSelectedUnits(); GameManager.I?.CancelHeldFor(sel); foreach (var u in sel) u.HoldPosition(); } });
+                    list.Add(new CommandButton { label = "Hold", sub = "position", key = KeyCode.H, tooltip = "Stay here and fire at enemies in range", action = () => { var sel = InputController.OwnSelectedUnits(); GameManager.I?.CancelHeldFor(sel); foreach (var u in sel) { u.followsCommander = false; u.HoldPosition(); } } });
+
+                // squad games: units the player sent elsewhere can rejoin the commander
+                var cmd = GameManager.I != null && GameManager.I.commanders != null ? GameManager.I.commanders.For(me) : null;
+                if (cmd != null && units.Exists(u => !u.IsWorker && !u.def.isCommander && !u.followsCommander))
+                    list.Add(new CommandButton { label = "Follow", sub = "commander", key = ParseKey(CommanderRules.FollowHotkey), tooltip = "Rejoin " + cmd.def.name + "'s squad: keep close and fight what comes near", action = FollowCommander });
 
                 // one button per ability in the selection; worker abilities only when just workers are selected
                 var seen = new List<AbilityDef>();
@@ -138,6 +143,16 @@ namespace RTS
                     list.Add(new CommandButton { label = "Cancel", sub = "last in queue", key = KeyCode.C, tooltip = "Cancel the last unit in the queue", action = () => { var b = InputController.OwnSelectedBuildings().Find(x => x.queue.Count > 0); b?.CancelLast(); } });
             }
             return list;
+        }
+
+        static void FollowCommander()
+        {
+            foreach (var u in InputController.OwnSelectedUnits())
+            {
+                if (u.IsWorker || u.def.isCommander) continue;
+                u.followsCommander = true;
+                u.Stop();   // free: the squad sends it to a slot on its next step
+            }
         }
 
         // per-ability text, key and click action, built once: the card is rebuilt every frame
@@ -252,7 +267,7 @@ namespace RTS
                     float d = Unit.Dist2D(u.Pos, b.Center);
                     if (d < bestD) { bestD = d; best = b; }
                 }
-                if (best != null) { u.Transit(best); sent++; }
+                if (best != null) { u.followsCommander = false; u.Transit(best); sent++; }
             }
             if (sent == 0) HUD.Message("Needs two finished Gate Anchors");
         }

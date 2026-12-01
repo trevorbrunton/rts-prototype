@@ -37,6 +37,8 @@ namespace RTS
         /// <summary>Puts the player's idle workers back to work (on unless turned off for a test).</summary>
         public WorkerAutomation workers;
         public bool autoWorkers = true;
+        /// <summary>Squad games in skirmish or holdout: each side's commander (null otherwise).</summary>
+        public CommanderDirector commanders;
         public Player enemy;
         float checkTimer;
 
@@ -178,7 +180,7 @@ namespace RTS
             heldActions.Clear();
             Time.timeScale = 1f;
             ClearWorld();
-            ai = null; localAI = null; waves = null; enemy = null; mission = null; workers = null; won = false;
+            ai = null; localAI = null; waves = null; enemy = null; mission = null; workers = null; commanders = null; won = false;
             int size = Scenarios.MapSize(scenario, missionIndex);
             var world = World.Create(size, size);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
@@ -200,6 +202,17 @@ namespace RTS
             if (!resumingCheckpoint) { checkpoint = null; checkpointLabel = checkpointStep = ""; }
             checkpointClock = new CheckpointClock(resumingCheckpoint ? CheckpointStep() : -1);
             resumingCheckpoint = false;
+            if (CommanderRules.HasCommanders(armySize, scenario))
+            {
+                commanders = new CommanderDirector(world);
+                commanders.Setup(spawnMissing: restore == null, restore);   // a save brings its own (or a respawn wait if it had fallen)
+                if (restore == null)
+                {
+                    foreach (var u in world.units) if (u.owner == world.local && !u.IsWorker && !u.def.isCommander) u.followsCommander = true;
+                    // the scenario's own army rallies (the holdout's barracks) give way to the squad, so new soldiers join it
+                    foreach (var b in world.buildings) if (b.owner == world.local && !b.def.dropOff && b.hasRally) b.hasRally = false;
+                }
+            }
             state = GameState.Playing;
             checkTimer = 2f;
             HUD.ClearMessages();
@@ -430,6 +443,7 @@ namespace RTS
             ai?.Tick(dt);
             waves?.Tick(dt);
             workers?.Tick(dt);
+            commanders?.Tick(dt);
 
             if (checkpointClock != null && checkpointClock.Advanced(CheckpointStep())) MarkCheckpoint();
             if (mission != null)

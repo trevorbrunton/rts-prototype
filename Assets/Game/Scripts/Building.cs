@@ -261,6 +261,7 @@ namespace RTS
                 if (node != null) u.Gather(node);
                 else if (hasRally) u.MoveTo(rallyPoint);
             }
+            else if (GameManager.I != null && GameManager.I.commanders != null && owner == World.I.local && !hasRally) u.followsCommander = true;   // squad games: joins the commander
             else if (hasRally) u.MoveTo(rallyPoint);
         }
 

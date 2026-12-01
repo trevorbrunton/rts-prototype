@@ -596,7 +596,7 @@ namespace RTS
             if (units.Count == 0) return;
             var targets = FormationPoints(g, units.Count);
             GM.CancelHeldFor(units);   // a later order replaces a held ability
-            for (int i = 0; i < units.Count; i++) units[i].AttackMoveTo(targets[i]);
+            for (int i = 0; i < units.Count; i++) { units[i].followsCommander = false; units[i].AttackMoveTo(targets[i]); }   // a player order: out of the squad
             Effect.Marker(g, new Color(1f, 0.3f, 0.25f));
         }
 
@@ -616,6 +616,7 @@ namespace RTS
             var targets = FormationPoints(g, units.Count);
             for (int i = 0; i < units.Count; i++)
             {
+                units[i].followsCommander = false;   // a player order: out of the squad
                 if (attack) units[i].AttackMoveTo(targets[i]); else units[i].MoveTo(targets[i]);
                 if (units[i].IsWorker) units[i].parkedByPlayer = true;   // sent somewhere on purpose: automation waits longer
             }
@@ -655,7 +656,7 @@ namespace RTS
             {
                 var others = new List<Unit>();
                 foreach (var u in units) { if (u.IsWorker) u.Gather(node); else others.Add(u); }
-                if (others.Count > 0) { var pts = FormationPoints(node.Pos, others.Count); for (int i = 0; i < others.Count; i++) others[i].MoveTo(pts[i]); }
+                if (others.Count > 0) { var pts = FormationPoints(node.Pos, others.Count); for (int i = 0; i < others.Count; i++) { others[i].followsCommander = false; others[i].MoveTo(pts[i]); } }
                 Effect.Marker(node.Pos, new Color(0.4f, 0.9f, 1f));
                 return;
             }
@@ -664,7 +665,7 @@ namespace RTS
                 // Gate Anchors: right-clicking a linked anchor sends the selection through it
                 if (own.IsGate && own.GatePartner != null)
                 {
-                    foreach (var u in units) u.Transit(own);
+                    foreach (var u in units) { u.followsCommander = false; u.Transit(own); }
                     Effect.Marker(own.Center, new Color(0.4f, 0.9f, 1f));
                     return;
                 }
@@ -678,7 +679,7 @@ namespace RTS
                 if (handled) { Effect.Marker(own.Center, new Color(0.3f, 1f, 0.4f)); return; }
             }
             var targets = FormationPoints(ground, units.Count);
-            for (int i = 0; i < units.Count; i++) { units[i].MoveTo(targets[i]); if (units[i].IsWorker) units[i].parkedByPlayer = true; }
+            for (int i = 0; i < units.Count; i++) { units[i].followsCommander = false; units[i].MoveTo(targets[i]); if (units[i].IsWorker) units[i].parkedByPlayer = true; }
             Effect.Marker(ground, new Color(0.3f, 1f, 0.4f));
         }
 

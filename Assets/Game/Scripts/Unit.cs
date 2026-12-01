@@ -17,6 +17,8 @@ namespace RTS
         public int carry;
         public ResourceType carryType;
         public bool moving;
+        /// <summary>Squad games: keeps a slot behind the commander and fights near it (CommanderDirector).</summary>
+        public bool followsCommander;
 
         List<Vector3> path;
         int pathIdx;

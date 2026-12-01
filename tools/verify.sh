@@ -10,6 +10,7 @@
 #  6b. ability and research test (-rts-abilitytest): every check must pass
 #  6b1. worker automation (-rts-workertest): idle workers back to mining, ore and flux shared
 #  6b2. phone army cap: an AI-vs-AI skirmish at Squad size never goes over the cap
+#  6b3. commanders (-rts-commandertest): squad following, release and Follow, respawn
 #  6c. campaign test (each mission scripted to victory, unlocks) and save test (save, clear, load, compare)
 #  7. with --bench: the 150-a-side benchmark on High and Low (numbers only)
 # Unity must not have this project open. Output: Logs/verify-*.log, Builds/verify/. Old output is removed first,
@@ -95,6 +96,9 @@ RUN_TIMEOUT=240 run_player squadai "RTS aitest army: .*size=squad" -batchmode -n
 
 echo "== worker automation (stopped workers go back to work, spread over ore and flux)"
 RUN_TIMEOUT=120 run_player workers "RTS worker test: PASS" -batchmode -nographics -rts-workertest
+
+echo "== commanders (squad skirmish: commanders, followers, release and Follow, respawn)"
+RUN_TIMEOUT=120 run_player commanders "RTS commander test: PASS" -batchmode -nographics -rts-commandertest
 
 echo "== campaign and save checks"
 RUN_TIMEOUT=360 run_player campaigntest "RTS campaign test: PASS" -batchmode -nographics -rts-campaigntest

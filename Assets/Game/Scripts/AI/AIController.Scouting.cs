@@ -72,7 +72,7 @@ namespace RTS
                 if (pick < 0) return;
                 Unit cheapest = null;
                 foreach (var u in home)
-                    if (cheapest == null || u.def.ore + u.def.flux < cheapest.def.ore + cheapest.def.flux) cheapest = u;
+                    if (!u.def.isCommander && (cheapest == null || u.def.ore + u.def.flux < cheapest.def.ore + cheapest.def.flux)) cheapest = u;   // a commander costs nothing but never scouts
                 if (cheapest == null) return;
                 scoutRoute.Clear();
                 scoutRoute.Add(sites[pick]);
@@ -88,7 +88,7 @@ namespace RTS
             if (!target.HasValue || looks.At(target, now) != LookState.NotLooked) return;   // looked lately, or can't
             Unit cheapest = null;
             foreach (var u in home)
-                if (cheapest == null || u.def.ore + u.def.flux < cheapest.def.ore + cheapest.def.flux) cheapest = u;
+                if (!u.def.isCommander && (cheapest == null || u.def.ore + u.def.flux < cheapest.def.ore + cheapest.def.flux)) cheapest = u;   // a commander costs nothing but never scouts
             if (cheapest == null) return;
             scoutRoute.Clear();
             scoutRoute.Add(target.Value);

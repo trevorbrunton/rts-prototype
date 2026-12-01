@@ -18,6 +18,6 @@ namespace RTS
         public static ArmySize DefaultFor(bool mobile) => mobile ? ArmySize.Squad : ArmySize.Full;
 
         /// <summary>Whether a unit of this type counts toward the cap.</summary>
-        public static bool Counts(UnitDef u) => u != null && !u.IsWorker;
+        public static bool Counts(UnitDef u) => u != null && !u.IsWorker && !u.isCommander;
     }
 }
