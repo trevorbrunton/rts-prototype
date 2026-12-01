@@ -16,6 +16,7 @@ namespace RTS
             gm.askDoctrine = true;
             gm.scenario = ScenarioId.Skirmish;
             gm.StartGame();
+            yield return null;   // the frame the pick opened in was timed before it froze the clock
             float t0 = World.I.elapsed;
             yield return new WaitForSecondsRealtime(0.5f);
             Expect(gm.doctrinePending && Time.timeScale == 0f && Mathf.Approximately(World.I.elapsed, t0), "the match waits for the pick");
