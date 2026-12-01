@@ -258,7 +258,7 @@ namespace RTS
             {
                 id = "seamkin", name = "The Seamkin", color = new Color(0.7f, 0.55f, 0.95f),
                 tagline = "They live in the Seam, the fold the gates pass through, and want the gates quiet.",
-                traitText = "Inside their resonance fields they deal 25% more damage and mend; outside, they are frail.",
+                traitText = "Inside their resonance fields they deal 25% more damage and slowly recover; outside, they are frail.",
                 fieldDamageBonus = 0.25f, fieldRegenPercent = 0.015f,
                 worker = "carder", hq = "quietfold", supply = "sounding_post", barracks = "tenter", foundry = "belfry", turret = "knell",
             };

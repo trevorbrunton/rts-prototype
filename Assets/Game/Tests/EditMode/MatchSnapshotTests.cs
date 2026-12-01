@@ -229,6 +229,8 @@ namespace RTS.Tests
             var b = w2.units.Find(u => u.def.id == "gantry");
             Assert.IsTrue(b.Anchored, "the anchored state comes back with its Hold");
             Assert.AreEqual(OrderType.Hold, b.order);
+            Assert.Greater(b.AbilityCooldownLeft, 0f, "the Brace recharge is saved too (version 4)");
+            b.RestoreAbilityCooldown(0f);   // as if the recharge ran out
             Assert.IsTrue(b.TryUseAbility(out why), "unanchor: " + why);
             Assert.IsFalse(b.Anchored);
             Assert.AreEqual(OrderType.Idle, b.order, "the anchor's Hold goes with it, so AllIn can order it");

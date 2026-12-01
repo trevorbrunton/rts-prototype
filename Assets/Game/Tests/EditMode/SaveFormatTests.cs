@@ -224,14 +224,15 @@ namespace RTS.Tests
         [Test]
         public void CurrentSavesAreNotRemapped()
         {
-            // only version 2 saves are migrated: an old id in a version 3 save is left for the loader to skip
+            // only version 2 saves have their ids remapped: an old id in a version 3 save is left for the loader to skip
+            // (version 3 still migrates to the current format, which only adds the enemy's faction)
             var s = Sample();
-            Assert.AreEqual(3, s.version);
+            s.version = 3;
             s.units[0].def = "trooper";
             s.buildings[0].def = "barracks";
             s.buildings[0].queue[0] = "lancer";
             Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
-            Assert.AreEqual(3, back.version);
+            Assert.AreEqual(SaveCodec.CurrentVersion, back.version);
             CollectionAssert.AreEqual(new[] { "trooper", "rigger" }, back.units.ConvertAll(u => u.def));
             Assert.AreEqual("barracks", back.buildings[0].def);
             CollectionAssert.AreEqual(new[] { "lancer", "ringrunner" }, back.buildings[0].queue);
