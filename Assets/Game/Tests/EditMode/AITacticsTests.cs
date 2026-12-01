@@ -97,6 +97,15 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void APounceGoesForLightPreyNotIntoTheHeavies()
+        {
+            // a Ravager's bonus is against light targets; leaping onto a Bastion in the middle of the enemy army is suicide
+            var trooper = Dir.Unit("trooper"); var bastion = Dir.Unit("bastion");
+            Assert.Less(AbilityAI.StrikeScore(trooper, 50f, 15f, 5f, false), AbilityAI.StrikeScore(bastion, 200f, 15f, 3f, false));
+            Assert.Less(AbilityAI.StrikeScore(bastion, 10f, 15f, 5f, false), AbilityAI.StrikeScore(trooper, 50f, 15f, 3f, false), "a kill is still a kill");
+        }
+
+        [Test]
         public void DashesOnlyToCloseAGapItCanCross()
         {
             Assert.IsTrue(AbilityAI.ShouldDash(8f, 3f, 7f));
@@ -130,6 +139,8 @@ namespace RTS.Tests
             Assert.LessOrEqual(h.abilityInterval, n.abilityInterval);
             Assert.GreaterOrEqual(h.abilityInterval, h.thinkInterval, "throttled, never every frame");
             Assert.IsTrue(h.smartAbilityTargets); Assert.IsFalse(e.smartAbilityTargets);
+            // round 1b: Easy anchored at the wrong moments (5 s between decisions) and lost Bastions that couldn't follow
+            Assert.IsTrue(h.anchors); Assert.IsTrue(n.anchors); Assert.IsFalse(e.anchors);
         }
 
         // ---------- Moving out ----------
@@ -223,16 +234,17 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void StartsANewBaseElsewhereBeforeTheLastOneFalls()
+        public void StartsANewBaseElsewhereOnceTheLastOneIsOverrun()
         {
+            // "overrun" is KeepRebuildFunds: the only base badly hurt or facing more than twice its defenders
+            // (round 1b tuning: waiting for the base to drop below 60% left too few workers alive to get away)
             var hq = Dir.Building("command_hub");
-            Assert.IsTrue(BaseRecovery.EvacuateNow(1, 0, false, true, 0.4f, 450f, hq, 5));
-            Assert.IsFalse(BaseRecovery.EvacuateNow(1, 0, false, true, 0.8f, 450f, hq, 5), "not falling yet");
-            Assert.IsFalse(BaseRecovery.EvacuateNow(1, 0, false, true, 0.4f, 300f, hq, 5), "can't pay");
-            Assert.IsFalse(BaseRecovery.EvacuateNow(1, 1, false, true, 0.4f, 450f, hq, 5), "one going up already");
-            Assert.IsFalse(BaseRecovery.EvacuateNow(1, 0, true, true, 0.4f, 450f, hq, 5), "a worker is already walking to a site");
-            Assert.IsFalse(BaseRecovery.EvacuateNow(1, 0, false, true, 0.4f, 450f, hq, 0), "nobody to build it");
-            Assert.IsFalse(BaseRecovery.EvacuateNow(2, 0, false, true, 0.4f, 450f, hq, 5), "another base still stands");
+            Assert.IsTrue(BaseRecovery.EvacuateNow(0, false, true, 450f, hq, 5));
+            Assert.IsFalse(BaseRecovery.EvacuateNow(0, false, false, 450f, hq, 5), "not overrun");
+            Assert.IsFalse(BaseRecovery.EvacuateNow(0, false, true, 300f, hq, 5), "can't pay");
+            Assert.IsFalse(BaseRecovery.EvacuateNow(1, false, true, 450f, hq, 5), "one going up already");
+            Assert.IsFalse(BaseRecovery.EvacuateNow(0, true, true, 450f, hq, 5), "a worker is already walking to a site");
+            Assert.IsFalse(BaseRecovery.EvacuateNow(0, false, true, 450f, hq, 0), "nobody to build it");
         }
 
         [Test]

@@ -45,11 +45,12 @@ namespace RTS
         }
 
         /// <summary>
-        /// Target choice for Barbed Volley and Pounce, lower is better: a target the strike kills, then a heavy,
-        /// then the weakest, then the nearest.
+        /// Target choice for Barbed Volley and Pounce, lower is better: a target the strike kills, then a heavy
+        /// (<paramref name="preferHeavy"/>: Barbed Volley slows it) or, for Pounce, anything but a heavy, then the weakest,
+        /// then the nearest.
         /// </summary>
-        public static float StrikeScore(UnitDef target, float hp, float amount, float distance) =>
-            (hp <= amount ? 0f : 1000f) + (target.role == UnitRole.Heavy ? 0f : 500f) + hp + distance * 0.5f;
+        public static float StrikeScore(UnitDef target, float hp, float amount, float distance, bool preferHeavy = true) =>
+            (hp <= amount ? 0f : 1000f) + ((target.role == UnitRole.Heavy) == preferHeavy ? 0f : 500f) + hp + distance * 0.5f;
 
         /// <summary>Dash to close a gap the unit can't shoot across yet but one dash will cross.</summary>
         public static bool ShouldDash(float distance, float attackRange, float dashRange) =>

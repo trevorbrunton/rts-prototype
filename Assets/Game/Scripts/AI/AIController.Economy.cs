@@ -256,11 +256,11 @@ namespace RTS
             var hqDef = f.Building(f.hq);
             bool waiting = false;
             if (expandSite >= 0) ContinueExpansion(hqDef);
-            else if (BaseRecovery.EvacuateNow(completeBases, pendingBases, false, threat, main.hp / Mathf.Max(1f, main.maxHp), me.ore, hqDef, workers.Count))
+            else if (BaseRecovery.EvacuateNow(pendingBases, false, keepRebuildFunds, me.ore, hqDef, workers.Count))
             {
                 // the last base is falling: start the next one somewhere safer while we can still pay for it
                 int pick = PickRebuildSite();
-                if (pick >= 0 && StartExpansion(pick)) { rebuildTrip = true; stats.evacuations++; }
+                if (pick >= 0 && StartExpansion(pick, SafestWorker(threatAt))) { rebuildTrip = true; stats.evacuations++; }
             }
             else if (ExpansionPlanner.ShouldExpand(workers.Count, completeBases, pendingBases, profile, now, me.ore, threat))
             {
@@ -276,9 +276,9 @@ namespace RTS
             saving = ExpansionPlanner.SavingForBase(expandSite >= 0, waiting);
         }
 
-        bool StartExpansion(int site)
+        bool StartExpansion(int site, Unit builder = null)
         {
-            var builder = NearestWorker(sites[site]);
+            builder ??= NearestWorker(sites[site]);
             if (builder == null) return false;
             expandSite = site; expandBuilder = builder; expandSince = now;
             workers.Remove(builder);
@@ -305,6 +305,19 @@ namespace RTS
             }
             siteBlockedUntil[i] = now + 90f;   // something we can now see is in the way
             EndExpansion();
+        }
+
+        /// <summary>The free worker farthest from a danger, to slip away and start a base elsewhere.</summary>
+        Unit SafestWorker(Vector3 danger)
+        {
+            Unit best = null; float bestD = -1f;
+            foreach (var u in workers)
+            {
+                if (u.order == OrderType.Build) continue;
+                float d = Unit.Dist2D(u.Pos, danger);
+                if (d > bestD) { bestD = d; best = u; }
+            }
+            return best;
         }
 
         void EndExpansion()

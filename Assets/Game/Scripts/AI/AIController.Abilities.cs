@@ -15,11 +15,17 @@ namespace RTS
 
         void UseAbilities()
         {
-            if (now < nextAbilityCheck) return;
-            nextAbilityCheck = now + profile.abilityInterval;
-            stompedThisCheck = false;
+            bool check = now >= nextAbilityCheck;
+            if (check) nextAbilityCheck = now + profile.abilityInterval;
             bool retreating = plans.Plan == ArmyPlan.Retreat;
             Vector3 attackCentre = attackers.Count > 0 ? Centroid(attackers) : homePos;
+            // anchored Bastions are checked every think whatever the difficulty: one left anchored can't follow the army
+            if (!check)
+            {
+                foreach (var u in army) if (u.alive && u.Anchored) ManageAnchor(u, u.Ability, retreating, attackCentre);
+                return;
+            }
+            stompedThisCheck = false;
             foreach (var u in army)
             {
                 var a = u.Ability;
@@ -85,7 +91,7 @@ namespace RTS
             bool holding = !attacking || inReach >= 2;
             var act = AbilityAI.Anchor(u.Anchored, inReach, holding, moving);
             if (act == AnchorAction.Unanchor) Used(u.TryUseAbility(out _), a);
-            else if (act == AnchorAction.Anchor && Roll()) Used(u.TryUseAbility(out _), a);
+            else if (act == AnchorAction.Anchor && profile.anchors && Roll()) Used(u.TryUseAbility(out _), a);
         }
 
         /// <summary>A target within the strike's reach: the best one (Hard) or the nearest. Only units, never workers when fighters are near.</summary>
@@ -100,7 +106,7 @@ namespace RTS
                 if (!e.alive || fightersNear && e.IsWorker) continue;
                 float d = e.EdgeDistance(u.Pos) - u.radius;
                 if (d > a.range) continue;
-                float s = profile.smartAbilityTargets ? AbilityAI.StrikeScore(e.def, e.hp, a.amount, d) : d;
+                float s = profile.smartAbilityTargets ? AbilityAI.StrikeScore(e.def, e.hp, a.amount, d, a.kind != AbilityKind.Pounce) : d;
                 if (s < bestScore) { bestScore = s; best = e; }
             }
             return best;

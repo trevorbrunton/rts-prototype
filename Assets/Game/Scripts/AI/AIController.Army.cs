@@ -55,7 +55,7 @@ namespace RTS
             bool moveOut = !ready && MoveOutLogic.ShouldMoveOut(supply, profile.moveOutSupply, idleFor, profile.idleMoveOut, profile.moveOutMinSupply, tallyB.power, enemyKnown, profile.moveOutRatio);
             bool push = !ready && !moveOut && profile.pushWindow > 0f &&
                         MoveOutLogic.PushOn(now, plans.DefenceEndedAt, profile.pushWindow, supply, profile.moveOutMinSupply, tallyB.power, enemyArmy.power);
-            if (home.Count > 0 && plans.TryLaunch(now, ready || moveOut || push, profile.attackCooldown, push))
+            if (home.Count > 0 && plans.TryLaunch(now, ready || moveOut || push, profile.attackCooldown, push || moveOut))
             {
                 if (moveOut) stats.moveOuts++;
                 if (push) stats.pushes++;

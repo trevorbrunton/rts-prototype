@@ -40,13 +40,13 @@ namespace RTS
         }
 
         /// <summary>
-        /// Launch the attack. A <paramref name="push"/> (pressing on after a won fight) skips the attack cooldown,
-        /// but never the first attack time or the lock after a retreat.
+        /// Launch the attack. <paramref name="skipCooldown"/> (pressing on after a won fight, or moving out after idling
+        /// longer than a cooldown) skips the attack cooldown, but never the first attack time or the lock after a retreat.
         /// </summary>
-        public bool TryLaunch(float now, bool ready, float cooldown, bool push = false)
+        public bool TryLaunch(float now, bool ready, float cooldown, bool skipCooldown = false)
         {
             if (Plan != ArmyPlan.Build || Defending || !ready || now < FirstAttackTime || now < RetreatLockUntil) return false;
-            if (!push && now < NextAttackAllowed) return false;
+            if (!skipCooldown && now < NextAttackAllowed) return false;
             Plan = ArmyPlan.Attack;
             Attacks++;
             NextAttackAllowed = now + cooldown;
@@ -131,9 +131,12 @@ namespace RTS
         public static bool KeepRebuildFunds(int completeBases, bool threat, float mainHpFraction, float threatPower, float homePower) =>
             completeBases == 1 && threat && (mainHpFraction < 0.6f || threatPower > homePower * 2f);
 
-        /// <summary>The last base is falling and we can pay for another: send a worker to start one elsewhere now.</summary>
-        public static bool EvacuateNow(int completeBases, int pendingBases, bool tripActive, bool threat, float mainHpFraction, float ore, BuildingDef hq, int workers) =>
-            completeBases == 1 && pendingBases == 0 && !tripActive && threat && mainHpFraction < 0.5f && ore >= hq.ore && workers > 0;
+        /// <summary>
+        /// Our only base is overrun (see KeepRebuildFunds) and we can pay for another: send a worker to start one
+        /// elsewhere now, while there are still workers alive to get away.
+        /// </summary>
+        public static bool EvacuateNow(int pendingBases, bool tripActive, bool overrun, float ore, BuildingDef hq, int workers) =>
+            overrun && pendingBases == 0 && !tripActive && ore >= hq.ore && workers > 0;
 
         /// <summary>With no base left, cancelling queued units (refunded in full) would pay for a new one.</summary>
         public static bool CanRaise(float banked, float queued, BuildingDef hq) => banked + queued >= hq.ore;
