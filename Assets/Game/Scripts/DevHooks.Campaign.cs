@@ -357,7 +357,7 @@ namespace RTS
                   "checkpoint check: back in play with " + done + " objective(s) done and the base standing");
             Check(gm.HasCheckpoint, "checkpoint check: the checkpoint is kept for another try");
             gm.QuitToMenu();
-            Check(!gm.HasCheckpoint || gm.state == GameState.Menu, "checkpoint check: back at the menu");
+            Check(!gm.HasCheckpoint && gm.state == GameState.Menu, "checkpoint check: quitting to the menu drops the checkpoint");
             Time.timeScale = 1f;
             yield return null;
             Debug.Log("RTS campaign test: checkpoint checked (" + done + " done)");

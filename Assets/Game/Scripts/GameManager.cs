@@ -41,6 +41,8 @@ namespace RTS
         /// <summary>The last checkpoint of the running mission or holdout, kept in memory (null: none yet).</summary>
         public SaveGame checkpoint;
         public string checkpointLabel = "";
+        /// <summary>The step alone ("wave 4", or an objective), for buttons.</summary>
+        public string checkpointStep = "";
         CheckpointClock checkpointClock;
         bool resumingCheckpoint;
         public bool HasCheckpoint => checkpoint != null && (scenario == ScenarioId.Campaign || scenario == ScenarioId.Holdout);
@@ -180,13 +182,14 @@ namespace RTS
             world.fog.Refresh();
             string warning = restore != null ? MatchSnapshot.Restore(this, world, restore) : null;
             // checkpoints: a fresh match or an ordinary load starts with none; resuming one keeps it and counts on from its step
-            if (!resumingCheckpoint) { checkpoint = null; checkpointLabel = ""; }
+            bool resumed = resumingCheckpoint;
+            if (!resumingCheckpoint) { checkpoint = null; checkpointLabel = checkpointStep = ""; }
             checkpointClock = new CheckpointClock(resumingCheckpoint ? CheckpointStep() : -1);
             resumingCheckpoint = false;
             state = GameState.Playing;
             checkTimer = 2f;
             HUD.ClearMessages();
-            HUD.Message(restore != null ? "Saved game loaded" : objective);
+            HUD.Message(resumed ? checkpointLabel : restore != null ? "Saved game loaded" : objective);
             if (mission != null && mission.tracker.Current != null) HUD.Message("Objective: " + mission.tracker.Current.text);
             if (warning != null) HUD.Message(warning);
             Audio.Music("Game");
@@ -200,9 +203,11 @@ namespace RTS
         void MarkCheckpoint()
         {
             if (World.I == null || scenario == ScenarioId.Skirmish) return;
+            // never over a match that is already lost (the defeat check runs once a second): keep the last good one
+            if (mission != null ? !World.I.HasAnyBuilding(World.I.local) : World.I.MainBase(World.I.local) == null) return;
             checkpoint = MatchSnapshot.Capture(this, World.I);
-            checkpointLabel = mission != null ? CheckpointClock.MissionLabel(mission.tracker.Current != null ? mission.tracker.Current.text : "the last step")
-                                              : CheckpointClock.HoldoutLabel(waves.wave);
+            checkpointStep = mission != null ? (mission.tracker.Current != null ? mission.tracker.Current.text : "the last step") : "wave " + waves.wave;
+            checkpointLabel = mission != null ? CheckpointClock.MissionLabel(checkpointStep) : CheckpointClock.HoldoutLabel(waves.wave);
             HUD.Message(checkpointLabel);
         }
 
@@ -210,12 +215,10 @@ namespace RTS
         public bool RetryFromCheckpoint()
         {
             if (!HasCheckpoint) return false;
-            var cp = checkpoint;
             resumingCheckpoint = true;
-            bool ok = LoadGame(cp, out var message);
+            bool ok = LoadGame(checkpoint, out var message);
             resumingCheckpoint = false;
-            if (ok) { checkpoint = cp; HUD.Message(checkpointLabel); }
-            else HUD.Message(message);
+            if (!ok) { checkpoint = null; checkpointLabel = checkpointStep = ""; HUD.Message(message); }   // don't offer a checkpoint that can't load
             return ok;
         }
 
@@ -300,6 +303,7 @@ namespace RTS
 
         public void QuitToMenu()
         {
+            checkpoint = null; checkpointLabel = checkpointStep = "";
             Time.timeScale = 1f;
             ClearWorld();
             RestoreMenuChoice();

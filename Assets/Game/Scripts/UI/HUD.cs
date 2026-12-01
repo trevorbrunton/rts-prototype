@@ -1247,6 +1247,7 @@ namespace RTS
         }
 
         UIKit.Btn endCheckpoint;
+        string endCheckpointFor;
 
         void RefreshEnd(GameManager gm)
         {
@@ -1257,7 +1258,7 @@ namespace RTS
             endDetail.text = gm.endDetail;
             bool cp = !gm.won && gm.HasCheckpoint;
             SetActive(endCheckpoint.bg.gameObject, cp);
-            if (cp) endCheckpoint.SetText("From checkpoint (" + gm.checkpointLabel.Replace("Checkpoint: ", "") + ")");
+            if (cp && !ReferenceEquals(endCheckpointFor, gm.checkpointStep)) { endCheckpointFor = gm.checkpointStep; endCheckpoint.SetText("From checkpoint (" + gm.checkpointStep + ")"); }
             if (me != null)
             {
                 int mins = Mathf.FloorToInt(w.elapsed / 60f), secs = Mathf.FloorToInt(w.elapsed % 60f);
