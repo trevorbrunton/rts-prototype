@@ -167,6 +167,8 @@ namespace RTS
             failures = 0;
             gm.scenario = ScenarioId.Holdout;    // the menu's own choice, which the campaign must not overwrite
             Check(gm.Progress.IsUnlocked(0) && !gm.Progress.IsUnlocked(1), "fresh progress: only mission 1 open");
+            // a locked mission is refused (as after a failed progress write, when Continue must not start the next one)
+            Check(!gm.StartMission(1) && gm.state == GameState.Menu && gm.mission == null, "a locked mission doesn't start");
             for (int i = 0; i < CampaignDefs.Missions.Count; i++)
             {
                 Check(gm.Progress.IsUnlocked(i), "mission " + (i + 1) + " unlocked before playing it");

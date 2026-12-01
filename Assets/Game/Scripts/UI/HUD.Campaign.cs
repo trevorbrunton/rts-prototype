@@ -319,7 +319,8 @@ namespace RTS
             int next = gm.mission.index + 1;
             if (!gm.won) { gm.RetryMission(); return; }
             gm.QuitToMenu();
-            if (next < CampaignDefs.Missions.Count) ShowBriefing(next); else ShowCampaign();
+            // only brief the next mission if the win actually unlocked it on disk; otherwise back to mission select
+            if (next < CampaignDefs.Missions.Count && gm.Progress.IsUnlocked(next)) ShowBriefing(next); else ShowCampaign();
         }
 
         void RefreshDebrief(GameManager gm)

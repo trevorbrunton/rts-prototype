@@ -148,20 +148,36 @@ namespace RTS
     {
         /// <summary>Points this close count as the same place.</summary>
         public const float SamePlace = 6f;
+        /// <summary>Most looks remembered at once; the oldest is dropped first.</summary>
+        public const int Capacity = 16;
 
-        Vector3 arrivedAt, failedAt;
-        float arrivedUntil = float.NegativeInfinity, failedUntil = float.NegativeInfinity, arrivedWhen, failedWhen;
+        struct Look { public Vector3 at; public bool arrived; public float when, until; }
 
-        public void RecordArrived(Vector3 p, float now, float holdFor) { arrivedAt = p; arrivedWhen = now; arrivedUntil = now + holdFor; }
-        public void RecordFailed(Vector3 p, float now, float holdFor) { failedAt = p; failedWhen = now; failedUntil = now + holdFor; }
+        // one entry per place, so a look somewhere else (a rescouted expansion) never erases the enemy-home look
+        readonly System.Collections.Generic.List<Look> looks = new System.Collections.Generic.List<Look>(Capacity);
+
+        public void RecordArrived(Vector3 p, float now, float holdFor) => Record(p, true, now, holdFor);
+        public void RecordFailed(Vector3 p, float now, float holdFor) => Record(p, false, now, holdFor);
+
+        void Record(Vector3 p, bool arrived, float now, float holdFor)
+        {
+            // the newest result at a place replaces older ones there; expired entries are dropped
+            for (int i = looks.Count - 1; i >= 0; i--)
+                if (now >= looks[i].until || Unit.Dist2D(looks[i].at, p) < SamePlace) looks.RemoveAt(i);
+            if (looks.Count >= Capacity) looks.RemoveAt(0);
+            looks.Add(new Look { at = p, arrived = arrived, when = now, until = now + holdFor });
+        }
 
         public LookState At(Vector3? p, float now)
         {
             if (!p.HasValue) return LookState.NotLooked;
-            bool arrived = now < arrivedUntil && Unit.Dist2D(p.Value, arrivedAt) < SamePlace;
-            bool failed = now < failedUntil && Unit.Dist2D(p.Value, failedAt) < SamePlace;
-            if (arrived && failed) return arrivedWhen > failedWhen ? LookState.Arrived : LookState.Unreachable;
-            return arrived ? LookState.Arrived : failed ? LookState.Unreachable : LookState.NotLooked;
+            bool found = false; Look best = default;
+            foreach (var l in looks)
+            {
+                if (now >= l.until || Unit.Dist2D(p.Value, l.at) >= SamePlace) continue;
+                if (!found || l.when > best.when) { best = l; found = true; }
+            }
+            return !found ? LookState.NotLooked : best.arrived ? LookState.Arrived : LookState.Unreachable;
         }
     }
 

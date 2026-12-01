@@ -281,6 +281,10 @@ namespace RTS.Tests
             Assert.IsFalse(fresh);
             Assert.IsTrue(ScoutLogic.HoldAttackForLook(fresh, looks.At(site, 300f)), "not yet looked: hold");
             looks.RecordArrived(site, 320f, ScoutLogic.LookedHoldSeconds(60f));
+            // a look somewhere else (a rescouted expansion, and a failed one) must not erase the enemy-home look
+            looks.RecordArrived(new Vector3(30f, 0f, 70f), 320.5f, ScoutLogic.LookedHoldSeconds(60f));
+            looks.RecordFailed(new Vector3(60f, 0f, 20f), 320.7f, 45f);
+            Assert.AreEqual(LookState.Unreachable, looks.At(new Vector3(60f, 0f, 20f), 321f), "other places keep their own state");
             Assert.IsFalse(ScoutLogic.HoldAttackForLook(fresh, looks.At(site, 321f)), "arrived: go");
             Assert.IsTrue(ScoutLogic.HoldAttackForLook(fresh, looks.At(site, 320f + ScoutLogic.LookedHoldSeconds(60f) + 1f)), "bounded");
         }

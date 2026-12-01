@@ -71,6 +71,7 @@ namespace RTS
             float deltaX = stepX == 0 ? float.PositiveInfinity : 1f / Mathf.Abs(dir.x);
             float deltaZ = stepZ == 0 ? float.PositiveInfinity : 1f / Mathf.Abs(dir.z);
             const float tie = 1e-5f;
+            float entered = 0f;   // distance along the ray where the path entered the current (free) cell
             while (true)
             {
                 float t = Mathf.Min(nextX, nextZ);
@@ -78,7 +79,8 @@ namespace RTS
                 bool crossX = nextX <= nextZ + tie, crossZ = nextZ <= nextX + tie;
                 var next = new Vector2Int(cell.x + (crossX ? stepX : 0), cell.y + (crossZ ? stepZ : 0));
                 bool hit = blocked(next) || (crossX && crossZ && (blocked(new Vector2Int(cell.x + stepX, cell.y)) || blocked(new Vector2Int(cell.x, cell.y + stepZ))));
-                if (hit) return from + dir * Mathf.Max(0f, t - BackOff(dir, crossX, crossZ));
+                if (hit) return from + dir * StopBefore(from, dir, cell, entered, t);
+                entered = t;
                 cell = next;
                 if (crossX) nextX += deltaX;
                 if (crossZ) nextZ += deltaZ;
@@ -86,19 +88,20 @@ namespace RTS
         }
 
         /// <summary>
-        /// How far back along the ray to stop from the border of a blocked cell. The end stays on the ray, so the
-        /// straight path to it only crosses cells already checked free (clamping it into the last cell could move it
-        /// off the ray and across a blocked one). The step is at least 0.01, and long enough that the end is
-        /// 0.001 clear of each crossed border, so rounding can never leave it on the blocked side, even on a
-        /// path that meets the border at a shallow angle.
+        /// Where to stop on the ray inside the last free cell, which the path entered at distance <paramref name="entered"/>
+        /// and leaves at <paramref name="border"/> (into a blocked cell). The end stays on the ray, so the straight path to
+        /// it only crosses cells already checked free. It backs off a small step (at most half the segment) from the
+        /// border; if rounding still puts it outside the free cell, it uses the middle of the segment, which is always
+        /// inside. A shallow-angle path therefore never loses its whole dash to a large back-off.
         /// </summary>
-        static float BackOff(Vector3 dir, bool crossX, bool crossZ)
+        static float StopBefore(Vector3 from, Vector3 dir, Vector2Int freeCell, float entered, float border)
         {
-            const float step = 0.01f, margin = 0.001f;
-            float back = step;
-            if (crossX) back = Mathf.Max(back, margin / Mathf.Abs(dir.x));
-            if (crossZ) back = Mathf.Max(back, margin / Mathf.Abs(dir.z));
-            return back;
+            const float step = 0.01f;
+            float seg = Mathf.Max(0f, border - entered);
+            float e = border - Mathf.Min(step, seg * 0.5f);
+            Vector3 p = from + dir * e;
+            if (Mathf.FloorToInt(p.x) != freeCell.x || Mathf.FloorToInt(p.z) != freeCell.y) e = entered + seg * 0.5f;
+            return Mathf.Max(0f, e);
         }
 
         public static float Tick(float timer, float dt) => Mathf.Max(0f, timer - dt);

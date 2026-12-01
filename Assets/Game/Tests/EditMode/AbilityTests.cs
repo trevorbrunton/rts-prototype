@@ -187,6 +187,19 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void AShallowDashKeepsItsClearTravel()
+        {
+            // review 4754302873: nearly parallel to the x borders, a back-off of margin/|dir.x| was ~10 units,
+            // more than the ~5 units of clear travel, so the dash returned its start ("No room to dash")
+            var from = new Vector3(0.9995f, 0f, 0.5f);
+            var toward = new Vector3(1.0005f, 0f, 10.5f);
+            System.Func<Vector2Int, bool> blocked = c => c == new Vector2Int(1, 5);
+            var end = AbilityRules.DashEnd(from, toward, 7f, blocked);
+            AssertDashPathClear(from, toward, end, 7f, blocked, "shallow case");
+            Assert.Greater(Unit.Dist2D(from, end), 4f, "keeps most of the clear travel before (1,5)");
+        }
+
+        [Test]
         public void DashPathIsClearOverARandomSweep()
         {
             var rng = new System.Random(4753864);
