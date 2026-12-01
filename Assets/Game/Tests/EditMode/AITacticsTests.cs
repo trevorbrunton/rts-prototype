@@ -138,6 +138,18 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void HealsTheWorstPatientThatIsWorthAHealNotJustTheWorstOverall()
+        {
+            // Field Repair heals 60: a Bastion missing 30 of 220 isn't worth it, a Trooper missing 21 of 45 is
+            var hurt = new System.Collections.Generic.List<UnityEngine.Vector2> { new(190f, 220f), new(24f, 45f) };
+            Assert.AreEqual(1, AbilityAI.BestPatient(hurt, 60f), "the smaller deficit that passes the threshold");
+            hurt.Add(new(100f, 220f));
+            Assert.AreEqual(2, AbilityAI.BestPatient(hurt, 60f), "the largest deficit among those that pass");
+            Assert.AreEqual(-1, AbilityAI.BestPatient(new System.Collections.Generic.List<UnityEngine.Vector2> { new(200f, 220f) }, 60f), "only scratches");
+            Assert.AreEqual(-1, AbilityAI.BestPatient(new System.Collections.Generic.List<UnityEngine.Vector2>(), 60f));
+        }
+
+        [Test]
         public void HardUsesAbilitiesMostEasyRarely()
         {
             var e = AIProfile.For(Difficulty.Easy); var n = AIProfile.For(Difficulty.Normal); var h = AIProfile.For(Difficulty.Hard);
@@ -328,11 +340,25 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void TheAllInTakesIdleUnitsAndUnanchoredOnesLeftOnHold()
+        {
+            Assert.IsTrue(BaseRecovery.AllInTakes(OrderType.Idle, false));
+            Assert.IsTrue(BaseRecovery.AllInTakes(OrderType.Hold, false), "a Hold left over from an anchor or an old save");
+            Assert.IsFalse(BaseRecovery.AllInTakes(OrderType.Hold, true), "still anchored: ReleaseAnchors frees it first");
+            Assert.IsFalse(BaseRecovery.AllInTakes(OrderType.AttackMove, false), "already on its way");
+            Assert.IsFalse(BaseRecovery.AllInTakes(OrderType.Attack, false), "fighting");
+        }
+
+        [Test]
         public void KeepsTheRebuildMoneyUntilTheNewFoundationIsDown()
         {
             Assert.IsTrue(BaseRecovery.KeepRebuildFunds(true, 0));
             Assert.IsFalse(BaseRecovery.KeepRebuildFunds(false, 0), "not overrun");
             Assert.IsFalse(BaseRecovery.KeepRebuildFunds(true, 1), "the evacuation's foundation is down: spend again");
+            // defenders came back mid-trip, so the base no longer counts as overrun: the trip still needs the HQ's price
+            Assert.IsTrue(BaseRecovery.KeepRebuildFunds(false, 0, evacuating: true), "an evacuation trip under way");
+            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(false, 1, evacuating: true), "its foundation is down");
+            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(false, 0, evacuating: false), "an ordinary expansion: unchanged");
             // while the worker walks, the trip's own saving doesn't hold the ore: under attack production may spend it,
             // so the hoard has to last until the foundation is placed (round 1b re-run: with it lifted, 0 rebuilds)
             Assert.IsTrue(ExpansionPlanner.MaySpend(true, true, 450f, 100f, 400f), "saving gives way under attack");

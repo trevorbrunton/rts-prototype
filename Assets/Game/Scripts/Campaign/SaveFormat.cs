@@ -23,6 +23,7 @@ namespace RTS
         public int buildX = -1, buildY = -1;   // structure being built
         public bool wave;                       // part of a raider wave
         public bool paid;                       // trained, so it gives salvage (Entity.paid)
+        public bool anchored, heldBeforeAnchor; // Anchor toggled on, and whether it was on Hold before (older saves: false)
     }
 
     [Serializable]
