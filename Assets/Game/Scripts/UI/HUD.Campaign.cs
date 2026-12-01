@@ -14,7 +14,7 @@ namespace RTS
     /// </summary>
     public partial class HUD
     {
-        public enum MenuScreen { Main, Campaign, Briefing }
+        public enum MenuScreen { Main, Campaign, Briefing, Ship }
 
         /// <summary>Which menu page shows while the game is in the Menu state.</summary>
         public static MenuScreen MenuPage = MenuScreen.Main;
@@ -23,6 +23,8 @@ namespace RTS
         public static void ShowMainMenu() => MenuPage = MenuScreen.Main;
         public static void ShowCampaign() => MenuPage = MenuScreen.Campaign;
         public static void ShowBriefing(int index) { briefingIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1); MenuPage = MenuScreen.Briefing; }
+        /// <summary>The home ship between missions; its Continue goes on to <paramref name="next"/> (a mission index, or -1 for mission select).</summary>
+        public static void ShowShip(int next) { shipNext = next; shipOpenedAt = Time.unscaledTime; MenuPage = MenuScreen.Ship; }
 
         const float FooterH = 120f;
         /// <summary>Space kept between a campaign panel and the edge of the safe area when the screen is narrower than the panel.</summary>
@@ -49,6 +51,7 @@ namespace RTS
             BuildCampaignSelect();
             BuildBriefing();
             BuildDebrief();
+            BuildShip();
         }
 
         void RefreshCampaignScreens(GameManager gm)
@@ -58,6 +61,9 @@ namespace RTS
             bool camp = inMenu && MenuPage == MenuScreen.Campaign;
             bool brief = inMenu && MenuPage == MenuScreen.Briefing;
             bool debrief = CampaignEnded(gm);
+            bool shipPage = inMenu && MenuPage == MenuScreen.Ship;
+            SetActive(shipScreen, shipPage);
+            if (shipPage) RefreshShip(gm);
             SetActive(campaignScreen, camp);
             SetActive(briefingScreen, brief);
             SetActive(debriefScreen, debrief);
@@ -412,9 +418,13 @@ namespace RTS
             if (gm.mission == null) return;
             int next = gm.mission.index + 1;
             if (!gm.won) { if (!gm.RetryFromCheckpoint()) gm.RetryMission(); return; }
+            bool recorded = gm.Progress.IsCompleted(gm.mission.index);
             gm.QuitToMenu();
             // only brief the next mission if the win actually unlocked it on disk; otherwise back to mission select
-            if (next < CampaignDefs.ReleasedCount && gm.Progress.IsUnlocked(next) && Entitlements.CanPlay(CampaignDefs.Missions[next])) ShowBriefing(next); else ShowCampaign();   // never brief a drop that isn't out, or a mission past the trial
+            bool canBrief = next < CampaignDefs.ReleasedCount && gm.Progress.IsUnlocked(next) && Entitlements.CanPlay(CampaignDefs.Missions[next]);   // never a drop that isn't out, or a mission past the trial
+            // a recorded win goes home to the ship first (the homecoming tally), then on
+            if (recorded && gm.lastTally.HasValue) ShowShip(canBrief ? next : -1);
+            else if (canBrief) ShowBriefing(next); else ShowCampaign();
         }
 
         void RefreshDebrief(GameManager gm)

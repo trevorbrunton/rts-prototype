@@ -387,6 +387,58 @@ namespace RTS
             return File.Exists(path) ? File.ReadAllText(path) : null;
         }
 
+        public static string ShipPath => Path.Combine(Dir, "ship.json");
+
+        static bool IsCompleteShip(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            ShipLog.FromJson(text, out var error);
+            return error == null;
+        }
+
+        /// <summary>Set when the ship log on disk couldn't be read: nothing is written over it until a load succeeds.</summary>
+        public static bool ShipUnwritable { get; private set; }
+        /// <summary>One line for the player when the ship log couldn't be read or written (null otherwise).</summary>
+        public static string ShipNotice { get; private set; }
+
+        /// <summary>
+        /// The ship log; fresh when there is none. If the file can't be read (locked, damaged, a newer version) a copy is
+        /// kept beside it (ship.bad-&lt;time&gt;.json), a fresh log is used for now, and the file on disk is never written
+        /// over this session, so nothing real is lost.
+        /// </summary>
+        public static ShipLog LoadShip(out string error)
+        {
+            error = null;
+            ShipUnwritable = false; ShipNotice = null;
+            string text;
+            try { text = ReadRecovering(ShipPath, IsCompleteShip); }
+            catch (Exception e) { error = e.Message; KeepBadShip(); return new ShipLog(); }
+            var log = ShipLog.FromJson(text, out error);
+            if (log != null) return log;
+            KeepBadShip();
+            return new ShipLog();
+        }
+
+        static void KeepBadShip()
+        {
+            ShipUnwritable = true;
+            ShipNotice = "The ship log couldn't be read, so this session's ship progress won't be saved. Your file is kept as it was.";
+            try
+            {
+                if (File.Exists(ShipPath))
+                    File.Copy(ShipPath, Path.Combine(Dir, "ship.bad-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + ".json"), false);
+            }
+            catch (Exception e) { Debug.LogWarning("RTS: could not keep the unreadable ship log: " + e.Message); }
+        }
+
+        public static bool SaveShip(ShipLog log, out string error)
+        {
+            if (ShipUnwritable) { error = "the ship log on disk couldn't be read, so it isn't written over"; return false; }
+            bool ok = WriteAtomically(ShipPath, ShipLog.ToJson(log), out error);
+            ShipNotice = ok ? null : "The ship log couldn't be saved (" + error + ").";
+            return ok;
+        }
+
         public static bool WriteSave(SaveGame s, out string error)
         {
             bool ok = WriteAtomically(SavePath, SaveCodec.ToJson(s), out error);
