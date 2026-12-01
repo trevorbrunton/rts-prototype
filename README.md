@@ -182,7 +182,7 @@ Every player's units see by the same rules: a computer player's units only targe
 | `Visuals.cs` | Fallback shapes, materials, tracers and markers |
 | `Editor/EditorSetup.cs` | One-click project setup |
 | `Editor/ThirdPartyImport.cs` | Import rules for the CC0 models |
-| `Editor/BuildTools.cs`, `Editor/ArtReport.cs` | Batch-mode build and a report of every model |
+| `Editor/BuildTools.cs`, `Editor/ArtReport.cs` | Batch-mode builds (macOS, Linux) and a report of every model |
 
 ## Art and sound credits
 
@@ -244,6 +244,15 @@ The campaign hooks use a temporary save folder, never your own saves. `tools/ver
 A phone CPU is several times slower than this Mac, so these numbers show the relative gain, not phone frame rates. On desktop, Low doesn't include the 70% render scale, which only applies on phones.
 
 Build a development player with `-executeMethod RTS.EditorTools.BuildTools.BuildMac -rts-out <path>`.
+
+## Linux build
+
+The game builds for Linux (x86_64, Mono). It has no platform-specific code, so the Linux player plays the same as the Mac one; saves go to `~/.config/unity3d/<company>/<product>/`.
+
+- **On your Mac or a Linux machine:** add **Linux Build Support (Mono)** to Unity 6000.6.11f1 in Unity Hub (Installs > ⋯ > Add modules), close the project in Unity, then run `tools/build-linux.sh`. It writes the player to `Builds/Linux/` and packs `Builds/ShatteredMeridian-linux-x86_64.tar.gz`. `tools/build-linux.sh --dev` makes a development player, which the `-rts-*` test flags need. Set `UNITY` if the editor isn't in the usual Hub location.
+- **On GitHub:** the **Linux build** workflow (`.github/workflows/linux-build.yml`, GameCI) builds the same player and attaches the `.tar.gz` to the run. Start it from Actions > Linux build > Run workflow, or push a `v*` tag. It needs the repository secrets `UNITY_LICENSE` (the contents of a Unity `.ulf` license file), `UNITY_EMAIL` and `UNITY_PASSWORD`; [GameCI's activation guide](https://game.ci/docs/github/activation) shows how to get the license file.
+- **Playing it:** `tar -xzf ShatteredMeridian-linux-x86_64.tar.gz && ./Linux/ShatteredMeridian.x86_64`. Needs a 64-bit distro with Vulkan or OpenGL 3.2+ drivers. Keep the `ShatteredMeridian_Data` folder next to the executable.
+- In batch mode: `-buildTarget Linux64 -executeMethod RTS.EditorTools.BuildTools.BuildLinux [-rts-out <path>] [-rts-dev]`.
 
 ## Known limits
 
