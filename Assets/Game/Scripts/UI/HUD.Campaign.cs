@@ -116,6 +116,8 @@ namespace RTS
             string what = s.scenario == nameof(ScenarioId.Campaign) && mi >= 0
                 ? "Chapter " + CampaignDefs.Missions[mi].chapter + ": " + CampaignDefs.Missions[mi].title
                 : s.scenario == nameof(ScenarioId.Holdout) ? "Holdout" : "Skirmish";
+            if (s.scenario == nameof(ScenarioId.Campaign) && mi >= 0 && !Entitlements.CanPlay(CampaignDefs.Missions[mi]))
+                return what + ": <color=#9ad0ff>full game</color>. " + Entitlements.LockedReason(CampaignDefs.Missions[mi]);
             return what + ", " + Clock(s.elapsed) + " in" + (string.IsNullOrEmpty(s.savedAt) ? "" : ", saved " + s.savedAt);
         }
 
@@ -235,7 +237,11 @@ namespace RTS
             back.Rt.Place(new Vector2(0, 0.5f), new Vector2(300, UIKit.MinTouch), new Vector2(20, 0));
             // the entitlement gate's stand-in for a store: unlocks (or relocks) with no payment, and says so
             entitlementBtn = UIKit.Button(footer, "Entitlement", "", ToggleEntitlement, 22);
-            entitlementBtn.Rt.Place(new Vector2(1, 0.5f), new Vector2(560, UIKit.MinTouch), new Vector2(-20, 0));
+            entitlementBtn.bg.gameObject.SetActive(Entitlements.ShowTestUnlock);
+            // the right half of the footer: clear of Back (300 wide at the left) on any footer 640 or more wide (every supported screen)
+            var ert = entitlementBtn.Rt;
+            ert.anchorMin = new Vector2(0.5f, 0.5f); ert.anchorMax = new Vector2(1f, 0.5f); ert.pivot = new Vector2(1f, 0.5f);
+            ert.sizeDelta = new Vector2(-40f, UIKit.MinTouch); ert.anchoredPosition = new Vector2(-20f, 0f);
             BestFit(entitlementBtn.label, 14);
         }
 
@@ -299,7 +305,7 @@ namespace RTS
             BestFit(briefObjectives, 15);
             var back = UIKit.Button(footer, "Back", "Back", ShowCampaign, 28);
             back.Rt.Place(new Vector2(0, 0.5f), new Vector2(300, UIKit.MinTouch), new Vector2(20, 0));
-            var start = UIKit.Button(footer, "Start", "Start mission", () => { ShowMainMenu(); GameManager.I.StartMission(briefingIndex); }, 34);
+            var start = UIKit.Button(footer, "Start", "Start mission", () => { ShowMainMenu(); if (!GameManager.I.StartMission(briefingIndex)) ShowCampaign(); }, 34);   // refused (say, past the trial): back to the list, which says why
             start.Rt.Place(new Vector2(1, 0.5f), new Vector2(420, 90), new Vector2(-20, 0));
             start.SetOn(true);
         }

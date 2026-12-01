@@ -359,11 +359,10 @@ namespace RTS
         IEnumerator TrialGateCheck()
         {
             var gm = GameManager.I;
-            var keep = Entitlements.Source;
             var trial = new StubEntitlements(new MemoryEntitlements(Entitlement.Trial));
             Entitlements.Source = trial;
             int later = CampaignDefs.Missions.FindIndex(m => m.chapter > Entitlements.TrialChapter);
-            if (later < 0) { Entitlements.Source = keep; yield break; }
+            if (later < 0) { UseTempSaves(); yield break; }
             for (int k = 0; k < later; k++) gm.Progress.RecordVictory(k, 600f, false);   // in progress terms it is open
             Check(gm.Progress.IsUnlocked(later) && !gm.StartMission(later) && gm.state == GameState.Menu, "the trial refuses chapter " + CampaignDefs.Missions[later].chapter);
             Check(gm.StartMission(0), "the trial plays chapter 1");
@@ -372,8 +371,7 @@ namespace RTS
             Check(trial.Unlock(out _) && gm.StartMission(later), "the unlocked stub plays chapter " + CampaignDefs.Missions[later].chapter);
             yield return null;
             gm.QuitToMenu();
-            Entitlements.Source = keep;
-            UseTempSaves();   // fresh progress for the rest of the test
+            UseTempSaves();   // fresh progress and the full in-memory entitlement again   // fresh progress for the rest of the test
             Debug.Log("RTS campaign test: trial gate checked");
         }
 

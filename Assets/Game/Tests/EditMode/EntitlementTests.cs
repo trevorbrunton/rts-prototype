@@ -29,13 +29,6 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void SkirmishAndHoldoutAreInTheTrial()
-        {
-            Assert.IsTrue(Entitlements.CanPlay(Entitlement.Trial, ScenarioId.Skirmish));
-            Assert.IsTrue(Entitlements.CanPlay(Entitlement.Trial, ScenarioId.Holdout));
-        }
-
-        [Test]
         public void TheStubUnlocksWithoutPaymentAndRemembers()
         {
             var store = new MemoryStore();

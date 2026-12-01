@@ -24,14 +24,14 @@ namespace RTS
     public static class Entitlements
     {
         public const int TrialChapter = 1;
+        /// <summary>The Campaign screen's free unlock button (a test stand-in for the store). Turn off before any public build.</summary>
+        public const bool ShowTestUnlock = true;
 
         /// <summary>The game's source. A stub that keeps its state in PlayerPrefs until real payments exist.</summary>
         public static IEntitlementSource Source { get; set; } = new StubEntitlements(new PrefsStore());
         public static Entitlement Current => Source.Current;
 
         public static bool CanPlay(Entitlement e, MissionDef m) => e == Entitlement.Full || m != null && m.chapter <= TrialChapter;
-        /// <summary>Skirmish and holdout are in the trial; campaign missions are checked one by one.</summary>
-        public static bool CanPlay(Entitlement e, ScenarioId s) => s != ScenarioId.Campaign || e == Entitlement.Full || TrialChapter > 0;
         public static bool CanPlay(MissionDef m) => CanPlay(Current, m);
 
         public static string LockedReason(MissionDef m) =>
