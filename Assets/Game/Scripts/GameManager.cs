@@ -32,6 +32,8 @@ namespace RTS
         /// <summary>An AI playing the local slot (self-play tests only). Ticked here with the other so the order is fixed.</summary>
         public AIController localAI;
         public WaveDirector waves;
+        /// <summary>First-time tips for the player's match (teaching in the game).</summary>
+        public TipWatcher tips;
         public Player enemy;
         float checkTimer;
 
@@ -80,7 +82,21 @@ namespace RTS
             EnsureLight();
         }
 
-        void Start() { Audio.Music("Menu"); }
+        void Start()
+        {
+            Audio.Music("Menu");
+            PlaytestLog.Write("session_start", ("build", Application.version));
+            Application.quitting += () => PlaytestLog.Write("session_end");
+        }
+
+        /// <summary>What the playtest log records about the running match.</summary>
+        (string, string)[] MatchFields() => new[]
+        {
+            ("scenario", scenario.ToString()), ("mission", mission != null ? mission.def.id : ""),
+            ("difficulty", difficulty.ToString()), ("army", armySize.ToString()), ("faction", PlayerFaction != null ? PlayerFaction.id : ""),
+            ("seconds", World.I != null ? Mathf.RoundToInt(World.I.elapsed).ToString() : "0"),
+            ("objective", mission != null && mission.tracker.Current != null ? mission.tracker.Current.id : ""),
+        };
 
         static void EnsureLight()
         {
@@ -158,7 +174,7 @@ namespace RTS
         {
             Time.timeScale = 1f;
             ClearWorld();
-            ai = null; localAI = null; waves = null; enemy = null; mission = null; won = false;
+            ai = null; localAI = null; waves = null; enemy = null; mission = null; tips = null; won = false;
             int size = Scenarios.MapSize(scenario, missionIndex);
             var world = World.Create(size, size);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
@@ -175,6 +191,8 @@ namespace RTS
             string warning = restore != null ? MatchSnapshot.Restore(this, world, restore) : null;
             state = GameState.Playing;
             checkTimer = 2f;
+            tips = new TipWatcher(world);
+            PlaytestLog.Write("match_start", MatchFields());
             HUD.ClearMessages();
             HUD.Message(restore != null ? "Saved game loaded" : objective);
             if (mission != null && mission.tracker.Current != null) HUD.Message("Objective: " + mission.tracker.Current.text);
@@ -264,6 +282,7 @@ namespace RTS
 
         public void QuitToMenu()
         {
+            if ((state == GameState.Playing || state == GameState.Paused) && World.I != null) PlaytestLog.Write("match_quit", MatchFields());
             Time.timeScale = 1f;
             ClearWorld();
             RestoreMenuChoice();
@@ -274,6 +293,17 @@ namespace RTS
         void End(bool victory, string detail)
         {
             won = victory;
+            var fields = new System.Collections.Generic.List<(string, string)>(MatchFields()) { ("result", victory ? "victory" : "defeat") };
+            PlaytestLog.Write("match_end", fields.ToArray());
+            if (!victory && World.I != null && World.I.local != null)
+            {
+                // one plain-language tip with every defeat: the biggest problem first
+                var me = World.I.local;
+                int workers = 0;
+                foreach (var u in World.I.units) if (u.owner == me && u.alive && u.IsWorker) workers++;
+                var tip = TipBook.ForDefeat(workers, me.ore, tips != null ? tips.supplyBlockedSeconds : 0f);
+                detail += "\n<color=#ffd15e>" + TipBook.Text(tip, me.faction.Building(me.faction.supply).name, me.faction.Building(me.faction.barracks).name) + "</color>";
+            }
             endTitle = victory ? "Victory" : "Defeat";
             endDetail = detail;
             Audio.Sting(victory ? Alert.Victory : Alert.Defeat);
@@ -304,6 +334,7 @@ namespace RTS
             localAI?.Tick(dt);
             ai?.Tick(dt);
             waves?.Tick(dt);
+            tips?.Tick(dt);
 
             if (mission != null)
             {
