@@ -15,7 +15,7 @@ namespace RTS
             var m = CampaignDefs.Missions[index];
             var (_, count) = CampaignDefs.PlaceInChapter(index);
             int done = 0;
-            for (int i = 0; i < CampaignDefs.Missions.Count; i++)
+            for (int i = 0, n = CampaignDefs.ReleasedCount; i < n; i++)
                 if (CampaignDefs.Missions[i].chapter == m.chapter && p.IsCompleted(i)) done++;
             var l = new Lines
             {
@@ -24,7 +24,7 @@ namespace RTS
                 nextIndex = -1,
             };
             if (!won) { l.next = "Next: " + m.title + " again"; l.nextIndex = index; }
-            else if (index + 1 < CampaignDefs.Missions.Count && p.IsUnlocked(index + 1) && Entitlements.CanPlay(CampaignDefs.Missions[index + 1]))
+            else if (index + 1 < CampaignDefs.ReleasedCount && p.IsUnlocked(index + 1) && Entitlements.CanPlay(CampaignDefs.Missions[index + 1]))
             {
                 var n = CampaignDefs.Missions[index + 1];
                 l.next = "Next: " + n.title + " (" + n.subtitle + ")";
@@ -39,14 +39,14 @@ namespace RTS
         public static Lines AfterMatch(CampaignProgress p, DateTime utcNow, MutationDef played = null, string playedWeek = null)
         {
             int next = 0;
-            while (next < CampaignDefs.Missions.Count && p.IsCompleted(next)) next++;
+            while (next < CampaignDefs.ReleasedCount && p.IsCompleted(next)) next++;
             var l = new Lines { weekly = Weekly(utcNow), nextIndex = -1 };
             if (played != null && !string.IsNullOrEmpty(playedWeek))
             {
                 int best = WeeklyMutations.Best(WeeklyMutations.BestSlot(playedWeek, played));
                 l.weekly = played.name + " (" + playedWeek + "): play again to beat " + (best >= 0 ? best.ToString() : "your score");
             }
-            if (next < CampaignDefs.Missions.Count && Entitlements.CanPlay(CampaignDefs.Missions[next]))
+            if (next < CampaignDefs.ReleasedCount && Entitlements.CanPlay(CampaignDefs.Missions[next]))
             {
                 var n = CampaignDefs.Missions[next];
                 l.chapter = "Campaign: chapter " + n.chapter;

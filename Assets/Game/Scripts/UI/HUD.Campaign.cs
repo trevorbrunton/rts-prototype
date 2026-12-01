@@ -246,7 +246,7 @@ namespace RTS
                 for (int i = 0; i < n; i++)
                 {
                     var m = CampaignDefs.Missions[i];
-                    if (m.chapter != c.number) continue;
+                    if (m.chapter != c.number || !CampaignDefs.IsReleased(i)) continue;   // a monthly drop's missions appear on its date
                     int k = i;
                     num++;
                     missionBtns[i] = BigChoice(p, num + ". " + m.title, "", new Vector2(30, y), 1240, MissionH, () =>
@@ -414,7 +414,7 @@ namespace RTS
             if (!gm.won) { if (!gm.RetryFromCheckpoint()) gm.RetryMission(); return; }
             gm.QuitToMenu();
             // only brief the next mission if the win actually unlocked it on disk; otherwise back to mission select
-            if (next < CampaignDefs.Missions.Count && gm.Progress.IsUnlocked(next) && Entitlements.CanPlay(CampaignDefs.Missions[next])) ShowBriefing(next); else ShowCampaign();
+            if (next < CampaignDefs.ReleasedCount && gm.Progress.IsUnlocked(next) && Entitlements.CanPlay(CampaignDefs.Missions[next])) ShowBriefing(next); else ShowCampaign();   // never brief a drop that isn't out, or a mission past the trial
         }
 
         void RefreshDebrief(GameManager gm)
@@ -443,7 +443,7 @@ namespace RTS
             debriefStats.text = sb.ToString();
             var next = NextUp.AfterMission(gm.Progress, m.index, gm.won, System.DateTime.UtcNow);
             debriefNext.text = next.next + "\n<color=#9aa8b4>" + next.chapter + "   ·   " + next.weekly + "</color>";
-            bool last = m.index + 1 >= CampaignDefs.Missions.Count;
+            bool last = m.index + 1 >= CampaignDefs.ReleasedCount;
             debriefContinue.SetText(!gm.won ? (gm.HasCheckpoint ? "From checkpoint" : "Try again") : last ? "Finish" : CampaignDefs.IsLastInChapter(m.index) ? "Next chapter" : "Next mission");
         }
 
