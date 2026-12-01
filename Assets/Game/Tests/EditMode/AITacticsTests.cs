@@ -328,12 +328,14 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void KeepsTheRebuildMoneyOnlyUntilANewBaseIsUnderway()
+        public void KeepsTheRebuildMoneyUntilTheNewFoundationIsDown()
         {
-            Assert.IsTrue(BaseRecovery.KeepRebuildFunds(true, 0, false));
-            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(false, 0, false), "not overrun");
-            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(true, 1, false), "the evacuation's foundation is down: spend again");
-            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(true, 0, true), "a worker is walking to a site; that trip keeps the price itself");
+            Assert.IsTrue(BaseRecovery.KeepRebuildFunds(true, 0));
+            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(false, 0), "not overrun");
+            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(true, 1), "the evacuation's foundation is down: spend again");
+            // while the worker walks, the trip's own saving doesn't hold the ore: under attack production may spend it,
+            // so the hoard has to last until the foundation is placed (round 1b re-run: with it lifted, 0 rebuilds)
+            Assert.IsTrue(ExpansionPlanner.MaySpend(true, true, 450f, 100f, 400f), "saving gives way under attack");
         }
 
         [Test]

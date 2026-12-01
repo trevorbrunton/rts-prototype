@@ -150,12 +150,11 @@ namespace RTS
             completeBases == 1 && threat && ThreatLogic.IsReal(threatSupply) && (mainHpFraction < 0.6f || threatPower > homePower * 2f);
 
         /// <summary>
-        /// Overrun and no new base underway yet: keep the price of a new main base in the bank instead of spending it
-        /// on units that won't save this one. Once a worker is walking to a site that trip keeps the price itself
-        /// (ExpansionPlanner.SavingForBase), and once the foundation is down the money is spent.
+        /// Overrun and no new main base placed yet: keep the price of one in the bank instead of spending it on units
+        /// that won't save this one. That includes the walk to the site (saving for a trip gives way under attack, see
+        /// ExpansionPlanner.MaySpend); once the foundation is down the money is spent.
         /// </summary>
-        public static bool KeepRebuildFunds(bool overrun, int pendingBases, bool tripActive) =>
-            overrun && pendingBases == 0 && !tripActive;
+        public static bool KeepRebuildFunds(bool overrun, int pendingBases) => overrun && pendingBases == 0;
 
         /// <summary>
         /// Our only base is overrun and we can pay for another: send a worker to start one elsewhere now, while there
