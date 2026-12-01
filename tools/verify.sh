@@ -8,6 +8,7 @@
 #  5b. campaign screens at 1280x720 touch with a notch: screenshots, every element inside the safe area
 #  6. short stress run (50 a side): no exceptions, must finish
 #  6b. ability and research test (-rts-abilitytest): every check must pass
+#  6b2. phone army cap: an AI-vs-AI skirmish at Squad size never goes over the cap
 #  6c. campaign test (each mission scripted to victory, unlocks) and save test (save, clear, load, compare)
 #  7. with --bench: the 150-a-side benchmark on High and Low (numbers only)
 # Unity must not have this project open. Output: Logs/verify-*.log, Builds/verify/. Old output is removed first,
@@ -87,6 +88,9 @@ run_player stress "RTS stress test" -screen-fullscreen 0 -screen-width 1280 -scr
 
 echo "== ability and research test"
 run_player abilities "RTS ability test: .*passed" -batchmode -nographics -rts-abilitytest
+
+echo "== phone army cap (one AI-vs-AI skirmish in Squad size: neither side may go over the cap)"
+RUN_TIMEOUT=240 run_player squadai "RTS aitest army: .*size=squad" -batchmode -nographics -rts-aitest 480 -rts-army squad -rts-ai-p0 hard -rts-ai-p1 hard -rts-step 0.1
 
 echo "== campaign and save checks"
 RUN_TIMEOUT=360 run_player campaigntest "RTS campaign test: PASS" -batchmode -nographics -rts-campaigntest

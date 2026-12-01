@@ -374,13 +374,14 @@ namespace RTS
         /// <summary>Recounts every player's supply used and cap (every frame; tests call it directly).</summary>
         public void RecountSupply()
         {
-            foreach (var p in players) { p.supplyUsed = 0; p.supplyCap = 0; }
-            foreach (var u in units) if (u.alive) u.owner.supplyUsed += u.def.supply;
+            foreach (var p in players) { p.supplyUsed = 0; p.supplyCap = 0; p.armyCount = 0; }
+            foreach (var u in units)
+                if (u.alive) { u.owner.supplyUsed += u.def.supply; if (ArmyRules.Counts(u.def)) u.owner.armyCount++; }
             foreach (var b in buildings)
             {
                 if (!b.alive) continue;
                 if (b.Working) b.owner.supplyCap += b.def.supplyProvided;   // no supply from a hulk adrift or settling
-                foreach (var q in b.queue) b.owner.supplyUsed += q.supply;
+                foreach (var q in b.queue) { b.owner.supplyUsed += q.supply; if (ArmyRules.Counts(q)) b.owner.armyCount++; }
             }
         }
 

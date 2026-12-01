@@ -29,6 +29,7 @@ namespace RTS
                 factionIndex = gm.scenario == ScenarioId.Campaign ? FactionIndex(w.local?.faction, gm.factionIndex) : gm.factionIndex,
                 enemyFactionIndex = gm.scenario == ScenarioId.Campaign ? FactionIndex(gm.enemy?.faction, gm.enemyFactionIndex) : gm.enemyFactionIndex,
                 difficulty = (int)gm.difficulty,
+                armySize = (int)gm.armySize,
                 fog = gm.fogEnabled,
                 elapsed = w.elapsed,
             };

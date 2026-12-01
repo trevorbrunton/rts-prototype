@@ -203,7 +203,7 @@ namespace RTS
 
         // ---------- Menu ----------
 
-        UIKit.Btn skirmishBtn, holdoutBtn, easyBtn, normalBtn, hardBtn, touchBtn, fogBtn, gfxBtn;
+        UIKit.Btn skirmishBtn, holdoutBtn, easyBtn, normalBtn, hardBtn, touchBtn, fogBtn, gfxBtn, armyBtnMenu;
 
         static void CycleGraphics() => QualityTier.Setting = (QualityTier.Choice)(((int)QualityTier.Setting + 1) % 3);
 
@@ -266,12 +266,16 @@ namespace RTS
             }
             y -= 180f;
 
-            Header(col, "OPPONENT (SKIRMISH AND HOLDOUT)", ref y);
+            Header(col, "OPPONENT (SKIRMISH AND HOLDOUT) AND ARMY SIZE", ref y);
+            // the opponents share the row with the army size toggle (Full, or the phone cap)
+            float armyW = 300f, opp = (1240f - armyW - 10f * nf) / nf;
             for (int i = 0; i < nf; i++)
             {
                 int k = i;
-                opponentBtns[i] = Small(col, "vs " + Factions.All[i].name, new Vector2(i * (third + 10), y), third, () => gm.PickOpponent(k));
+                opponentBtns[i] = Small(col, "vs " + Factions.All[i].name, new Vector2(i * (opp + 10), y), opp, () => gm.PickOpponent(k));
             }
+            armyBtnMenu = Small(col, "Army size", new Vector2(nf * (opp + 10), y), armyW,
+                () => gm.armySize = gm.armySize == ArmySize.Squad ? ArmySize.Full : ArmySize.Squad);
             y -= 104f;
 
             Header(col, "OPTIONS", ref y);
@@ -355,6 +359,8 @@ namespace RTS
             touchBtn.SetOn(gm.touchMode); touchBtn.SetText("Touch controls: " + (gm.touchMode ? "on" : "off"));
             fogBtn.SetOn(gm.fogEnabled); fogBtn.SetText("Fog of war: " + (gm.fogEnabled ? "on" : "off"));
             gfxBtn.SetText(GraphicsLabel());
+            armyBtnMenu.SetOn(gm.armySize == ArmySize.Squad);
+            armyBtnMenu.SetText(gm.armySize == ArmySize.Squad ? "Army: " + ArmyRules.SquadCap + " a side" : "Army: full size");
         }
 
         // ---------- Help ----------
@@ -840,6 +846,7 @@ namespace RTS
             int mins = Mathf.FloorToInt(w.elapsed / 60f), secs = Mathf.FloorToInt(w.elapsed % 60f);
             resourcesText.text = "<color=#80d9ff>ORE</color> " + Mathf.FloorToInt(me.ore) + Gap + "<color=#a8ff80>FLUX</color> " + Mathf.FloorToInt(me.flux) +
                                  Gap + (blocked ? "<color=#ff7a6b>" : "") + "SUPPLY " + me.supplyUsed + "/" + me.SupplyLimit + (blocked ? "</color>" : "") +
+                                 (me.armyCap > 0 ? Gap + (me.ArmyCapped ? "<color=#ff7a6b>" : "") + "ARMY " + me.armyCount + "/" + me.armyCap + (me.ArmyCapped ? "</color>" : "") : "") +
                                  Gap + "<color=#9aa8b4>" + mins + ":" + secs.ToString("00") + "</color>";
 
             if (gm.mission == null) SetActive(missionHint.gameObject, false);
