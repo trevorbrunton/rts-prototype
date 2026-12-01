@@ -30,7 +30,7 @@ Each pairing of two factions over all difficulty pairings, and over mirror diffi
 
 **Faction balance in mirror-difficulty matches** (decided, faction mirrors left out): Compact 42/120 (35%), Drift 91/120 (76%), Seamkin 47/120 (39%).
 **p0 vs p1 by slot (decided mirror-difficulty matches):** p0 77 wins, p1 103 wins (43% p0; easy 22-38, normal 28-32, hard 27-33). Slot 0 played: Compact 120, Drift 120, Seamkin 120 (of 360 matches).
-**Difficulty order in cross matches:** the higher difficulty won 166 of 180; upsets: 14 (seed 1000 hard compact lost to normal drift, seed 1002 hard compact lost to normal drift, seed 1004 hard compact lost to normal drift, seed 1006 hard compact lost to normal drift, seed 1008 hard compact lost to normal drift, seed 1010 hard compact lost to normal drift, seed 1012 hard compact lost to normal drift, seed 1018 hard compact lost to normal drift).
+**Difficulty order in cross matches:** the higher difficulty won 166 of 180; upsets: 14 (first 8 of 14: seed 1000 hard compact lost to normal drift, seed 1002 hard compact lost to normal drift, seed 1004 hard compact lost to normal drift, seed 1006 hard compact lost to normal drift, seed 1008 hard compact lost to normal drift, seed 1010 hard compact lost to normal drift, seed 1012 hard compact lost to normal drift, seed 1018 hard compact lost to normal drift).
 
 ## What winners built
 

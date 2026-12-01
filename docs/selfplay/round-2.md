@@ -28,16 +28,18 @@ The later fixes (the 3d review, and the PR #7 follow-ups on Land, the drift orde
 | Difficulty order (cross matches) | higher difficulty won 166 of 180 |
 | Slot bias (mirror difficulties) | p1 wins 103-77 (57%); Easy 22-38 |
 
-**The Drift are the problem.** They win about three quarters of their matches against either other faction, at every difficulty:
+**The Drift are the problem.** In mirror-difficulty matches they beat the Compact 80% of the time and the Seamkin 72%. Across all difficulty pairings, which mixes in cross-difficulty games, those are 74% (89 of 120) and 62% (75 of 120). By difficulty, the Drift's mirror-difficulty win rate against both opponents combined is:
 - Easy: 68%.
 - Normal: 92%.
 - Hard: 68%.
+
+These per-difficulty figures pool both opponents, so they don't give the rate against each faction at each difficulty.
 
 The Compact and the Seamkin are even with each other. That matches what round 1b and the story-3a check found: the Drift (and the Thornwild before them) have been strongest at Normal all along. The Seamkin's 42-53% in the story-3b and story-3c checks came from small samples; at 20 per pairing they sit at 39%.
 
 **Difficulty still orders correctly.** Hard beat Easy 60-0 and Normal beat Easy 54-6. Hard beat Normal 52-8, and the 8 upsets were all Hard Compact losing to Normal Drift: the faction gap is bigger than the gap between Normal and Hard.
 
-**Slot 1 wins more than it should.** In mirror-difficulty matches p1 wins 57%. It is worst on Easy (38-22) and close to even on Normal (32-28) and Hard (33-27). The faction split is exactly even per slot, so this is the map or the start positions, not the factions. Round 1b, with two factions, measured 53% p0 (slightly the other way), so this is new or has grown. Worth one check: rerun a pairing with start positions mirrored.
+**Slot 1 wins more than it should.** In mirror-difficulty matches p1 wins 57%. It is worst on Easy (38-22) and close to even on Normal (32-28) and Hard (33-27). Each faction played each slot equally often, so the likeliest cause is the map or the start positions. That is a hypothesis, not a finding: even faction counts per slot don't rule out a faction interaction that depends on the slot. Round 1b, with two factions, measured 53% p0 (slightly the other way), so this is new or has grown. Worth one test: rerun a pairing with start positions mirrored. If the bias follows the start positions, it's the map.
 
 ## Why the Drift win
 
@@ -45,7 +47,7 @@ Read from the data's winner/loser tables and build-up figures:
 
 - **Deckhand mass.** Drift winners trained 58 Deckhands per match against 45 in losses, and *fewer* Scrapjacks (18 against 26). The cheap ranged light unit, buffed to 32 HP / 7 damage in the story-3a review, is the core of every Drift win. Scrapjack-heavy armies lose.
 - **Salvage snowball.** Winning Drift sides salvaged 1238 ore per match, losing ones 674. Salvage pays out after every won fight, so an early lead compounds.
-- **An early army lead, then a fall-off.** At 5 minutes the Normal Drift has the most supply (65 against 47 and 56) and the largest army (909 against 573 and 822). By 10 minutes its army power is the lowest of the three (294), because it has already traded and won. The Drift don't out-scale; they win the early fights and close.
+- **An early army lead, then a fall-off.** At 5 minutes the Normal Drift has the most supply (65 against 47 and 56) and the largest army (909 against 573 and 822). By 10 minutes its average army power is the lowest of the three (294). These averages only cover matches still running at each time, so the 5- and 10-minute figures may not be the same matches. Our reading is a hypothesis: the Drift trade their army away winning the early fights and close games out, rather than out-scaling. Per-match build-up curves would confirm it.
 
 ## Signature mechanics in play
 
