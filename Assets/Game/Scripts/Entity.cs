@@ -23,6 +23,35 @@ namespace RTS
             (b.ore + b.flux) * (complete ? 1f : Mathf.Clamp01(progress));
     }
 
+    /// <summary>
+    /// The Seamkin's resonance fields: their main base and Sounding Posts project a field once complete. Their own units
+    /// inside one deal more damage and mend; outside they get nothing. Numbers come from FactionDef and BuildingDef.
+    /// </summary>
+    public static class FieldRules
+    {
+        /// <summary>Whether a structure of this type and state, centred at <paramref name="center"/>, covers a point.</summary>
+        public static bool Covers(BuildingDef d, bool complete, Vector3 center, Vector3 pos)
+        {
+            if (!complete || d.fieldRadius <= 0f) return false;
+            float dx = pos.x - center.x, dz = pos.z - center.z;
+            return dx * dx + dz * dz <= d.fieldRadius * d.fieldRadius;
+        }
+
+        /// <summary>Damage multiplier for a unit of this faction, inside one of its own fields or not.</summary>
+        public static float DamageFactor(FactionDef f, bool inField) => inField && f != null ? 1f + f.fieldDamageBonus : 1f;
+
+        /// <summary>Health mended per second inside a field (0 outside).</summary>
+        public static float RegenPerSecond(FactionDef f, float maxHp, bool inField) => inField && f != null ? maxHp * f.fieldRegenPercent : 0f;
+
+        /// <summary>Whether any structure of this faction projects a field (other factions skip the lookup).</summary>
+        public static bool HasFields(FactionDef f)
+        {
+            if (f == null) return false;
+            foreach (var b in f.buildings.Values) if (b.fieldRadius > 0f) return true;
+            return false;
+        }
+    }
+
     /// <summary>Anything with an owner and hit points: units and buildings.</summary>
     public abstract class Entity : MonoBehaviour
     {
@@ -47,6 +76,8 @@ namespace RTS
         public abstract float SalvageValue { get; }
         public Vector3 Pos => transform.position;
         public bool IsOwnedBy(Player p) => owner == p;
+        /// <summary>False while out of reach (a Seamkin unit phased into the Seam): nothing can target, see, hurt or stun it.</summary>
+        public virtual bool Targetable => true;
 
         protected void CacheRenderers() => renderers = GetComponentsInChildren<Renderer>(true);
 
@@ -63,7 +94,7 @@ namespace RTS
 
         public virtual void TakeDamage(float amount, Entity source)
         {
-            if (!alive) return;
+            if (!alive || !Targetable) return;   // a shot already on its way, splash or a stomp can't reach into the Seam
             hp -= amount;
             lastDamagedTime = World.I.elapsed;
             World.I.NotifyAttacked(this, source);

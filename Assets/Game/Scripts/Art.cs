@@ -40,7 +40,9 @@ namespace RTS
         /// footprint fits 'footprint' (x/z) and its height does not exceed 'maxHeight'. The model sits on y = 0.
         /// Returns the holder transform, or null when the model is missing.
         /// </summary>
-        public static Transform Spawn(string path, Transform parent, Vector2 footprint, float maxHeight, float yaw, Color? tint, float accentMix = 1f, bool castShadows = true)
+        /// <param name="shade">When set, every other material is turned to its grey value times this colour, so a model
+        /// borrowed from another faction reads as a different one.</param>
+        public static Transform Spawn(string path, Transform parent, Vector2 footprint, float maxHeight, float yaw, Color? tint, float accentMix = 1f, bool castShadows = true, Color? shade = null)
         {
             var prefab = Prefab(path);
             if (prefab == null) return null;
@@ -77,8 +79,10 @@ namespace RTS
                         mats[i] = WithTexture(mats[i], Texture(dir + "/" + mats[i].name));
                         changed = true;
                     }
+                    bool accent = tint != null && IsAccent(mats[i].name);
+                    if (shade != null && !accent) { mats[i] = Shaded(mats[i], shade.Value); changed = true; continue; }
                     if (recolor.TryGetValue(mats[i].name, out var rc)) { mats[i] = Tinted(mats[i], rc); changed = true; continue; }
-                    if (tint == null || !IsAccent(mats[i].name)) continue;
+                    if (!accent) continue;
                     mats[i] = Tinted(mats[i], Color.Lerp(Color.white, tint.Value, accentMix));
                     changed = true;
                 }
@@ -125,6 +129,22 @@ namespace RTS
             if (m.HasProperty("_Color")) m.SetColor("_Color", c);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
             tinted[(src, c)] = m;
+            return m;
+        }
+
+        static readonly Dictionary<(Material, Color), Material> shaded = new Dictionary<(Material, Color), Material>();
+
+        /// <summary>Shared copy of a material in its own grey value times a colour (lighter parts stay lighter).</summary>
+        public static Material Shaded(Material src, Color c)
+        {
+            if (shaded.TryGetValue((src, c), out var m) && m != null) return m;
+            m = new Material(src) { name = src.name + " (shaded)", enableInstancing = true };
+            Color baseColor = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white;
+            float grey = Mathf.Lerp(0.45f, 1f, baseColor.grayscale);
+            var col = new Color(c.r * grey, c.g * grey, c.b * grey, baseColor.a);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", col);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
+            shaded[(src, c)] = m;
             return m;
         }
 

@@ -58,6 +58,13 @@ namespace RTS
 
         public static bool ShouldStomp(int enemiesInRadius, int minimum) => enemiesInRadius >= minimum;
 
+        /// <summary>Phase out of a fight that is killing the unit: under a third of its health with enemies close.</summary>
+        public static bool ShouldPhaseEscape(float hp, float maxHp, int enemiesNear) => enemiesNear > 0 && hp < maxHp * 0.35f;
+
+        /// <summary>Phase onto a ranged unit it can't reach yet but one phase will: it re-emerges beside it, unshot on the way.</summary>
+        public static bool ShouldPhaseDive(float distance, float attackRange, float phaseRange, bool targetIsRanged) =>
+            targetIsRanged && distance > attackRange + 1.5f && distance <= phaseRange;
+
         /// <summary>Worth a heal: missing three quarters of what the heal restores, or 40% of its health.</summary>
         public static bool NeedsHeal(float hp, float maxHp, float amount) => maxHp - hp >= Mathf.Min(amount * 0.75f, maxHp * 0.4f);
     }

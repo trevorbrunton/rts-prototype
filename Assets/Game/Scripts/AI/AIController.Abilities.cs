@@ -31,6 +31,8 @@ namespace RTS
                 var a = u.Ability;
                 if (a == null || !u.alive) continue;
                 if (a.kind == AbilityKind.Anchor) { ManageAnchor(u, a, retreating, attackCentre); continue; }
+                // Phase also gets hurt units that are being pulled back out of the fight
+                if (a.kind == AbilityKind.Phase) { if (u.AbilityReady) TryPhase(u, a, retreating && attackerSet.Contains(u)); continue; }
                 if (!u.AbilityReady || pulledSet.Contains(u)) continue;
                 if (a.flux > 0 && me.flux - a.flux < profile.abilityFluxReserve) continue;
                 bool fleeing = retreating && attackerSet.Contains(u);
@@ -126,6 +128,34 @@ namespace RTS
                     if (d < best) { best = d; prey = e; }
                 }
             if (prey == null || !AbilityAI.ShouldDash(best, u.Range, a.range) || !Roll()) return;
+            if (Used(u.TryUseAbility(prey.Pos, out _), a)) u.Attack(prey);
+        }
+
+        /// <summary>
+        /// Phase: a badly hurt unit with enemies near slips away toward home (escape); otherwise, unless the army is
+        /// falling back, it phases onto the ranged enemy it can reach (dive) and attacks it on re-emerging.
+        /// </summary>
+        void TryPhase(Unit u, AbilityDef a, bool fleeing)
+        {
+            int near = 0;
+            Unit prey = null; float best = float.MaxValue;
+            foreach (var e in seenUnits)
+            {
+                if (!e.alive) continue;
+                float d = e.EdgeDistance(u.Pos) - u.radius;
+                if (!e.IsWorker && d <= 7f) near++;
+                if (fleeing || pulledSet.Contains(u) || e.IsWorker || !AbilityAI.ShouldPhaseDive(d, u.Range, a.range, e.def.range >= 4f)) continue;
+                // the hurt and the nearest first, so a dive ends a ranged unit quickly
+                float score = d + e.hp * 0.05f;
+                if (score < best) { best = score; prey = e; }
+            }
+            if (AbilityAI.ShouldPhaseEscape(u.hp, u.maxHp, near))
+            {
+                Vector3 away = u.Pos + Toward(u.Pos, homePos) * a.range;
+                if (Roll()) Used(u.TryUseAbility(away, out _), a);
+                return;
+            }
+            if (prey == null || !Roll()) return;
             if (Used(u.TryUseAbility(prey.Pos, out _), a)) u.Attack(prey);
         }
 

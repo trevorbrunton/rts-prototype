@@ -48,7 +48,7 @@ namespace RTS
 
             float topY = def.shape == Shape.Capsule || def.shape == Shape.Cylinder ? def.scale.y * 1.6f : def.scale.y * 0.75f;
             u.motion = go.AddComponent<ModelMotion>();
-            var modelT = Art.Spawn(def.model, go.transform, new Vector2(def.radius * 2.4f, def.radius * 2.4f), def.Height, def.modelYaw, owner.color, 0.85f);
+            var modelT = Art.Spawn(def.model, go.transform, new Vector2(def.radius * 2.4f, def.radius * 2.4f), def.Height, def.modelYaw, owner.color, 0.85f, true, def.modelTint);
             if (modelT != null)
             {
                 u.model = modelT;
@@ -81,6 +81,12 @@ namespace RTS
                 u.carryVisual.SetActive(false);
             }
             u.selectionRing = Visuals.SelectionRing(go.transform, def.radius, new Color(0.3f, 1f, 0.4f));
+            if (def.ability != null && def.ability.kind == AbilityKind.Phase)
+            {
+                // while phased the model is hidden and its owner sees only this faint shimmer (enemies see nothing)
+                u.phaseWisp = Visuals.Prim(PrimitiveType.Sphere, go.transform, new Vector3(0, def.Height * 0.5f, 0), Vector3.one * def.radius * 1.8f, Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.25f)), false);
+                u.phaseWisp.SetActive(false);
+            }
             u.stuckCheckPos = go.transform.position;
             u.CacheRenderers();
             World.I.units.Add(u);
@@ -142,15 +148,18 @@ namespace RTS
 
         // ---------- Update ----------
 
-        void Update()
+        void Update() => Step(Time.deltaTime);
+
+        /// <summary>Advances this unit by <paramref name="dt"/> seconds. Called every frame; tests call it directly.</summary>
+        public void Step(float dt)
         {
             if (!alive) return;
-            float dt = Time.deltaTime;
             if (dt <= 0f) return;
             cooldown -= dt;
             scanTimer -= dt;
             repathTimer -= dt;
             Regenerate(dt);
+            TickField(dt);
             if (TickAbilities(dt))
             {
                 motion.Tick(moving, null, dt);

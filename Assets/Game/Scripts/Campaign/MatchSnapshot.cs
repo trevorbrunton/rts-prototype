@@ -7,6 +7,7 @@ namespace RTS
     /// Turns the running match into a SaveGame and back. Restoring rebuilds the scenario's map as usual, then replaces
     /// every unit, structure and resource node with the saved ones. Orders come back in simple form: idle, move,
     /// attack-move, hold, gather, return cargo or build; a direct attack becomes an attack-move to where the target was.
+    /// Ability recharges and a unit's time in the Seam (Phasing) come back as they were.
     /// </summary>
     public static class MatchSnapshot
     {
@@ -19,6 +20,7 @@ namespace RTS
                 scenario = gm.scenario.ToString(),
                 missionId = gm.scenario == ScenarioId.Campaign && gm.missionIndex >= 0 && gm.missionIndex < CampaignDefs.Missions.Count ? CampaignDefs.Missions[gm.missionIndex].id : "",
                 factionIndex = gm.factionIndex,
+                enemyFactionIndex = gm.enemyFactionIndex,
                 difficulty = (int)gm.difficulty,
                 fog = gm.fogEnabled,
                 elapsed = w.elapsed,
@@ -43,6 +45,7 @@ namespace RTS
                     order = u.order.ToString(), destX = u.destination.x, destZ = u.destination.z,
                     carry = u.carry, carryType = (int)u.carryType, gatherType = (int)u.lastGatherType,
                     wave = gm.waves != null && gm.waves.IsWaveUnit(u),
+                    phaseLeft = u.PhaseTimeLeft, phaseX = u.PhaseTarget.x, phaseZ = u.PhaseTarget.z, abilityCd = u.AbilityCooldownLeft,
                 };
                 if (u.order == OrderType.Attack)
                 {
@@ -157,6 +160,9 @@ namespace RTS
                         break;
                 }
                 if (us.wave && gm.waves != null) gm.waves.Adopt(u);
+                // after its order: a unit in the Seam carries on toward where it re-emerges (orders wait until then)
+                u.RestoreAbilityCooldown(us.abilityCd);
+                u.RestorePhase(us.phaseLeft, new Vector3(us.phaseX, 0f, us.phaseZ));
             }
 
             // stats last: spawning counts as "built"

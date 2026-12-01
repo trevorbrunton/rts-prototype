@@ -217,7 +217,7 @@ namespace RTS
             }
             return gfxLabel;
         }
-        readonly UIKit.Btn[] factionBtns = new UIKit.Btn[2];
+        readonly UIKit.Btn[] factionBtns = new UIKit.Btn[Factions.All.Length], opponentBtns = new UIKit.Btn[Factions.All.Length];
 
         void BuildMenu()
         {
@@ -231,8 +231,8 @@ namespace RTS
 
             var safe = UIKit.Rect("Safe", backdrop.transform).Stretch();
             safe.gameObject.AddComponent<SafeAreaFit>();
-            var col = UIKit.Rect("Column", UIKit.Scroller(safe, 1040f));
-            col.Place(new Vector2(0.5f, 1f), new Vector2(1240, 1040), Vector2.zero);
+            var col = UIKit.Rect("Column", UIKit.Scroller(safe, 1180f));
+            col.Place(new Vector2(0.5f, 1f), new Vector2(1240, 1180), Vector2.zero);
 
             float y = 0f;
             var title = UIKit.Label(col, "Title", "PROJECT RTS", 68, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
@@ -250,15 +250,26 @@ namespace RTS
             y -= 140f;
 
             Header(col, "YOUR FACTION", ref y);
-            for (int i = 0; i < 2; i++)
+            int nf = Factions.All.Length;
+            float third = (1240f - 10f * (nf - 1)) / nf;
+            for (int i = 0; i < nf; i++)
             {
                 int k = i;
                 var f = Factions.All[i];
-                factionBtns[i] = BigChoice(col, f.name, f.tagline + " " + f.traitText, new Vector2(i * (half + 10), y), half, 120, () => gm.factionIndex = k);
+                factionBtns[i] = BigChoice(col, f.name, f.tagline + " " + f.traitText, new Vector2(i * (third + 10), y), third, 160, () => gm.factionIndex = k);
+                factionBtns[i].sub.fontSize = 18;
                 var swatch = UIKit.Image(factionBtns[i].bg.transform, "Swatch", f.color);
-                swatch.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(8, 100), new Vector2(10, 0));
+                swatch.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(8, 130), new Vector2(10, 0));
             }
-            y -= 140f;
+            y -= 180f;
+
+            Header(col, "OPPONENT (SKIRMISH AND HOLDOUT)", ref y);
+            for (int i = 0; i < nf; i++)
+            {
+                int k = i;
+                opponentBtns[i] = Small(col, "vs " + Factions.All[i].name, new Vector2(i * (third + 10), y), third, () => gm.enemyFactionIndex = k);
+            }
+            y -= 104f;
 
             Header(col, "OPTIONS", ref y);
             // three narrow difficulty buttons, then three wider toggles: 6 buttons and 5 gaps across 1240
@@ -334,7 +345,7 @@ namespace RTS
         {
             skirmishBtn.SetOn(gm.scenario == ScenarioId.Skirmish);
             holdoutBtn.SetOn(gm.scenario == ScenarioId.Holdout);
-            for (int i = 0; i < 2; i++) factionBtns[i].SetOn(gm.factionIndex == i);
+            for (int i = 0; i < factionBtns.Length; i++) { factionBtns[i].SetOn(gm.factionIndex == i); opponentBtns[i].SetOn(gm.enemyFactionIndex == i); }
             easyBtn.SetOn(gm.difficulty == Difficulty.Easy);
             normalBtn.SetOn(gm.difficulty == Difficulty.Normal);
             hardBtn.SetOn(gm.difficulty == Difficulty.Hard);
@@ -989,7 +1000,7 @@ namespace RTS
 
             if (e is Unit u)
             {
-                selStats.text = "Damage " + u.Damage + (u.def.hasBonus ? " (+" + u.def.bonusDamage + " vs " + u.def.bonusVs.ToString().ToLower() + ")" : "") + "     Range " + u.Range + "     Speed " + u.def.speed;
+                selStats.text = "Damage " + u.Damage.ToString("0.#") + (u.def.hasBonus ? " (+" + u.def.bonusDamage + " vs " + u.def.bonusVs.ToString().ToLower() + ")" : "") + "     Range " + u.Range + "     Speed " + u.def.speed;
                 if (!u.IsWorker && (u.owner.WeaponLevel > 0 || u.owner.ArmorLevel > 0))
                     selStats.text += "     <color=#ffd27a>Weapons " + u.owner.WeaponLevel + "  Armour " + u.owner.ArmorLevel + "</color>";
                 if (mine)
@@ -997,6 +1008,8 @@ namespace RTS
                     string state = OrderText(u);
                     if (u.Anchored) state += "     Braced";
                     if (u.Overclocked) state += "     Overclocked";
+                    if (u.Phased) state += "     In the Seam";
+                    else if (u.InField) state += "     In a resonance field";
                     if (u.Stunned) state += "     Stunned";
                     else if (u.Slowed) state += "     Slowed";
                     if (u.Ability != null) state += "     " + u.Ability.name + ": " + AbilityRules.CooldownLabel(u.Ability, u.AbilityCooldownLeft, u.Anchored);

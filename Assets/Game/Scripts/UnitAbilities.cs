@@ -21,6 +21,14 @@ namespace RTS
         Entity leapTarget;
         // a targeted ability waiting until the unit is in range
         Entity abilityTarget;
+        // Phasing: in the Seam (untargetable, can't attack) and drifting toward phaseTo until phaseLeft runs out
+        bool phased;
+        float phaseLeft;
+        Vector3 phaseTo;
+        GameObject phaseWisp;
+        // resonance fields: whether this unit stands in one of its owner's fields, rechecked a few times a second
+        bool inField;
+        float fieldTimer;
 
         /// <summary>Times this unit has used its ability (for tests and stats).</summary>
         public int abilityUses;
@@ -32,10 +40,18 @@ namespace RTS
         public bool Slowed => slowTimer > 0f;
         public bool Stunned => stunTimer > 0f;
         public bool Leaping => leaping;
+        /// <summary>In the Seam: nothing can target, see, hurt or stun it, and it can't attack.</summary>
+        public bool Phased => phased;
+        public float PhaseTimeLeft => phased ? phaseLeft : 0f;
+        /// <summary>Where a phased unit re-emerges.</summary>
+        public Vector3 PhaseTarget => phaseTo;
+        public override bool Targetable => !phased;
+        /// <summary>Standing in one of its owner's resonance fields (the Seamkin trait; always false for the others).</summary>
+        public bool InField => inField;
         /// <summary>Current attack range (longer while anchored).</summary>
         public float Range => AbilityRules.AttackRange(def, anchored);
-        /// <summary>Current damage per shot including weapons research.</summary>
-        public float Damage => UpgradeRules.Damage(def, owner.WeaponLevel);
+        /// <summary>Current damage per shot including weapons research and a resonance field.</summary>
+        public float Damage => UpgradeRules.Damage(def, owner.WeaponLevel) * FieldRules.DamageFactor(owner.faction, inField);
         float Speed => def.speed * (slowTimer > 0f ? slowFactor : 1f);
 
         // ---------- Checks ----------
@@ -46,14 +62,14 @@ namespace RTS
             if (!alive) { reason = "Dead"; return false; }
             reason = AbilityRules.CheckUse(Ability, abilityCd, owner.flux, hp);
             if (reason == null && stunTimer > 0f) reason = "Stunned";
-            if (reason == null && leaping) reason = "Busy";
+            if (reason == null && (leaping || phased)) reason = "Busy";
             return reason == null;
         }
 
         public bool CanUseAbility() => AbilityReady;
 
         /// <summary>Whether the ability can be used now, checked with numbers only (no reason text). Cheap enough for every frame.</summary>
-        public bool AbilityReady => alive && owner != null && AbilityRules.IsReady(Ability, abilityCd, owner.flux, hp) && stunTimer <= 0f && !leaping;
+        public bool AbilityReady => alive && owner != null && AbilityRules.IsReady(Ability, abilityCd, owner.flux, hp) && stunTimer <= 0f && !leaping && !phased;
 
         public bool CanUseAbilityOn(Entity t, out string reason)
         {
@@ -65,6 +81,7 @@ namespace RTS
             {
                 if (t.owner != owner || t == this) { reason = "Pick another friendly unit or structure"; return false; }
                 if (t is Building b && !b.complete) { reason = "Structure is still being built"; return false; }
+                if (!t.Targetable) { reason = "Out of reach in the Seam"; return false; }
                 if (t.hp >= t.maxHp - 0.5f) { reason = "Already at full health"; return false; }
             }
             if (a.targeting != AbilityTargeting.Enemy && a.targeting != AbilityTargeting.Friendly) { reason = "Needs no target"; return false; }
@@ -106,13 +123,23 @@ namespace RTS
             return false;
         }
 
-        /// <summary>Ground-targeted abilities (Surge Dash).</summary>
+        /// <summary>Ground-targeted abilities (Surge Dash, Phase).</summary>
         public bool TryUseAbility(Vector3 point, out string reason)
         {
             if (!CanUseAbility(out reason)) return false;
             var a = Ability;
             if (a.targeting != AbilityTargeting.Point) { reason = a.NeedsTarget ? "Needs a unit target" : "Needs no target"; return false; }
             var grid = World.I.grid;
+            if (a.kind == AbilityKind.Phase)
+            {
+                // the Seam passes under rocks and structures; it only has to come out somewhere open
+                Vector3 to = AbilityRules.PhaseEnd(Pos, point, a.range, World.I.width, World.I.height);
+                var cell = grid.WorldToCell(to);
+                if (grid.IsBlocked(cell)) to = MapGrid.CellCenter(grid.NearestFree(cell, 8));
+                Pay(a);
+                StartPhase(to, a.duration);
+                return true;
+            }
             Vector3 end = AbilityRules.DashEnd(Pos, point, a.range, grid.IsBlocked);
             if (Dist2D(end, Pos) < AbilityTuning.MinDashDistance) { reason = "No room to dash"; return false; }
             Pay(a);
@@ -194,7 +221,7 @@ namespace RTS
             var hits = scratchEntities;
             hits.Clear();
             foreach (var u in World.I.units)
-                if (u.alive && u.owner != owner && Dist2D(u.Pos, Pos) - u.radius <= a.radius) hits.Add(u);
+                if (u.alive && u.Targetable && u.owner != owner && Dist2D(u.Pos, Pos) - u.radius <= a.radius) hits.Add(u);
             foreach (var b in World.I.buildings)
                 if (b.alive && b.owner != owner && Dist2D(b.ClosestPoint(Pos), Pos) <= a.radius) hits.Add(b);
             foreach (var e in hits)
@@ -209,14 +236,99 @@ namespace RTS
 
         public void ApplySlow(float factor, float seconds)
         {
+            if (phased) return;
             slowFactor = Mathf.Min(slowTimer > 0f ? slowFactor : 1f, factor);
             slowTimer = Mathf.Max(slowTimer, seconds);
         }
 
         public void ApplyStun(float seconds)
         {
+            if (phased) return;
             stunTimer = Mathf.Max(stunTimer, seconds);
             moving = false;
+        }
+
+        // ---------- Phasing ----------
+
+        void StartPhase(Vector3 to, float seconds)
+        {
+            Stop();
+            phased = true;
+            phaseLeft = seconds;
+            phaseTo = new Vector3(to.x, 0f, to.z);
+            slowTimer = 0f;
+            ShowPhased(true);
+            Fx.Play(FxType.Sparkle, Pos + Vector3.up * def.Height * 0.5f, owner.color, 1.4f, 10);
+            Audio.Play(Sfx.Mine, Pos);
+        }
+
+        void Emerge()
+        {
+            phased = false; phaseLeft = 0f; moving = false;
+            ShowPhased(false);
+            // an order given while in the Seam starts now, from where it came out
+            if (order == OrderType.Move || order == OrderType.AttackMove) SetPath(destination);
+            scanTimer = 0f;
+            Fx.Play(FxType.Sparkle, Pos + Vector3.up * def.Height * 0.5f, owner.color, 1.4f, 10);
+            Audio.Play(Sfx.Mine, Pos);
+        }
+
+        /// <summary>Hides the model while phased: its owner sees a faint shimmer, everyone else nothing (fog shows it again on re-emerging).</summary>
+        void ShowPhased(bool on)
+        {
+            if (model != null) model.gameObject.SetActive(!on);
+            if (phaseWisp != null) phaseWisp.SetActive(on);
+            if (on && World.I != null && owner != World.I.local) SetVisible(false);
+        }
+
+        /// <summary>Puts a saved phase back: in the Seam for <paramref name="secondsLeft"/> more seconds, heading for <paramref name="to"/>.</summary>
+        public void RestorePhase(float secondsLeft, Vector3 to)
+        {
+            var a = Ability;
+            if (a == null || a.kind != AbilityKind.Phase || !(secondsLeft > 0f)) return;
+            var w = World.I;
+            to.x = Mathf.Clamp(to.x, 0.5f, w.width - 0.5f); to.z = Mathf.Clamp(to.z, 0.5f, w.height - 0.5f);
+            phased = true;
+            phaseLeft = Mathf.Min(secondsLeft, a.duration);
+            phaseTo = new Vector3(to.x, 0f, to.z);
+            ShowPhased(true);
+        }
+
+        /// <summary>Puts a saved recharge back, never longer than the ability's own cooldown.</summary>
+        public void RestoreAbilityCooldown(float seconds)
+        {
+            if (Ability == null || !(seconds > 0f)) return;
+            abilityCd = Mathf.Min(seconds, Ability.cooldown);
+        }
+
+        /// <summary>Drifts a phased unit toward where it will re-emerge, through anything in the way; it comes out when its time is up.</summary>
+        void TickPhase(float dt)
+        {
+            phaseLeft -= dt;
+            Vector3 to = phaseTo - Pos; to.y = 0f;
+            float d = to.magnitude;
+            if (d > 0.01f)
+            {
+                float step = Mathf.Min(d, def.speed * Ability.multiplier * dt);
+                transform.position += to / d * step;
+                Face(phaseTo);
+                moving = true;
+            }
+            else moving = false;
+            if (phaseLeft <= 0f) Emerge();
+        }
+
+        // ---------- Resonance fields ----------
+
+        void TickField(float dt)
+        {
+            fieldTimer -= dt;
+            if (fieldTimer <= 0f)
+            {
+                fieldTimer = 0.25f;
+                inField = World.I != null && World.I.InField(owner, Pos);
+            }
+            if (inField && hp < maxHp) Heal(FieldRules.RegenPerSecond(owner.faction, maxHp, true) * dt);
         }
 
         void StartLeap(Vector3 to, float time, Entity t)
@@ -226,7 +338,7 @@ namespace RTS
             Face(leapTo);
         }
 
-        /// <summary>Ticks timers. Returns true when the unit can't act this frame (stunned or mid-leap).</summary>
+        /// <summary>Ticks timers. Returns true when the unit can't act this frame (stunned, mid-leap or phased).</summary>
         bool TickAbilities(float dt)
         {
             abilityCd = AbilityRules.Tick(abilityCd, dt);
@@ -234,6 +346,9 @@ namespace RTS
             anchorLock = AbilityRules.Tick(anchorLock, dt);
             slowTimer = AbilityRules.Tick(slowTimer, dt);
             armor = UpgradeRules.Armor(def, owner.faction.armor, owner.ArmorLevel);
+
+            // in the Seam: no attacks and no orders until it re-emerges (orders given meanwhile wait)
+            if (phased) { TickPhase(dt); return true; }
 
             // a stun lands even mid-leap: the leap stops where it is, without the pounce hit
             if (leaping && stunTimer > 0f) { leaping = false; leapTarget = null; moving = false; }
@@ -308,7 +423,7 @@ namespace RTS
             var hits = scratchUnits;
             hits.Clear();
             foreach (var u in World.I.units)
-                if (u != mainTarget && u.alive && u.owner != owner && Dist2D(u.Pos, c) - u.radius <= a.radius) hits.Add(u);
+                if (u != mainTarget && u.alive && u.Targetable && u.owner != owner && Dist2D(u.Pos, c) - u.radius <= a.radius) hits.Add(u);
             if (hits.Count > 0) Fx.Play(FxType.Explosion, c + Vector3.up * 0.4f, owner.color, a.radius * 0.5f, 6);
             foreach (var u in hits) u.TakeDamage(ComputeDamage(baseDamage * a.amount, def.hasBonus, def.bonusDamage * a.amount, def.bonusVs, u), this);
             hits.Clear();

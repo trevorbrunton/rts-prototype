@@ -16,6 +16,7 @@ namespace RTS
         public ResourceNode rallyNode;
 
         Transform model;
+        GameObject fieldDisc;
         bool modelIsArt;
         ModelMotion motion;
         Vector3 fullScale, fullPos;
@@ -45,7 +46,7 @@ namespace RTS
             Color body = Color.Lerp(new Color(0.55f, 0.55f, 0.6f), owner.color, 0.55f);
             Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, 0.05f, 0), new Vector3(def.size * 0.98f, 0.1f, def.size * 0.98f), Visuals.Lit(Visuals.Darken(body, 0.5f)));
             b.motion = go.AddComponent<ModelMotion>();
-            var modelT = Art.Spawn(def.model, go.transform, new Vector2(def.size * 0.92f, def.size * 0.92f), h * 1.6f, def.modelYaw, owner.color, 0.85f);
+            var modelT = Art.Spawn(def.model, go.transform, new Vector2(def.size * 0.92f, def.size * 0.92f), h * 1.6f, def.modelYaw, owner.color, 0.85f, true, def.modelTint);
             if (modelT != null)
             {
                 b.model = modelT;
@@ -82,10 +83,17 @@ namespace RTS
             b.fullPos = b.model.localPosition;
 
             b.selectionRing = Visuals.SelectionRing(go.transform, def.size * 0.55f, new Color(0.3f, 1f, 0.4f));
+            if (def.fieldRadius > 0f)
+            {
+                // the resonance field: a faint disc on the ground once the structure is complete
+                b.fieldDisc = Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.012f, 0), new Vector3(def.fieldRadius * 2f, 0.004f, def.fieldRadius * 2f), Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.07f)), false);
+                b.fieldDisc.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
             World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 2);
 
             if (complete) { b.complete = true; b.progress = 1f; b.hp = b.maxHp; }
             else { b.complete = false; b.progress = 0f; b.hp = b.maxHp * 0.1f; }
+            if (b.fieldDisc != null) b.fieldDisc.SetActive(b.complete);
             b.UpdateModel();
             b.CacheRenderers();
             World.I.buildings.Add(b);
@@ -113,6 +121,7 @@ namespace RTS
             if (progress >= 1f)
             {
                 progress = 1f; complete = true;
+                if (fieldDisc != null) fieldDisc.SetActive(true);
                 World.I.OnBuildingComplete(this);
                 Fx.Play(FxType.Dust, Center, Color.white, def.size * 0.6f, 12);
             }
@@ -181,6 +190,12 @@ namespace RTS
             float dt = Time.deltaTime;
             if (dt <= 0f || !complete) return;
             Regenerate(dt);
+            if (def.resonanceOre > 0f)
+            {
+                // a Sounding Post slowly turns lattice debris into ore (counted as mined)
+                float ore = def.resonanceOre * dt;
+                owner.ore += ore; owner.oreGathered += ore;
+            }
 
             if (queue.Count > 0)
             {

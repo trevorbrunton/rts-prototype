@@ -2,7 +2,7 @@
 
 An original real-time strategy game in Unity 6 (6000.6). The game builds itself in code, so it needs no scene setup.
 
-- **Phase 1** made it playable: two scenarios, two factions, economy, combat, fog of war and controls for desktop and phones.
+- **Phase 1** made it playable: two scenarios, two factions (three since story step 3b), economy, combat, fog of war and controls for desktop and phones.
 - **Slice 2, "Look and sound"**, added free (CC0) low-poly models, particle effects, sound effects, music, and menus and HUD rebuilt in Unity UI.
 - **Slice 3, "On your phone"** (in progress), makes it phone-ready: performance work, touch and layout polish for phone screens, graphics tiers, and phone player settings. The on-device build is still to come.
 
@@ -20,9 +20,10 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 
   Winning a mission unlocks the next. Progress and best times are kept between sessions.
 - **Saving:** Save game on the pause screen, Continue saved game on the main menu. Works in every scenario and mission. One save slot.
-- **Two factions from the [story outline](docs/story/outline.md)** (names and clash checks: [docs/story/names.md](docs/story/names.md))
+- **Three factions from the [story outline](docs/story/outline.md)** (names and clash checks: [docs/story/names.md](docs/story/names.md))
   - **The Compact:** engineers and militia rebuilding the gate ring. Slow, sturdy and pricey, with more armour and tougher structures. Redoubts (turrets) reach 2 further.
   - **The Drift:** nomad fleets in scrap-built craft. Fast, cheap and fragile raiders whose structures go up quicker. Salvage: destroying an enemy unit or structure returns 15% of its cost as ore.
+  - **The Seamkin:** a quiet non-human species living inside the Seam, the folded space the gates pass through. They want gate travel stopped and play as territory control. **Resonance fields:** the Quietfold (radius 11) and each Sounding Post (radius 8) project a field once complete; Seamkin units inside one of their own fields deal 25% more damage and mend 1.5% of their health a second. Outside a field they get nothing, and their units are a little frailer than the others'. Sounding Posts also turn lattice debris into a trickle of ore (0.2 a second each); otherwise Carders mine like any worker. **Phasing** (the Purl's ability, F): the Purl slips into the Seam for 2.5 seconds. While phased it can't be targeted, seen by enemies, hurt (shots already on their way, splash and stomps included), slowed or stunned, and it can't attack or take new orders (orders given meanwhile start when it comes out). It drifts at 1.5x speed, through rocks and structures, toward the chosen point (up to 9 away, moved to the nearest open cell if that is blocked), then re-emerges there. 14 s recharge. The computer phases hurt Purls out of fights toward home, and phases healthy ones onto ranged enemies 3 to 9 away.
 
   Each has a worker, a light ranged unit, a fast raider, a heavy unit, a main base, a supply structure, two production structures and a defensive turret.
 
@@ -30,8 +31,9 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
   | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
   | The Compact | Rigger | Picket | Ringrunner | Gantry | Gatehouse | Bunkhouse | Muster Yard | Machine Works | Redoubt |
   | The Drift | Diver | Deckhand | Scrapjack | Rambarge | Mooring | Berth | Slipway | Wreckyard | Gun Mast |
+  | The Seamkin | Carder | Thrum | Purl | Bourdon | Quietfold | Sounding Post (also a field) | Tenter | Belfry | Knell |
 
-  The outline's signature mechanics (Gate Anchors, Moorings) and the Seamkin are later steps.
+  In a skirmish or the holdout you pick your faction and the opponent's (any two, mirrors included). The outline's other signature mechanics (Gate Anchors, Moorings) are later steps.
 - **Abilities:** every unit type has one, with a recharge and sometimes a flux or health cost.
 
   | Unit | Ability | Key | What it does |
@@ -66,7 +68,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 4. Run **RTS > Set up project** from the menu bar. This creates `Assets/Game/Main.unity`, adds it to the build and includes the shaders phone builds need.
 5. Open `Assets/Game/Main.unity` and press **Play**. Pick a scenario, faction and difficulty, then press Start.
 
-**Saves:** the campaign progress (`campaign.json`) and the save slot (`savegame.json`) are JSON files in Unity's `Application.persistentDataPath` (on a Mac, `~/Library/Application Support/<company>/<product>/`). The save stores players' resources and stats, every unit (type, owner, position, health, simple order), every structure (cell, health, construction progress, production queue, rally point), resource nodes, the explored map, raid waves and mission objectives. Units come back idle, moving, attack-moving, holding, gathering or building; a direct attack becomes an attack-move. Researched upgrade levels are saved. Research in progress isn't: its cost is refunded in the save. Ability cooldowns and Anchor state aren't saved either. Missions, objectives and orders are stored by name, so an objective or order this build doesn't know is skipped (an unknown order loads as idle). The skirmish's computer opponent restarts its plan on top of its restored base. Saves carry a format version (currently 3). A version 2 save, from before the Compact and the Drift, is migrated on load: its old unit and structure ids are mapped to the new ones (`SaveMigration` in `SaveFormat.cs`). A save of any other version or a damaged file is refused with a message instead of being loaded. Files are written to a temporary file and swapped in, so a crash mid-save keeps the old save. If the progress file can't be read, it is copied to `campaign.bad.json` before fresh progress replaces it, and the Campaign screen says so. Winning a mission deletes a save of that mission; any other save stays.
+**Saves:** the campaign progress (`campaign.json`) and the save slot (`savegame.json`) are JSON files in Unity's `Application.persistentDataPath` (on a Mac, `~/Library/Application Support/<company>/<product>/`). The save stores players' resources and stats, every unit (type, owner, position, health, simple order), every structure (cell, health, construction progress, production queue, rally point), resource nodes, the explored map, raid waves and mission objectives. Units come back idle, moving, attack-moving, holding, gathering or building; a direct attack becomes an attack-move. Researched upgrade levels are saved. Research in progress isn't: its cost is refunded in the save. Ability recharges and a unit's time in the Seam (Phasing) are saved; Anchor state isn't. Missions, objectives and orders are stored by name, so an objective or order this build doesn't know is skipped (an unknown order loads as idle). The skirmish's computer opponent restarts its plan on top of its restored base. Saves carry a format version (currently 4: it adds the opponent's faction and per-unit phase and recharge state). Version 2 and 3 saves are migrated on load: a version 2 save's old unit and structure ids are mapped to the new ones, and a version 2 or 3 save gets the other of the first two factions as its opponent (`SaveMigration` in `SaveFormat.cs`). A save of any other version or a damaged file is refused with a message instead of being loaded. Files are written to a temporary file and swapped in, so a crash mid-save keeps the old save. If the progress file can't be read, it is copied to `campaign.bad.json` before fresh progress replaces it, and the Campaign screen says so. Winning a mission deletes a save of that mission; any other save stays.
 
 **Difficulty in Holdout and the campaign:** raid waves are 65% size on Easy and 125% on Hard.
 
@@ -82,7 +84,7 @@ To try the phone controls on your Mac, turn **Touch controls** on in the menu. T
 
 ## Computer opponent
 
-The skirmish AI (`AIController.cs`, with its rules in `AI/`) plays either faction from either slot, so two of them can play each other.
+The skirmish AI (`AIController.cs`, with its rules in `AI/`) plays any faction from either slot, so two of them can play each other.
 
 - **Scouts** early with a worker, then checks base sites now and then with a cheap unit. It knows only what its own units and structures have seen: structures stay in its memory until it sees them gone, units fade after two minutes. Normal and Hard won't attack on stale news: they send a unit to look at the enemy base first.
 - **Adapts:** picks units against the army it has seen. Against armour it builds more heavy units and a second foundry; against light units its raider gets the nod.
@@ -205,9 +207,9 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 
 The campaign hooks use a temporary save folder, never your own saves. `tools/verify.sh` runs both checks, a smoke test of mission 3, and the EditMode tests (`Assets/Game/Tests/EditMode`).
 
-- `-rts-aitest SECONDS` plays AI-vs-AI skirmishes with no one at the keyboard, up to SECONDS of game time each, and logs one `RTS aitest result:` line per match (winner, time, and per side supply, workers, bases, attacks, retreats, expansions, raids, scouting, idle-army and supply-blocked seconds, rebuilds, research levels, move-outs, pushes and ability uses by kind). Options: `-rts-ai-p0` and `-rts-ai-p1` set each slot's difficulty (`easy|normal|hard`), `-rts-faction 0|1` picks slot 0's faction, `-rts-seed N`, `-rts-matches N` (seed+i, factions swap every other match), `-rts-step S` (game seconds per frame, default 1/30) and `-rts-trace S` (a short state line every S game seconds). For example: `-rts-aitest 1500 -rts-ai-p0 hard -rts-ai-p1 normal -rts-matches 4`. Matches are repeatable: the game runs on a fixed step as fast as the machine allows (about 40x on this Mac), gameplay randomness comes from the seed, and the same seed gives the same result line whether it runs alone or in a sequence. Development builds only.
+- `-rts-aitest SECONDS` plays AI-vs-AI skirmishes with no one at the keyboard, up to SECONDS of game time each, and logs one `RTS aitest result:` line per match (winner, time, and per side supply, workers, bases, attacks, retreats, expansions, raids, scouting, idle-army and supply-blocked seconds, rebuilds, research levels, move-outs, pushes and ability uses by kind). Options: `-rts-ai-p0` and `-rts-ai-p1` set each slot's difficulty (`easy|normal|hard`), `-rts-faction 0|1|2` and `-rts-faction1 0|1|2` pick slot 0's and slot 1's factions (0 Compact, 1 Drift, 2 Seamkin; slot 1 defaults to the Drift against the Compact, else the Compact), `-rts-seed N`, `-rts-matches N` (seed+i, sides swap every other match), `-rts-step S` (game seconds per frame, default 1/30) and `-rts-trace S` (a short state line every S game seconds). For example: `-rts-aitest 1500 -rts-ai-p0 hard -rts-ai-p1 normal -rts-matches 4`. Matches are repeatable: the game runs on a fixed step as fast as the machine allows (about 40x on this Mac), gameplay randomness comes from the seed, and the same seed gives the same result line whether it runs alone or in a sequence. Development builds only.
 - `-rts-touch on` turns on touch controls.
-- `-rts-abilitytest` uses every unit ability and researches both upgrade lines for both factions at 10x speed (or `-rts-fast N`), with the computer opponent switched off. It logs `RTS ability test: passed; ...` or an error for each failed check, then quits. `tools/verify.sh` runs it.
+- `-rts-abilitytest` uses every unit ability and researches both upgrade lines for every faction at 10x speed (a Compact-Drift skirmish, then a Seamkin-Compact one) (or `-rts-fast N`), with the computer opponent switched off. It logs `RTS ability test: passed; ...` or an error for each failed check, then quits. `tools/verify.sh` runs it.
 - `-rts-dpi N` and `-rts-safe L,R,T,B` preview a phone's UI scale and notch insets in a desktop window.
 
 ### Phone previews (desktop window, touch on, phone DPI and safe area emulated)

@@ -41,5 +41,17 @@ namespace RTS
         public int SupplyLimit => Mathf.Min(supplyCap, MaxSupply);
         public bool HasSupplyFor(int s) => supplyUsed + s <= SupplyLimit;
         public bool IsEnemy(Player other) => other != null && other != this;
+
+        FactionDef fieldsFor;
+        bool hasFields;
+        /// <summary>Whether this player's faction projects resonance fields (looked up once per faction).</summary>
+        public bool HasFields
+        {
+            get
+            {
+                if (fieldsFor != faction) { fieldsFor = faction; hasFields = FieldRules.HasFields(faction); }
+                return hasFields;
+            }
+        }
     }
 }

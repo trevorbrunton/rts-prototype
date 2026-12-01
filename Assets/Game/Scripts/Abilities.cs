@@ -108,6 +108,21 @@ namespace RTS
         }
 
         public static float Tick(float timer, float dt) => Mathf.Max(0f, timer - dt);
+
+        /// <summary>
+        /// Where a phased unit re-emerges: toward the chosen point, at most <paramref name="maxDist"/> away and inside a
+        /// width x height map. The Seam passes under obstacles, so unlike a dash nothing on the way stops it.
+        /// </summary>
+        public static Vector3 PhaseEnd(Vector3 from, Vector3 toward, float maxDist, int width, int height)
+        {
+            Vector3 dir = toward - from; dir.y = 0f;
+            float len = dir.magnitude;
+            Vector3 end = len > maxDist ? from + dir / len * maxDist : from + dir;
+            end.x = Mathf.Clamp(end.x, 0.5f, width - 0.5f);
+            end.z = Mathf.Clamp(end.z, 0.5f, height - 0.5f);
+            end.y = 0f;
+            return end;
+        }
     }
 
     /// <summary>Pure research rules. Numbers come from UpgradeDef and UnitDef in Defs.cs.</summary>

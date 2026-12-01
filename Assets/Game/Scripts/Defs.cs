@@ -8,7 +8,8 @@ namespace RTS
     public enum UnitRole { Worker, Light, Raider, Heavy }
     public enum Shape { Cube, Sphere, Capsule, Cylinder }
 
-    public enum AbilityKind { Overclock, Dash, Anchor, Volley, Pounce, Stomp, Repair, Mend }
+    /// <summary>Kinds of ability. New kinds go at the end: self-play reports count uses by kind.</summary>
+    public enum AbilityKind { Overclock, Dash, Anchor, Volley, Pounce, Stomp, Repair, Mend, Phase }
     /// <summary>Instant: acts on the user. Toggle: switches a mode. Point: needs a ground target. Enemy/Friendly: needs a unit or structure.</summary>
     public enum AbilityTargeting { Instant, Toggle, Point, Enemy, Friendly }
     public enum UpgradeType { Weapons = 0, Armor = 1 }
@@ -16,8 +17,9 @@ namespace RTS
     /// <summary>
     /// One special ability. The meaning of the numbers depends on the kind:
     /// range = cast range, dash distance or (Anchor) extra attack range; amount = damage or healing
-    /// (Anchor: splash fraction); duration = effect time (Anchor: deploy time; Dash/Pounce: travel time);
-    /// multiplier = fire-interval factor (Overclock, Anchor) or speed factor (Volley slow); radius = area of effect.
+    /// (Anchor: splash fraction); duration = effect time (Anchor: deploy time; Dash/Pounce: travel time; Phase: time in the Seam);
+    /// multiplier = fire-interval factor (Overclock, Anchor) or speed factor (Volley slow; Phase: speed while phased);
+    /// radius = area of effect. Phase: range = farthest point it can be sent to.
     /// </summary>
     public class AbilityDef
     {
@@ -74,6 +76,8 @@ namespace RTS
         /// <summary>Optional model under a Resources folder, e.g. "Models/Directorate/trooper". Primitives are used when missing.</summary>
         public string model;
         public float modelYaw;
+        /// <summary>Optional colour the whole model is shaded with (the Seamkin reuse other factions' models).</summary>
+        public Color? modelTint;
         public AbilityDef ability;
         /// <summary>Extra damage per weapons research level (0 for workers).</summary>
         public float weaponBonus;
@@ -100,6 +104,11 @@ namespace RTS
         /// <summary>Optional model under a Resources folder. Primitives are used when missing.</summary>
         public string model;
         public float modelYaw;
+        public Color? modelTint;
+        /// <summary>Radius of the resonance field this projects once complete (0: none). Rules in FieldRules.</summary>
+        public float fieldRadius;
+        /// <summary>Ore per second this turns out of lattice debris once complete (the Seamkin's Sounding Posts).</summary>
+        public float resonanceOre;
         public bool IsTurret => damage > 0f;
     }
 
@@ -123,6 +132,10 @@ namespace RTS
         public float turretRangeBonus;    // trait: longer turret range
         /// <summary>Trait: destroying an enemy unit or structure returns this share of its cost as ore (SalvageRules).</summary>
         public float salvageShare;
+        /// <summary>Trait: inside one of their own resonance fields units deal this much more damage (0.25 = +25%)...</summary>
+        public float fieldDamageBonus;
+        /// <summary>...and mend this share of their maximum health per second, in or out of combat (FieldRules).</summary>
+        public float fieldRegenPercent;
         public string worker, hq, supply, barracks, foundry, turret;
         public Dictionary<string, UnitDef> units = new Dictionary<string, UnitDef>();
         public Dictionary<string, BuildingDef> buildings = new Dictionary<string, BuildingDef>();
@@ -138,17 +151,19 @@ namespace RTS
     }
 
     /// <summary>
-    /// The two playable factions from the story outline (docs/story/outline.md): the Compact (slow, sturdy engineers
-    /// and militia) and the Drift (fast, fragile nomad raiders). The third, the Seamkin, comes later.
-    /// Index order (Compact 0, Drift 1) is the menu and save order: saves store the faction by index.
+    /// The three playable factions from the story outline (docs/story/outline.md): the Compact (slow, sturdy engineers
+    /// and militia), the Drift (fast, fragile nomad raiders) and the Seamkin (who live in the Seam, hold ground with
+    /// resonance fields and slip into the Seam to move).
+    /// Index order (Compact 0, Drift 1, Seamkin 2) is the menu and save order: saves store the faction by index.
     /// </summary>
     public static class Factions
     {
-        static FactionDef compact, drift;
+        static FactionDef compact, drift, seamkin;
 
         public static FactionDef Compact => compact ??= BuildCompact();
         public static FactionDef Drift => drift ??= BuildDrift();
-        public static FactionDef[] All => new[] { Compact, Drift };
+        public static FactionDef Seamkin => seamkin ??= BuildSeamkin();
+        public static FactionDef[] All => new[] { Compact, Drift, Seamkin };
 
         /// <summary>The faction with this id, or null.</summary>
         public static FactionDef ById(string id)
@@ -231,6 +246,45 @@ namespace RTS
             f.armor = new UpgradeDef { type = UpgradeType.Armor, name = "Welded Plate", hotkey = "X", ore = new[] { 100, 175 }, flux = new[] { 100, 175 }, time = new[] { 40f, 55f }, perLevel = 1f, description = "+1 armour per level for all combat craft and crew." };
             return f;
         }
+
+        /// <summary>Pale lilac the Seamkin shade every model with, so borrowed models read as theirs.</summary>
+        public static readonly Color SeamkinShade = new Color(0.78f, 0.7f, 1f);
+
+        // Models: the Seamkin have no art of their own yet. They borrow models already in the project, shaded lilac
+        // (modelTint) and sized differently; the Purl takes the one unused model (Dino). See docs/story/names.md.
+        static FactionDef BuildSeamkin()
+        {
+            var f = new FactionDef
+            {
+                id = "seamkin", name = "The Seamkin", color = new Color(0.7f, 0.55f, 0.95f),
+                tagline = "They live in the Seam, the fold the gates pass through, and want the gates quiet.",
+                traitText = "Inside their resonance fields they deal 25% more damage and mend; outside, they are frail.",
+                fieldDamageBonus = 0.25f, fieldRegenPercent = 0.015f,
+                worker = "carder", hq = "quietfold", supply = "sounding_post", barracks = "tenter", foundry = "belfry", turret = "knell",
+            };
+            var shade = SeamkinShade;
+            Add(f, new UnitDef { id = "carder", model = "Models/Thornwild/GreenBlob", modelTint = shade, name = "Carder", role = UnitRole.Worker, ore = 50, buildTime = 10, hp = 40, speed = 3.5f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Sphere, scale = new Vector3(0.55f, 0.55f, 0.55f), hotkey = "Q", description = "Combs lattice debris out of the ground and carries it home. Raises structures." });
+            Add(f, new UnitDef { id = "thrum", model = "Models/Thornwild/Cactoro", modelTint = shade, name = "Thrum", role = UnitRole.Light, ore = 50, buildTime = 14, hp = 44, speed = 3.5f, damage = 6, range = 5.5f, cooldown = 0.85f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.6f, 0.6f, 0.6f), hotkey = "Q", description = "Plucks a note that cuts. Fragile outside a field." });
+            Add(f, new UnitDef { id = "purl", model = "Models/Thornwild/Dino", modelTint = shade, name = "Purl", role = UnitRole.Raider, ore = 75, buildTime = 16, hp = 72, speed = 4.6f, damage = 9, range = 1.3f, cooldown = 0.9f, hasBonus = true, bonusDamage = 4, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Capsule, scale = new Vector3(0.75f, 0.6f, 0.75f), hotkey = "W", description = "Close-quarters striker that can slip into the Seam. Bonus damage against light targets." });
+            Add(f, new UnitDef { id = "bourdon", model = "Models/Thornwild/GreenSpikyBlob", modelTint = shade, name = "Bourdon", role = UnitRole.Heavy, ore = 150, flux = 75, supply = 3, buildTime = 26, hp = 230, armor = 2, armorType = ArmorType.Armored, speed = 2.6f, damage = 16, range = 5.5f, cooldown = 1.5f, hasBonus = true, bonusDamage = 10, bonusVs = ArmorType.Armored, radius = 0.85f, vision = 10, shape = Shape.Sphere, scale = new Vector3(1.6f, 1.2f, 1.6f), hotkey = "Q", description = "A great low voice given a body. Bonus damage against armored targets." });
+
+            Add(f, new BuildingDef { id = "quietfold", model = "Models/Kenney/meteor_half", modelTint = shade, name = "Quietfold", ore = 400, buildTime = 55, hp = 1500, armor = 1, size = 4, supplyProvided = 12, dropOff = true, trains = { "carder" }, height = 2.2f, shape = Shape.Sphere, fieldRadius = 11f, hotkey = "Q", description = "Main base: a fold held open in the Seam. Trains Carders, receives resources and projects a resonance field." });
+            Add(f, new BuildingDef { id = "sounding_post", model = "Models/Kenney/rock_tallB", modelTint = shade, name = "Sounding Post", ore = 100, buildTime = 18, hp = 380, armor = 1, size = 2, supplyProvided = 8, height = 1.8f, shape = Shape.Cylinder, fieldRadius = 8f, resonanceOre = 0.2f, hotkey = "W", description = "Adds 8 supply, projects a resonance field and slowly turns lattice debris into ore." });
+            Add(f, new BuildingDef { id = "tenter", model = "Models/Kenney/hangar_roundGlass", modelTint = shade, name = "Tenter", ore = 150, buildTime = 36, hp = 1000, armor = 1, size = 3, trains = { "thrum", "purl" }, height = 1.5f, hotkey = "E", description = "Draws Thrums and Purls out of the Seam." });
+            Add(f, new BuildingDef { id = "belfry", model = "Models/Kenney/rock_tallA", modelTint = shade, name = "Belfry", ore = 150, flux = 100, buildTime = 42, hp = 1100, armor = 1, size = 3, trains = { "bourdon" }, requires = "tenter", height = 2.6f, shape = Shape.Cylinder, hotkey = "R", description = "Calls Bourdons and researches upgrades. Needs a Tenter." });
+            Add(f, new BuildingDef { id = "knell", model = "Models/Kenney/turret_double", modelTint = shade, name = "Knell", ore = 100, buildTime = 22, hp = 380, armor = 1, size = 2, damage = 10, range = 6.5f, cooldown = 0.9f, height = 2f, shape = Shape.Cylinder, hotkey = "T", description = "A struck note that carries. Defends what the fields hold." });
+            f.buildMenu.AddRange(new[] { "quietfold", "sounding_post", "tenter", "belfry", "knell" });
+
+            f.Unit("carder").ability = new AbilityDef { kind = AbilityKind.Mend, name = "Darning", hotkey = "D", targeting = AbilityTargeting.Friendly, cooldown = 18f, flux = 25, range = 4f, amount = 60f, duration = 6f, description = "Darns 60 health back into a friendly unit or structure over 6 seconds." };
+            f.Unit("thrum").ability = new AbilityDef { kind = AbilityKind.Volley, name = "Dissonance", hotkey = "D", targeting = AbilityTargeting.Enemy, cooldown = 14f, flux = 25, range = 7f, amount = 18f, duration = 3f, multiplier = 0.6f, description = "A sour chord for 18 damage that slows the target to 60% speed for 3 seconds." };
+            f.Unit("purl").ability = new AbilityDef { kind = AbilityKind.Phase, name = "Phase", hotkey = "F", targeting = AbilityTargeting.Point, cooldown = 14f, range = 9f, duration = 2.5f, multiplier = 1.5f, description = "Slips into the Seam for 2.5 seconds: can't be targeted and can't attack, moves half as fast again toward the chosen point (up to 9 away), then re-emerges." };
+            f.Unit("bourdon").ability = new AbilityDef { kind = AbilityKind.Stomp, name = "Toll", hotkey = "G", targeting = AbilityTargeting.Instant, cooldown = 20f, flux = 50, oneCasterPerUse = true, radius = 3.5f, amount = 18f, duration = 1.2f, description = "Tolls one deep note: 18 damage to nearby enemies and stuns units for 1.2 seconds." };
+            foreach (var id in new[] { "thrum", "purl" }) f.Unit(id).weaponBonus = 1f;
+            f.Unit("bourdon").weaponBonus = 3f;
+            f.researchAt = "belfry";
+            f.weapons = new UpgradeDef { type = UpgradeType.Weapons, name = "Keener Pitch", hotkey = "Z", ore = new[] { 100, 175 }, flux = new[] { 100, 175 }, time = new[] { 40f, 55f }, description = "+1 damage per level (+3 for Bourdons) for all combat units." };
+            f.armor = new UpgradeDef { type = UpgradeType.Armor, name = "Close Weave", hotkey = "X", ore = new[] { 100, 175 }, flux = new[] { 100, 175 }, time = new[] { 40f, 55f }, perLevel = 1f, description = "+1 armour per level for all combat units." };
+            return f;
+        }
     }
 }
-
