@@ -20,7 +20,7 @@ namespace RTS
     {
         public static string Cost(int ore, int flux) => flux > 0 ? ore + " ore  " + flux + " flux" : ore + " ore";
 
-        static KeyCode Key(string s)
+        public static KeyCode ParseKey(string s)
         {
             try { return (KeyCode)System.Enum.Parse(typeof(KeyCode), s); }
             catch { return KeyCode.None; }
@@ -47,7 +47,7 @@ namespace RTS
                     foreach (var id in me.faction.buildMenu)
                     {
                         var def = me.faction.Building(id);
-                        var btn = new CommandButton { label = def.name, sub = Cost(def.ore, def.flux), key = Key(def.hotkey), tooltip = def.description, building = def };
+                        var btn = new CommandButton { label = def.name, sub = Cost(def.ore, def.flux), key = ParseKey(def.hotkey), tooltip = def.description, building = def };
                         if (!string.IsNullOrEmpty(def.requires) && !w.HasComplete(me, def.requires)) { btn.enabled = false; btn.disabledReason = "Requires " + me.faction.Building(def.requires).name; }
                         else if (me.ore < def.ore) { btn.enabled = false; btn.disabledReason = "Not enough ore"; }
                         else if (me.flux < def.flux) { btn.enabled = false; btn.disabledReason = "Not enough flux"; }
@@ -70,7 +70,7 @@ namespace RTS
                 foreach (var tid in first.def.trains)
                 {
                     var udef = me.faction.Unit(tid);
-                    var btn = new CommandButton { label = udef.name, sub = Cost(udef.ore, udef.flux), key = Key(udef.hotkey), tooltip = udef.description, unit = udef };
+                    var btn = new CommandButton { label = udef.name, sub = Cost(udef.ore, udef.flux), key = ParseKey(udef.hotkey), tooltip = udef.description, unit = udef };
                     if (!first.CanTrain(udef, out var why)) { btn.enabled = false; btn.disabledReason = why; }
                     btn.action = () => TrainOne(udef);
                     list.Add(btn);
