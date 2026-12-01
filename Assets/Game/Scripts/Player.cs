@@ -22,6 +22,8 @@ namespace RTS
 
         // stats for the end screen
         public int unitsBuilt, unitsLost, kills;
+        /// <summary>Units trained per type id, for self-play reports.</summary>
+        public readonly System.Collections.Generic.Dictionary<string, int> builtByType = new System.Collections.Generic.Dictionary<string, int>();
         public float oreGathered, fluxGathered;
 
         public const int MaxSupply = 100;

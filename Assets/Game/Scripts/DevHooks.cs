@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace RTS
@@ -217,8 +218,12 @@ namespace RTS
             gm.localAI = new AIController(w, w.local, gm.enemy, m.p0, m.seed);
             float realStart = Time.realtimeSinceStartup;
             float nextTrace = m.trace > 0f ? m.trace : float.MaxValue;
+            // snapshots at 5 and 10 minutes, for the self-play report (how fast each side builds up)
+            string at5 = "", at10 = "";
             while (gm.state == GameState.Playing && w.elapsed < m.timeLimit)
             {
+                if (at5.Length == 0 && w.elapsed >= 300f) at5 = " | at5 p0 " + Snap(w, w.local) + " p1 " + Snap(w, gm.enemy);
+                if (at10.Length == 0 && w.elapsed >= 600f) at10 = " | at10 p0 " + Snap(w, w.local) + " p1 " + Snap(w, gm.enemy);
                 if (w.elapsed >= nextTrace)
                 {
                     nextTrace += m.trace;
@@ -236,7 +241,7 @@ namespace RTS
                 winner = s0 > s1 * 1.1f ? "p0" : s1 > s0 * 1.1f ? "p1" : "draw";
             }
             Debug.Log("RTS aitest result: seed=" + m.seed + " winner=" + winner + " reason=" + reason + " time=" + w.elapsed.ToString("0.0") +
-                      " exceptions=" + exceptions + " | p0 " + Side(w, gm.localAI, m.p0) + " | p1 " + Side(w, gm.ai, m.p1));
+                      " exceptions=" + exceptions + " | p0 " + Side(w, gm.localAI, m.p0) + " | p1 " + Side(w, gm.ai, m.p1) + at5 + at10);
             Debug.Log("RTS aitest timing: seed=" + m.seed + " real=" + (Time.realtimeSinceStartup - realStart).ToString("0.0") + "s");
             gm.QuitToMenu();
             gm.fogEnabled = fog; gm.difficulty = diff; gm.factionIndex = fac;
@@ -269,7 +274,26 @@ namespace RTS
             foreach (var u in w.units) if (u.owner == p && u.IsWorker) workers++;
             return "difficulty=" + d.ToString().ToLowerInvariant() + " faction=" + p.faction.id + " supply=" + p.supplyUsed + " workers=" + workers +
                    " structures=" + structures + " bases=" + bases + " built=" + p.unitsBuilt + " lost=" + p.unitsLost + " kills=" + p.kills +
-                   " mined=" + (p.oreGathered + p.fluxGathered).ToString("0") + " " + ai.stats;
+                   " mined=" + (p.oreGathered + p.fluxGathered).ToString("0") + " mix=" + Mix(p) + " researched=" + p.WeaponLevel + "/" + p.ArmorLevel + " " + ai.stats;
+        }
+
+        /// <summary>Units trained by type, e.g. "rigger:30,trooper:22" (sorted by id so lines compare).</summary>
+        static string Mix(Player p)
+        {
+            var keys = new List<string>(p.builtByType.Keys);
+            keys.Sort(System.StringComparer.Ordinal);
+            var sb = new System.Text.StringBuilder();
+            foreach (var k in keys) { if (sb.Length > 0) sb.Append(','); sb.Append(k).Append(':').Append(p.builtByType[k]); }
+            return sb.Length > 0 ? sb.ToString() : "none";
+        }
+
+        /// <summary>Supply, workers and army power at a moment in the match.</summary>
+        static string Snap(World w, Player p)
+        {
+            var t = new ArmyTally();
+            int workers = 0;
+            foreach (var u in w.units) if (u.owner == p && u.alive) { if (u.IsWorker) workers++; else t.Add(u.def, u.hp); }
+            return "supply=" + p.supplyUsed + ",workers=" + workers + ",army=" + t.count + ",power=" + t.power.ToString("0");
         }
 
         /// <summary>

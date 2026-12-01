@@ -58,6 +58,8 @@ namespace RTS
         {
             var u = Unit.Create(def, owner, pos);
             owner.unitsBuilt++;
+            owner.builtByType.TryGetValue(def.id, out var n);
+            owner.builtByType[def.id] = n + 1;
             if (owner != local) u.SetVisible(false);
             return u;
         }
