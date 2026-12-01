@@ -1,0 +1,199 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace RTS
+{
+    /// <summary>
+    /// Turns the running match into a SaveGame and back. Restoring rebuilds the scenario's map as usual, then replaces
+    /// every unit, structure and resource node with the saved ones. Orders come back in simple form: idle, move,
+    /// attack-move, hold, gather, return cargo or build; a direct attack becomes an attack-move to where the target was.
+    /// </summary>
+    public static class MatchSnapshot
+    {
+        public static SaveGame Capture(GameManager gm, World w)
+        {
+            var s = new SaveGame
+            {
+                gameVersion = Application.version,
+                savedAt = System.DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
+                scenario = gm.scenario.ToString(),
+                missionId = gm.scenario == ScenarioId.Campaign && gm.missionIndex >= 0 && gm.missionIndex < CampaignDefs.Missions.Count ? CampaignDefs.Missions[gm.missionIndex].id : "",
+                factionIndex = gm.factionIndex,
+                difficulty = (int)gm.difficulty,
+                fog = gm.fogEnabled,
+                elapsed = w.elapsed,
+            };
+            foreach (var p in w.players)
+                s.players.Add(new PlayerSave { ore = p.ore, flux = p.flux, oreGathered = p.oreGathered, fluxGathered = p.fluxGathered, unitsBuilt = p.unitsBuilt, unitsLost = p.unitsLost, kills = p.kills });
+
+            foreach (var u in w.units)
+            {
+                if (u == null || !u.alive) continue;
+                var us = new UnitSave
+                {
+                    def = u.def.id, owner = u.owner.id, x = u.Pos.x, z = u.Pos.z, rotY = u.transform.eulerAngles.y, hp = u.hp,
+                    order = u.order.ToString(), destX = u.destination.x, destZ = u.destination.z,
+                    carry = u.carry, carryType = (int)u.carryType, gatherType = (int)u.lastGatherType,
+                    wave = gm.waves != null && gm.waves.IsWaveUnit(u),
+                };
+                if (u.order == OrderType.Attack)
+                {
+                    var t = u.target != null && u.target.alive ? u.target.Pos : u.Pos;
+                    us.order = nameof(OrderType.AttackMove); us.destX = t.x; us.destZ = t.z;
+                }
+                if (u.gatherNode != null && !u.gatherNode.depleted) { us.nodeX = u.gatherNode.cell.x; us.nodeY = u.gatherNode.cell.y; }
+                if (u.buildTarget != null && u.buildTarget.alive) { us.buildX = u.buildTarget.cell.x; us.buildY = u.buildTarget.cell.y; }
+                s.units.Add(us);
+            }
+
+            foreach (var b in w.buildings)
+            {
+                if (b == null || !b.alive) continue;
+                var bs = new BuildingSave
+                {
+                    def = b.def.id, owner = b.owner.id, cellX = b.cell.x, cellY = b.cell.y, hp = b.hp,
+                    complete = b.complete, progress = b.progress, prodTimer = b.prodTimer, seen = b.seenByLocal,
+                    hasRally = b.hasRally, rallyX = b.rallyPoint.x, rallyZ = b.rallyPoint.z,
+                };
+                if (b.rallyNode != null && !b.rallyNode.depleted) { bs.rallyNodeX = b.rallyNode.cell.x; bs.rallyNodeY = b.rallyNode.cell.y; }
+                foreach (var q in b.queue) bs.queue.Add(q.id);
+                s.buildings.Add(bs);
+            }
+
+            foreach (var r in w.resources)
+                if (r != null && !r.depleted) s.resources.Add(new ResourceSave { type = (int)r.type, cellX = r.cell.x, cellY = r.cell.y, amount = r.amount, seen = r.seenByLocal });
+
+            if (w.fog != null) s.fogExplored = FogCodec.Encode(w.fog.ExploredMask());
+            if (gm.waves != null) s.waves = new WaveSave { present = true, wave = gm.waves.wave, nextWaveAt = gm.waves.nextWaveAt };
+            if (gm.mission != null) s.mission = gm.mission.Capture();
+            return s;
+        }
+
+        /// <summary>
+        /// Replaces the freshly built scenario's entities with the saved ones. Entities whose type this build doesn't know
+        /// are skipped and counted in the returned warning (null when everything came back).
+        /// </summary>
+        public static string Restore(GameManager gm, World w, SaveGame s)
+        {
+            int skipped = 0;
+            w.ClearEntities();
+
+            var nodes = new Dictionary<Vector2Int, ResourceNode>();
+            foreach (var rs in s.resources)
+            {
+                if (rs.amount <= 0 || !InMap(w, rs.cellX, rs.cellY) || (rs.type != 0 && rs.type != 1)) { skipped++; continue; }
+                var cell = new Vector2Int(rs.cellX, rs.cellY);
+                if (nodes.ContainsKey(cell)) { skipped++; continue; }
+                var n = ResourceNode.Create((ResourceType)rs.type, cell, rs.amount);
+                n.seenByLocal = rs.seen;
+                nodes[cell] = n;
+            }
+
+            var byCell = new Dictionary<Vector2Int, Building>();
+            foreach (var bs in s.buildings)
+            {
+                if (bs.owner < 0 || bs.owner >= w.players.Count) { skipped++; continue; }
+                var owner = w.players[bs.owner];
+                if (!owner.faction.buildings.TryGetValue(bs.def, out var def) || !InMap(w, bs.cellX, bs.cellY)) { skipped++; continue; }
+                var cell = new Vector2Int(bs.cellX, bs.cellY);
+                var b = w.SpawnBuilding(def, owner, cell, bs.complete);
+                b.hp = Mathf.Clamp(bs.hp, 1f, b.maxHp);
+                if (!bs.complete) b.SetConstructionProgress(bs.progress);
+                foreach (var q in bs.queue)
+                    if (q != null && owner.faction.units.TryGetValue(q, out var ud) && b.queue.Count < 5) b.queue.Add(ud);
+                b.prodTimer = Mathf.Max(0f, bs.prodTimer);
+                if (bs.hasRally) b.SetRally(new Vector3(bs.rallyX, 0, bs.rallyZ), Node(nodes, bs.rallyNodeX, bs.rallyNodeY));
+                b.seenByLocal = bs.seen;
+                byCell[cell] = b;
+            }
+
+            var restored = new List<(Unit u, UnitSave us)>();
+            foreach (var us in s.units)
+            {
+                if (us.owner < 0 || us.owner >= w.players.Count) { skipped++; continue; }
+                var owner = w.players[us.owner];
+                if (!owner.faction.units.TryGetValue(us.def, out var def)) { skipped++; continue; }
+                var pos = new Vector3(Mathf.Clamp(us.x, 0.5f, w.width - 0.5f), 0f, Mathf.Clamp(us.z, 0.5f, w.height - 0.5f));
+                var u = w.SpawnUnit(def, owner, pos);
+                u.transform.rotation = Quaternion.Euler(0f, us.rotY, 0f);
+                u.hp = Mathf.Clamp(us.hp, 1f, u.maxHp);
+                u.carry = Mathf.Max(0, us.carry);
+                u.carryType = us.carryType == 1 ? ResourceType.Flux : ResourceType.Ore;
+                u.lastGatherType = us.gatherType == 1 ? ResourceType.Flux : ResourceType.Ore;
+                restored.Add((u, us));
+            }
+
+            // orders once everything they can point at exists
+            foreach (var (u, us) in restored)
+            {
+                var dest = new Vector3(us.destX, 0f, us.destZ);
+                var node = Node(nodes, us.nodeX, us.nodeY);
+                var order = ParseOrder(us.order);
+                switch (order)
+                {
+                    case OrderType.Move: u.MoveTo(dest); break;
+                    case OrderType.AttackMove: case OrderType.Attack: u.AttackMoveTo(dest); break;
+                    case OrderType.Hold: u.HoldPosition(); break;
+                    case OrderType.Gather:
+                    case OrderType.ReturnCargo:
+                        if (node == null) node = w.FindNearestResource(u.Pos, u.lastGatherType, 16f);
+                        if (node != null) u.Gather(node);
+                        if (order == OrderType.ReturnCargo || node == null) u.ReturnCargo();
+                        break;
+                    case OrderType.Build:
+                        if (byCell.TryGetValue(new Vector2Int(us.buildX, us.buildY), out var site) && !site.complete)
+                        {
+                            if (node != null) u.Gather(node);   // back to mining afterwards
+                            u.Build(site);
+                        }
+                        break;
+                }
+                if (us.wave && gm.waves != null) gm.waves.Adopt(u);
+            }
+
+            // stats last: spawning counts as "built"
+            for (int i = 0; i < w.players.Count && i < s.players.Count; i++)
+            {
+                var p = w.players[i]; var ps = s.players[i];
+                p.ore = Mathf.Max(0f, ps.ore); p.flux = Mathf.Max(0f, ps.flux);
+                p.oreGathered = ps.oreGathered; p.fluxGathered = ps.fluxGathered;
+                p.unitsBuilt = ps.unitsBuilt; p.unitsLost = ps.unitsLost; p.kills = ps.kills;
+            }
+
+            w.elapsed = s.elapsed;
+            if (gm.waves != null && s.waves != null && s.waves.present)
+            {
+                gm.waves.wave = Mathf.Clamp(s.waves.wave, 0, gm.waves.totalWaves);
+                gm.waves.nextWaveAt = s.waves.nextWaveAt;
+            }
+            string warning = null;
+            if (gm.mission != null && !gm.mission.Restore(s.mission)) warning = "Mission objectives could not be restored and start over.";
+            if (w.fog != null)
+            {
+                var mask = FogCodec.Decode(s.fogExplored, w.width * w.height);
+                if (mask != null) w.fog.LoadExplored(mask);
+                else if (!string.IsNullOrEmpty(s.fogExplored)) warning = (warning == null ? "" : warning + " ") + "Explored map could not be restored.";
+                w.fog.Refresh();
+            }
+            // the computer opponent starts afresh on top of its restored base
+            if (gm.ai != null) gm.ai = Scenarios.CreateAI(gm, w, gm.enemy, w.local);
+
+            var hq = w.MainBase(w.local);
+            if (hq != null && CameraRig.I != null) CameraRig.I.JumpTo(hq.Center);
+            if (skipped > 0) warning = (warning == null ? "" : warning + " ") + skipped + " saved item(s) were not recognised and were left out.";
+            return warning;
+        }
+
+        /// <summary>Order by name; numbers and names this build doesn't know (another branch's orders) load as Idle.</summary>
+        static OrderType ParseOrder(string name)
+        {
+            if (string.IsNullOrEmpty(name) || int.TryParse(name, out _)) return OrderType.Idle;
+            return System.Enum.TryParse(name, false, out OrderType o) && System.Enum.IsDefined(typeof(OrderType), o) ? o : OrderType.Idle;
+        }
+
+        static bool InMap(World w, int x, int y) => x >= 0 && y >= 0 && x < w.width && y < w.height;
+
+        static ResourceNode Node(Dictionary<Vector2Int, ResourceNode> nodes, int x, int y) =>
+            x >= 0 && nodes.TryGetValue(new Vector2Int(x, y), out var n) ? n : null;
+    }
+}

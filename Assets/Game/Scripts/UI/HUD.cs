@@ -12,7 +12,7 @@ namespace RTS
     /// the pause and end screens; a second canvas underneath holds health bars and the selection box.
     /// Everything except full-screen backdrops sits inside the screen's safe area.
     /// </summary>
-    public class HUD : MonoBehaviour
+    public partial class HUD : MonoBehaviour
     {
         public static HUD I;
 
@@ -37,6 +37,7 @@ namespace RTS
             BuildPause();
             BuildEnd();
             BuildHelp();
+            BuildCampaignScreens();
         }
 
         public static void Message(string text)
@@ -176,10 +177,12 @@ namespace RTS
             var gm = GameManager.I;
             if (gm == null) return;
             bool inMenu = gm.state == GameState.Menu;
-            SetActive(menu, inMenu);
+            SetActive(menu, inMenu && MenuPage == MenuScreen.Main);
             SetActive(game, !inMenu && World.I != null);
+            RefreshPauseSave(gm.state == GameState.Paused && !pause.activeSelf);
             SetActive(pause, gm.state == GameState.Paused);
-            SetActive(end, gm.state == GameState.Ended);
+            SetActive(end, gm.state == GameState.Ended && !CampaignEnded(gm));
+            RefreshCampaignScreens(gm);
             if (help.activeSelf && gm.state == GameState.Playing) help.SetActive(false);
             worldRoot.gameObject.SetActive(!inMenu && World.I != null);
 
@@ -275,6 +278,7 @@ namespace RTS
             start.SetOn(true);
             var how = UIKit.Button(col, "HowTo", "How to play", () => help.SetActive(!help.activeSelf), 28);
             how.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(half + 10, y));
+            BuildMenuCampaignRow(col, y - 106f, half);
         }
 
         static void Header(Transform parent, string text, ref float y)
@@ -434,6 +438,7 @@ namespace RTS
             BuildMinimap(g);
             BuildQuickButtons(g);
             BuildCommandCard(g);
+            BuildMissionHint(g);
             BuildSelectionPanel(g);
             BuildSlimBar(g);
         }
@@ -819,7 +824,8 @@ namespace RTS
                                  Gap + (blocked ? "<color=#ff7a6b>" : "") + "SUPPLY " + me.supplyUsed + "/" + me.SupplyLimit + (blocked ? "</color>" : "") +
                                  Gap + "<color=#9aa8b4>" + mins + ":" + secs.ToString("00") + "</color>";
 
-            objectiveText.text = gm.scenario == ScenarioId.Holdout && gm.waves != null
+            if (gm.mission == null) SetActive(missionHint.gameObject, false);
+            objectiveText.text = gm.mission != null ? MissionObjectiveText(gm) : gm.scenario == ScenarioId.Holdout && gm.waves != null
                 ? "<color=#e6eef5><b>Wave " + gm.waves.wave + " / " + gm.waves.totalWaves + "</b></color>\n" + (gm.waves.wave < gm.waves.totalWaves ? "Next wave in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s" : "Final wave") + ". Raiders left: " + gm.waves.Remaining
                 : "<color=#e6eef5><b>Objective</b></color>\nDestroy every enemy structure.";
 
@@ -1158,7 +1164,8 @@ namespace RTS
                 y -= 64;
             }
             pauseHelp = UIKit.Label(p, "Help", "", 22, UIKit.TextDim);
-            pauseHelp.rectTransform.Stretch(660, 40, 120, 40);
+            pauseHelp.rectTransform.Stretch(660, 40, 120, 150);
+            BuildPauseSave(p);
             pause.SetActive(false);
         }
 

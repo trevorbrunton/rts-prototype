@@ -41,6 +41,22 @@ namespace RTS
         public bool IsVisible(Vector3 p) => IsVisible(world.grid.WorldToCell(p));
         public byte StateAt(int x, int y) => enabled ? state[y * w + x] : (byte)2;
 
+        /// <summary>One byte per cell: 1 if the player has explored it. For saving.</summary>
+        public byte[] ExploredMask()
+        {
+            var m = new byte[state.Length];
+            for (int i = 0; i < state.Length; i++) m[i] = state[i] >= 1 ? (byte)1 : (byte)0;
+            return m;
+        }
+
+        /// <summary>Marks cells explored from a saved mask; ignores a mask of the wrong size.</summary>
+        public void LoadExplored(byte[] mask)
+        {
+            if (mask == null || mask.Length != state.Length) return;
+            for (int i = 0; i < state.Length; i++) if (mask[i] != 0 && state[i] == 0) state[i] = 1;
+            Refresh();
+        }
+
         public void Tick(float dt)
         {
             timer -= dt;

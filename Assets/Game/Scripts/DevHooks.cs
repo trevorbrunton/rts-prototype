@@ -17,8 +17,13 @@ namespace RTS
     ///   -rts-safe L,R,T,B             pretend safe-area insets in pixels, to preview a phone notch
     ///   -rts-dpi N                    pretend screen DPI, to preview phone UI scaling
     ///   -rts-abilitytest              use every unit ability and research every upgrade for both factions, log a summary and quit
+    ///   -rts-start mission1|2|3       start a campaign mission straight away
+    ///   -rts-campaigntest             play each campaign mission to victory by script, check unlocks, log PASS/FAIL, quit
+    ///   -rts-savetest                 save, clear, load and compare a skirmish and a campaign mission, log PASS/FAIL, quit
+    ///   -rts-campaignshots DIR        save screenshots of the campaign screens into DIR, then quit
+    /// The campaign hooks use a temporary save folder, never the player's own saves.
     /// </summary>
-    public class DevHooks : MonoBehaviour
+    public partial class DevHooks : MonoBehaviour
     {
         static string Arg(string name)
         {
@@ -37,7 +42,7 @@ namespace RTS
             var gm = GameManager.I;
             string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
             bool abilityTest = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-abilitytest") >= 0;
-            if (start == null && shots == null && quit == null && stress == null && !abilityTest && Arg("-rts-touch") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null) { Destroy(this); yield break; }
+            if (start == null && shots == null && quit == null && stress == null && !abilityTest && Arg("-rts-touch") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null && !CampaignHooksRequested()) { Destroy(this); yield break; }
             if (Arg("-rts-touch") != null) gm.touchMode = Arg("-rts-touch") == "on";
             var insets = Arg("-rts-safe");
             if (insets != null)
@@ -50,6 +55,7 @@ namespace RTS
             if (quality != null) QualityTier.Force(quality == "low" ? Tier.Low : Tier.High);
             if (stress != null) { yield return StressTest(IntArg(stress, 100), Arg("-rts-stress-shot")); yield break; }
             if (abilityTest) { yield return AbilityTest(fast != null ? FloatArg(fast, 10f) : 10f); yield break; }
+            if (CampaignHooksRequested()) { yield return RunCampaignHooks(); yield break; }
             if (fac != null) gm.factionIndex = Mathf.Clamp(IntArg(fac, 0), 0, 1);
             if (quit != null) StartCoroutine(QuitAfter(FloatArg(quit, 20f)));
 
@@ -107,8 +113,12 @@ namespace RTS
 
             if (start != null)
             {
-                gm.scenario = start == "holdout" ? ScenarioId.Holdout : ScenarioId.Skirmish;
-                gm.StartGame();
+                if (start.StartsWith("mission")) { UseTempSaves(); gm.StartMission(IntArg(start.Substring(7), 1) - 1); }
+                else
+                {
+                    gm.scenario = start == "holdout" ? ScenarioId.Holdout : ScenarioId.Skirmish;
+                    gm.StartGame();
+                }
                 float speed = fast != null ? FloatArg(fast, 1f) : 1f;
                 Time.timeScale = speed;
                 Battle();

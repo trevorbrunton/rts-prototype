@@ -1,0 +1,333 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace RTS
+{
+    /// <summary>
+    /// Headless checks for the campaign and saving (see the flags in DevHooks.cs). Each logs one
+    /// "RTS campaign test: PASS" / "RTS save test: PASS" line, or Debug.LogError lines starting with FAIL, then quits.
+    /// </summary>
+    public partial class DevHooks
+    {
+        static bool Flag(string name) => System.Array.IndexOf(System.Environment.GetCommandLineArgs(), name) >= 0;
+
+        static bool CampaignHooksRequested() => Flag("-rts-campaigntest") || Flag("-rts-savetest") || Arg("-rts-campaignshots") != null;
+
+        /// <summary>Points the save slot and progress file at a fresh temporary folder.</summary>
+        static void UseTempSaves()
+        {
+            string dir = Path.Combine(Application.temporaryCachePath, "rts-devhooks-saves");
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+            catch (System.Exception e) { Debug.LogWarning("RTS: could not clear " + dir + ": " + e.Message); }
+            SaveStore.Directory = dir;
+            GameManager.I.ReloadProgress();
+        }
+
+        IEnumerator RunCampaignHooks()
+        {
+            UseTempSaves();
+            yield return null;
+            if (Flag("-rts-campaigntest")) yield return CampaignTest();
+            if (Flag("-rts-savetest")) yield return SaveTest();
+            var shots = Arg("-rts-campaignshots");
+            if (shots != null) yield return CampaignShots(shots);
+            Application.Quit();
+        }
+
+        // ---------- helpers ----------
+
+        int failures;
+
+        void Check(bool ok, string what)
+        {
+            if (ok) return;
+            failures++;
+            Debug.LogError("FAIL: " + what);
+        }
+
+        static Building PlaceNear(BuildingDef def, Player p, Vector3 near)
+        {
+            var cell = FreeCellNear(def, near);
+            return cell.HasValue ? World.I.SpawnBuilding(def, p, cell.Value, true) : null;
+        }
+
+        static Vector2Int? FreeCellNear(BuildingDef def, Vector3 near)
+        {
+            var w = World.I;
+            var c = w.grid.WorldToCell(near);
+            for (int r = 0; r < 20; r++)
+                for (int dy = -r; dy <= r; dy++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        var cell = new Vector2Int(c.x + dx, c.y + dy);
+                        if (cell.x < 1 || cell.y < 1 || cell.x + def.size > w.width - 1 || cell.y + def.size > w.height - 1) continue;
+                        if (w.grid.IsRectFree(cell.x, cell.y, def.size, def.size)) return cell;
+                    }
+            return null;
+        }
+
+        static void KillEnemyUnits(System.Predicate<Unit> which = null)
+        {
+            var w = World.I;
+            foreach (var u in w.units.ToArray())
+                if (u.owner != w.local && u.alive && (which == null || which(u))) u.Die();
+        }
+
+        static IEnumerator WaitForEnd(float realSeconds)
+        {
+            float t = Time.realtimeSinceStartup + realSeconds;
+            while (GameManager.I.state != GameState.Ended && Time.realtimeSinceStartup < t) yield return null;
+        }
+
+        // ---------- driving each mission ----------
+
+        /// <summary>Meets every Landfall condition at once; the tracker then completes them in order.</summary>
+        static void DriveLandfall()
+        {
+            var w = World.I; var me = w.local; var f = me.faction;
+            var riggers = w.units.FindAll(u => u.owner == me && u.IsWorker);
+            InputController.I.Select(riggers[0]);
+            riggers[0].Stop();
+            riggers[0].transform.position = Scenarios.LandfallBeacon;
+            me.oreGathered += 100; me.fluxGathered += 20;
+            PlaceNear(f.Building(f.supply), me, new Vector3(24, 0, 20));
+            PlaceNear(f.Building(f.barracks), me, new Vector3(26, 0, 12));
+            for (int i = 0; i < 3; i++) w.SpawnUnit(f.Unit("trooper"), me, new Vector3(22 + i, 0, 24));
+        }
+
+        IEnumerator DriveHoldTheLine()
+        {
+            var gm = GameManager.I; var w = World.I; var me = w.local; var f = me.faction;
+            var group = InputController.I.groups[0];
+            group.Clear();
+            foreach (var u in w.units) if (u.owner == me && !u.IsWorker) group.Add(u);
+            PlaceNear(f.Building(f.turret), me, Scenarios.HoldGate + new Vector3(4, 0, 4));
+            float until = Time.realtimeSinceStartup + 60f;
+            while (!gm.waves.Finished && Time.realtimeSinceStartup < until)
+            {
+                if (gm.waves.wave < gm.waves.totalWaves && gm.waves.TimeToNext > 1f) gm.waves.nextWaveAt = w.elapsed + 0.5f;
+                yield return new WaitForSecondsRealtime(0.3f);
+                KillEnemyUnits(u => gm.waves.IsWaveUnit(u));
+            }
+            Check(gm.waves.Finished, "Hold the Line: all three raids came and were beaten");
+            Check(gm.state == GameState.Playing, "Hold the Line: still playing before the nest falls");
+            foreach (var b in w.buildings.ToArray()) if (b.owner == gm.enemy) b.Die();
+        }
+
+        IEnumerator DriveFirstLight()
+        {
+            var gm = GameManager.I; var w = World.I; var me = w.local;
+            KillEnemyUnits(u => Unit.Dist2D(u.Pos, Scenarios.CoreCenter) < 12f);
+            int k = 0;
+            foreach (var u in w.units)
+            {
+                if (u.owner != me || u.IsWorker || k >= 4) continue;
+                u.transform.position = Scenarios.CoreCenter + new Vector3(k - 1.5f, 0, 0);
+                u.HoldPosition();
+                k++;
+            }
+            float until = Time.realtimeSinceStartup + 90f;
+            while (gm.state == GameState.Playing && Time.realtimeSinceStartup < until)
+            {
+                KillEnemyUnits(u => Unit.Dist2D(u.Pos, Scenarios.CoreCenter) < 16f);
+                yield return new WaitForSecondsRealtime(0.25f);
+            }
+        }
+
+        static string ObjectiveStates(MissionDirector m)
+        {
+            var parts = new List<string>();
+            foreach (var o in m.tracker.Snapshot()) parts.Add(o.id + ":" + o.state);
+            return string.Join(",", parts);
+        }
+
+        // ---------- the campaign test ----------
+
+        IEnumerator CampaignTest()
+        {
+            var gm = GameManager.I;
+            failures = 0;
+            gm.scenario = ScenarioId.Holdout;    // the menu's own choice, which the campaign must not overwrite
+            Check(gm.Progress.IsUnlocked(0) && !gm.Progress.IsUnlocked(1), "fresh progress: only mission 1 open");
+            for (int i = 0; i < CampaignDefs.Missions.Count; i++)
+            {
+                Check(gm.Progress.IsUnlocked(i), "mission " + (i + 1) + " unlocked before playing it");
+                gm.StartMission(i);
+                Time.timeScale = 6f;
+                yield return new WaitForSecondsRealtime(0.5f);
+                Check(gm.mission != null && gm.mission.index == i, "mission " + (i + 1) + " director running");
+                Check(gm.SaveCurrentGame(out _) && SaveStore.HasSave, "mission " + (i + 1) + " saved mid-mission");
+                if (i == 0) DriveLandfall();
+                else if (i == 1) yield return DriveHoldTheLine();
+                else yield return DriveFirstLight();
+                yield return WaitForEnd(30f);
+                Check(gm.state == GameState.Ended && gm.won, "mission " + (i + 1) + " (" + CampaignDefs.Missions[i].title + ") won; state " + gm.state + ", objectives " +
+                      (gm.mission != null ? ObjectiveStates(gm.mission) : "none"));
+                Check(gm.Progress.IsCompleted(i), "mission " + (i + 1) + " recorded as completed");
+                Check(!SaveStore.HasSave, "mission " + (i + 1) + ": its save slot is cleared after the win");
+                if (i + 1 < CampaignDefs.Missions.Count) Check(gm.Progress.IsUnlocked(i + 1), "mission " + (i + 2) + " unlocked after a win");
+                Debug.Log("RTS campaign test: mission " + (i + 1) + " ended " + (gm.won ? "in victory" : "in defeat") + " at game time " + World.I.elapsed.ToString("0"));
+                yield return new WaitForSecondsRealtime(0.5f);
+                gm.QuitToMenu();
+                yield return null;
+            }
+            Check(gm.scenario == ScenarioId.Holdout, "back in the menu the scenario choice is Holdout again, not " + gm.scenario);
+            gm.ReloadProgress();   // read it back from disk
+            Check(gm.Progress.CampaignComplete, "progress file says the campaign is complete");
+            Check(gm.Progress.HasBonus(2), "First Light bonus recorded");
+            Check(gm.Progress.BestTime(0) > 0f, "best time recorded");
+            Debug.Log(failures == 0 ? "RTS campaign test: PASS" : "RTS campaign test: FAIL (" + failures + " checks)");
+            if (failures > 0) Debug.LogError("RTS campaign test: FAIL");
+        }
+
+        // ---------- the save test ----------
+
+        struct Counts
+        {
+            public int units, buildings, resources, waveUnits, wave, explored, queued;
+            public float elapsed, ore, hp;
+            public string objectives, sample;
+        }
+
+        static Counts Count()
+        {
+            var gm = GameManager.I; var w = World.I;
+            var c = new Counts { elapsed = w.elapsed, ore = w.local.ore, objectives = gm.mission != null ? ObjectiveStates(gm.mission) : "" };
+            foreach (var u in w.units) if (u.alive) { c.units++; c.hp += u.hp; }
+            foreach (var b in w.buildings) if (b.alive) { c.buildings++; c.hp += b.hp; c.queued += b.queue.Count; }
+            foreach (var r in w.resources) if (!r.depleted) c.resources++;
+            if (gm.waves != null) { c.waveUnits = gm.waves.Remaining; c.wave = gm.waves.wave; }
+            foreach (var m in w.fog.ExploredMask()) c.explored += m;
+            // per-entity values, sorted so the order of the lists doesn't matter
+            var rows = new List<string>();
+            foreach (var u in w.units) if (u.alive) rows.Add("u " + u.def.id + " " + u.owner.id + " " + u.Pos.x.ToString("0.0") + "," + u.Pos.z.ToString("0.0") + " " + u.hp.ToString("0.0") + " " + u.carry);
+            foreach (var b in w.buildings) if (b.alive) rows.Add("b " + b.def.id + " " + b.owner.id + " " + b.cell + " " + b.hp.ToString("0.0") + " " + b.complete + " " + b.progress.ToString("0.00"));
+            foreach (var r in w.resources) if (!r.depleted) rows.Add("r " + r.type + " " + r.cell + " " + r.amount);
+            rows.Sort(System.StringComparer.Ordinal);
+            c.sample = string.Join("; ", rows);
+            return c;
+        }
+
+        IEnumerator SaveRoundTrip(string label, System.Action start, System.Action stage)
+        {
+            var gm = GameManager.I;
+            start();
+            Time.timeScale = 4f;
+            yield return new WaitForSecondsRealtime(4f);
+            stage?.Invoke();
+            Time.timeScale = 4f;
+            yield return new WaitForSecondsRealtime(2f);
+            gm.Pause();
+            var before = Count();
+            Check(gm.SaveCurrentGame(out var msg), label + ": save written (" + msg + ")");
+            gm.QuitToMenu();
+            yield return null;
+            Check(World.I == null, label + ": world cleared");
+            Check(gm.ContinueSavedGame(out msg), label + ": save loaded (" + msg + ")");
+            gm.Pause();
+            var after = Count();
+            Check(before.units == after.units, label + ": units " + before.units + " vs " + after.units);
+            Check(before.buildings == after.buildings, label + ": structures " + before.buildings + " vs " + after.buildings);
+            Check(before.resources == after.resources, label + ": resource nodes " + before.resources + " vs " + after.resources);
+            Check(Mathf.Abs(before.elapsed - after.elapsed) < 0.05f, label + ": game time " + before.elapsed + " vs " + after.elapsed);
+            Check(Mathf.Abs(before.ore - after.ore) < 0.5f, label + ": ore " + before.ore + " vs " + after.ore);
+            Check(Mathf.Abs(before.hp - after.hp) < 1f, label + ": total hit points " + before.hp + " vs " + after.hp);
+            Check(before.queued == after.queued, label + ": production queues " + before.queued + " vs " + after.queued);
+            Check(before.wave == after.wave && before.waveUnits == after.waveUnits, label + ": waves " + before.wave + "/" + before.waveUnits + " vs " + after.wave + "/" + after.waveUnits);
+            Check(before.objectives == after.objectives, label + ": objectives " + before.objectives + " vs " + after.objectives);
+            Check(before.sample == after.sample, label + ": per-entity type, owner, position, hp and progress match" + FirstDifference(before.sample, after.sample));
+            Check(after.explored >= before.explored, label + ": explored cells " + before.explored + " vs " + after.explored);
+            Debug.Log("RTS save test: " + label + ": " + after.units + " units, " + after.buildings + " structures, " + after.resources + " nodes, game time " + after.elapsed.ToString("0.0") + ", explored " + after.explored);
+            // keep playing a little to make sure the restored match runs
+            gm.Resume();
+            Time.timeScale = 4f;
+            yield return new WaitForSecondsRealtime(3f);
+            Check(gm.state == GameState.Playing || gm.state == GameState.Ended, label + ": restored match runs");
+            gm.QuitToMenu();
+            yield return null;
+        }
+
+        static string FirstDifference(string a, string b)
+        {
+            var x = a.Split(';'); var y = b.Split(';');
+            for (int i = 0; i < Mathf.Min(x.Length, y.Length); i++) if (x[i] != y[i]) return " (first difference: " + x[i].Trim() + " vs " + y[i].Trim() + ")";
+            return x.Length == y.Length ? "" : " (different counts)";
+        }
+
+        IEnumerator SaveTest()
+        {
+            var gm = GameManager.I;
+            failures = 0;
+            // missions 2 and 3 must be unlocked for their saves to load
+            gm.Progress.RecordVictory(0, 600f, false);
+            gm.Progress.RecordVictory(1, 600f, false);
+            yield return SaveRoundTrip("skirmish", () => { gm.scenario = ScenarioId.Skirmish; gm.StartGame(); }, () =>
+            {
+                // a queue and a structure under construction so both kinds get saved
+                var w = World.I; var hq = w.MainBase(w.local);
+                w.local.ore += 500;
+                hq.Enqueue(w.local.faction.WorkerDef, out _);
+                var worker = w.units.Find(u => u.owner == w.local && u.IsWorker);
+                var f = w.local.faction;
+                var cell = FreeCellNear(f.Building(f.supply), hq.Center + new Vector3(6, 0, 6));
+                if (cell.HasValue && !w.TryStartBuilding(worker, f.Building(f.supply), cell.Value, out var why)) Debug.Log("RTS save test: could not start a structure: " + why);
+            });
+            yield return SaveRoundTrip("holdout", () => { gm.scenario = ScenarioId.Holdout; gm.StartGame(); }, () => { gm.waves.nextWaveAt = World.I.elapsed; });
+            yield return SaveRoundTrip("Hold the Line", () => gm.StartMission(1), () =>
+            {
+                gm.waves.nextWaveAt = World.I.elapsed;
+                gm.mission.tracker.Complete("group");
+            });
+            yield return SaveRoundTrip("First Light", () => gm.StartMission(2), null);
+
+            // a campaign save for a mission that isn't unlocked (progress reset since) is refused
+            File.Delete(SaveStore.ProgressPath);
+            gm.ReloadProgress();
+            Check(SaveStore.HasSave && !gm.ContinueSavedGame(out var locked) && gm.state == GameState.Menu, "a save of a locked mission is refused");
+
+            // incompatible and broken saves are refused without a crash
+            var bad = new SaveGame { version = 999, scenario = "Skirmish" };
+            bad.players.Add(new PlayerSave());
+            SaveStore.WriteSave(bad, out _);
+            Check(!gm.ContinueSavedGame(out var why) && gm.state == GameState.Menu, "a save from another version is refused");
+            Debug.Log("RTS save test: version 999 refused with: " + why);
+            File.WriteAllText(SaveStore.SavePath, "{\"version\":1,\"scenario\":\"Skirm");
+            Check(!gm.ContinueSavedGame(out why) && gm.state == GameState.Menu, "a broken save is refused");
+            Debug.Log("RTS save test: broken file refused with: " + why);
+            Debug.Log(failures == 0 ? "RTS save test: PASS" : "RTS save test: FAIL (" + failures + " checks)");
+            if (failures > 0) Debug.LogError("RTS save test: FAIL");
+        }
+
+        // ---------- screenshots ----------
+
+        IEnumerator CampaignShots(string dir)
+        {
+            var gm = GameManager.I;
+            Directory.CreateDirectory(dir);
+            HUD.ShowCampaign();
+            yield return new WaitForSecondsRealtime(1.5f);
+            Shot(dir, "7-campaign");
+            yield return new WaitForSecondsRealtime(0.5f);
+            HUD.ShowBriefing(0);
+            yield return new WaitForSecondsRealtime(1f);
+            Shot(dir, "8-briefing");
+            yield return new WaitForSecondsRealtime(0.5f);
+            HUD.ShowMainMenu();
+            gm.StartMission(0);
+            yield return new WaitForSecondsRealtime(2f);
+            var w = World.I;
+            InputController.I.Select(w.units.Find(u => u.owner == w.local && u.IsWorker));
+            yield return new WaitForSecondsRealtime(1.5f);
+            Shot(dir, "9-mission-hint");
+            yield return new WaitForSecondsRealtime(0.5f);
+            Time.timeScale = 4f;
+            DriveLandfall();
+            yield return WaitForEnd(20f);
+            yield return new WaitForSecondsRealtime(1f);
+            Shot(dir, "10-debrief");
+            yield return new WaitForSecondsRealtime(1f);
+        }
+    }
+}

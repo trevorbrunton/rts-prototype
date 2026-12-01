@@ -3,7 +3,7 @@ using UnityEngine;
 namespace RTS
 {
     public enum GameState { Menu, Playing, Paused, Ended }
-    public enum ScenarioId { Skirmish, Holdout }
+    public enum ScenarioId { Skirmish, Holdout, Campaign }
     public enum Difficulty { Easy, Normal }
 
     /// <summary>
@@ -28,6 +28,24 @@ namespace RTS
         public WaveDirector waves;
         public Player enemy;
         float checkTimer;
+
+        // campaign and saving
+        public int missionIndex;
+        public MissionDirector mission;
+        CampaignProgress progress;
+        /// <summary>Campaign progress, loaded from disk the first time it's needed.</summary>
+        public CampaignProgress Progress
+        {
+            get
+            {
+                if (progress != null) return progress;
+                progress = SaveStore.LoadProgress(out var error);
+                if (error != null) Debug.LogWarning("RTS: campaign progress was reset: " + error);
+                return progress;
+            }
+        }
+        /// <summary>Forget the cached progress (after the save folder changes, in automated checks).</summary>
+        public void ReloadProgress() => progress = null;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -74,14 +92,47 @@ namespace RTS
         public FactionDef PlayerFaction => Factions.All[factionIndex];
         public FactionDef EnemyFaction => Factions.All[1 - factionIndex];
 
-        public void StartGame()
+        public void StartGame() => BeginMatch(null);
+
+        // what the main menu had selected before a campaign mission or a loaded game took over; QuitToMenu puts it back
+        (ScenarioId scenario, int faction, Difficulty difficulty, bool fog)? menuChoice;
+
+        void RememberMenuChoice() { if (menuChoice == null) menuChoice = (scenario, factionIndex, difficulty, fogEnabled); }
+
+        void RestoreMenuChoice()
+        {
+            if (menuChoice == null) return;
+            (scenario, factionIndex, difficulty, fogEnabled) = menuChoice.Value;
+            menuChoice = null;
+        }
+
+        /// <summary>Plays the current campaign mission again from the start (or restarts the scenario).</summary>
+        public void RetryMission()
+        {
+            if (mission != null) StartMission(mission.index);
+            else StartGame();
+        }
+
+        /// <summary>Starts a campaign mission (0-based). The menu's own scenario choice comes back on QuitToMenu.</summary>
+        public void StartMission(int index)
+        {
+            RememberMenuChoice();
+            scenario = ScenarioId.Campaign;
+            missionIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1);
+            BeginMatch(null);
+        }
+
+        /// <summary>Builds the current scenario; with a save, then replaces its contents with the saved match. Returns a warning or null.</summary>
+        string BeginMatch(SaveGame restore)
         {
             Time.timeScale = 1f;
             ClearWorld();
-            ai = null; waves = null; enemy = null; won = false;
-            var world = World.Create(scenario == ScenarioId.Skirmish ? 120 : 100, scenario == ScenarioId.Skirmish ? 120 : 100);
+            ai = null; waves = null; enemy = null; mission = null; won = false;
+            int size = Scenarios.MapSize(scenario, missionIndex);
+            var world = World.Create(size, size);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
-            else Scenarios.BuildHoldout(this, world);
+            else if (scenario == ScenarioId.Holdout) Scenarios.BuildHoldout(this, world);
+            else Scenarios.BuildMission(this, world, missionIndex);
             Scenarios.Decorate(world);
             Scenarios.BatchScenery();
             var owners = new System.Collections.Generic.List<(FactionDef, Color)>();
@@ -89,11 +140,67 @@ namespace RTS
             UI.Portraits.Prewarm(owners);
             world.fog = new FogOfWar(world) { enabled = fogEnabled };
             world.fog.Refresh();
+            string warning = restore != null ? MatchSnapshot.Restore(this, world, restore) : null;
             state = GameState.Playing;
             checkTimer = 2f;
             HUD.ClearMessages();
-            HUD.Message(objective);
+            HUD.Message(restore != null ? "Saved game loaded" : objective);
+            if (mission != null && mission.tracker.Current != null) HUD.Message("Objective: " + mission.tracker.Current.text);
+            if (warning != null) HUD.Message(warning);
             Audio.Music("Game");
+            return warning;
+        }
+
+        /// <summary>Saves the running match to the save slot.</summary>
+        public bool SaveCurrentGame(out string message)
+        {
+            if (World.I == null || (state != GameState.Playing && state != GameState.Paused)) { message = "Nothing to save."; return false; }
+            var save = MatchSnapshot.Capture(this, World.I);
+            if (SaveStore.WriteSave(save, out var error)) { message = "Game saved."; return true; }
+            message = "Could not save: " + error;
+            Debug.LogWarning("RTS: " + message);
+            return false;
+        }
+
+        /// <summary>Loads the save slot. An incompatible or broken save is reported, not loaded.</summary>
+        public bool ContinueSavedGame(out string message)
+        {
+            if (!SaveStore.TryReadSave(out var save, out message)) { Debug.LogWarning("RTS: saved game ignored: " + message); return false; }
+            return LoadGame(save, out message);
+        }
+
+        public bool LoadGame(SaveGame save, out string message)
+        {
+            System.Enum.TryParse(save.scenario, out ScenarioId sc);
+            int mi = sc == ScenarioId.Campaign ? CampaignDefs.IndexOf(save.missionId) : 0;
+            if (sc == ScenarioId.Campaign && !Progress.IsUnlocked(mi))
+            {
+                message = "That saved mission isn't unlocked in your campaign progress.";
+                return false;
+            }
+            RememberMenuChoice();
+            var prev = (scenario, missionIndex, factionIndex, difficulty, fogEnabled);
+            scenario = sc; missionIndex = mi; factionIndex = save.factionIndex;
+            difficulty = (Difficulty)Mathf.Clamp(save.difficulty, 0, System.Enum.GetValues(typeof(Difficulty)).Length - 1);
+            fogEnabled = save.fog;
+            try
+            {
+                message = BeginMatch(save) ?? "Saved game loaded.";
+                if (!string.IsNullOrEmpty(save.gameVersion) && save.gameVersion != Application.version)
+                {
+                    message += " (saved by build " + save.gameVersion + ")";
+                    Debug.Log("RTS: loaded a save from build " + save.gameVersion + " into build " + Application.version);
+                }
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("RTS: saved game could not be restored: " + e);
+                (scenario, missionIndex, factionIndex, difficulty, fogEnabled) = prev;
+                QuitToMenu();
+                message = "The saved game could not be restored.";
+                return false;
+            }
         }
 
         void ClearWorld()
@@ -126,6 +233,7 @@ namespace RTS
         {
             Time.timeScale = 1f;
             ClearWorld();
+            RestoreMenuChoice();
             state = GameState.Menu;
             Audio.Music("Menu");
         }
@@ -140,6 +248,22 @@ namespace RTS
             Time.timeScale = 0f;
         }
 
+        void FinishMission()
+        {
+            var w = World.I;
+            if (mission.Won)
+            {
+                float best = Progress.BestTime(mission.index);
+                mission.newBest = best < 0f || w.elapsed < best;
+                Progress.RecordVictory(mission.index, w.elapsed, mission.BonusEarned);
+                SaveStore.SaveProgress(Progress);
+                // a save of the mission just won has served its purpose; a save of anything else stays
+                if (SaveStore.TryReadSave(out var slot, out _) && slot.scenario == nameof(ScenarioId.Campaign) && slot.missionId == mission.def.id)
+                    SaveStore.DeleteSave();
+            }
+            End(mission.Won, mission.Detail);
+        }
+
         void Update()
         {
             if (state == GameState.Paused && Input.GetKeyDown(KeyCode.Escape)) { Resume(); return; }
@@ -147,6 +271,13 @@ namespace RTS
             float dt = Time.deltaTime;
             ai?.Tick(dt);
             waves?.Tick(dt);
+
+            if (mission != null)
+            {
+                mission.Tick(dt);
+                if (mission.Won || mission.Lost) FinishMission();
+                return;
+            }
 
             checkTimer -= dt;
             if (checkTimer > 0f) return;

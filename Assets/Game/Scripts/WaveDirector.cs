@@ -10,14 +10,20 @@ namespace RTS
         readonly Player raiders, target;
         readonly float sizeMultiplier;
         public int wave;
-        public readonly int totalWaves = 10;
+        public int totalWaves = 10;
         public float nextWaveAt = 75f;
-        const float Interval = 55f;
+        public float interval = 55f;
+        /// <summary>Extra multiplier on wave sizes (the campaign uses smaller waves).</summary>
+        public float sizeScale = 1f;
+        /// <summary>When set, waves march here instead of the target player's main base.</summary>
+        public Vector3? targetOverride;
+        /// <summary>The last wave brings one extra heavy unit.</summary>
+        public bool finalHeavy = true;
         float retarget;
         readonly List<Unit> alive = new List<Unit>();
 
-        static readonly string[] GateNames = { "west", "north", "east" };
-        readonly Vector3[] spawns;
+        public string[] gateNames = { "west", "north", "east" };
+        public Vector3[] spawns;
 
         public WaveDirector(World w, Player raiders, Player target, Difficulty diff)
         {
@@ -30,13 +36,19 @@ namespace RTS
         public int Remaining { get { alive.RemoveAll(u => u == null || !u.alive); return alive.Count; } }
         public bool Finished => wave >= totalWaves && Remaining == 0;
 
+        /// <summary>True if this unit belongs to a wave still being tracked.</summary>
+        public bool IsWaveUnit(Unit u) => alive.Contains(u);
+
+        /// <summary>Tracks a unit as part of the current wave (used when a saved game is restored).</summary>
+        public void Adopt(Unit u) { if (u != null && !alive.Contains(u)) alive.Add(u); }
+
         public void Tick(float dt)
         {
             if (wave < totalWaves && w.elapsed >= nextWaveAt)
             {
                 wave++;
                 SpawnWave(wave);
-                nextWaveAt += Interval;
+                nextWaveAt += interval;
             }
             retarget -= dt;
             if (retarget <= 0f)
@@ -50,10 +62,18 @@ namespace RTS
 
         Vector3 TargetPoint()
         {
+            if (targetOverride.HasValue) return targetOverride.Value;
             var hq = w.MainBase(target);
             if (hq != null) return hq.Center;
             foreach (var b in w.buildings) if (b.owner == target) return b.Center;
             return new Vector3(50, 0, 50);
+        }
+
+        /// <summary>Name of a spawn point for messages; gateNames should have one entry per spawn.</summary>
+        string GateName(int i)
+        {
+            Debug.Assert(gateNames != null && gateNames.Length == spawns.Length, "WaveDirector: gateNames and spawns differ in length");
+            return gateNames != null && i < gateNames.Length ? gateNames[i] : "gate " + (i + 1);
         }
 
         void SpawnWave(int n)
@@ -66,15 +86,16 @@ namespace RTS
                 else if (u.role == UnitRole.Raider) raider = u;
                 else if (u.role == UnitRole.Heavy) heavy = u;
             }
-            int lights = Mathf.RoundToInt((2 + n * 1.5f) * sizeMultiplier);
-            int raidersN = n >= 3 ? Mathf.RoundToInt((n - 2) * sizeMultiplier) : 0;
-            int heavies = n >= 5 ? Mathf.RoundToInt(((n - 3) / 2) * sizeMultiplier) : 0;
-            if (n == totalWaves) heavies += 1;
+            float scale = sizeMultiplier * sizeScale;
+            int lights = Mathf.Max(1, Mathf.RoundToInt((2 + n * 1.5f) * scale));
+            int raidersN = n >= 3 ? Mathf.RoundToInt((n - 2) * scale) : 0;
+            int heavies = n >= 5 ? Mathf.RoundToInt(((n - 3) / 2) * scale) : 0;
+            if (n == totalWaves && finalHeavy) heavies += 1;
 
             // early waves use one gate; later waves split across two
-            int gateA = (n - 1) % 3, gateB = n % 3;
-            bool split = n >= 6;
-            string from = split ? GateNames[gateA] + " and " + GateNames[gateB] : GateNames[gateA];
+            int gateA = (n - 1) % spawns.Length, gateB = n % spawns.Length;
+            bool split = n >= 6 && spawns.Length > 1;
+            string from = split ? GateName(gateA) + " and " + GateName(gateB) : GateName(gateA);
             HUD.Message("Wave " + n + " of " + totalWaves + " incoming from the " + from + "!");
             Audio.Sting(Alert.WaveIncoming);
             w.lastAlertPos = spawns[gateA];

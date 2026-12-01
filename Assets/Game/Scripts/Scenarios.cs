@@ -4,7 +4,7 @@ using UnityEngine;
 namespace RTS
 {
     /// <summary>Builds the two phase-1 scenarios in code: a 1v1 skirmish and a wave-defence holdout.</summary>
-    public static class Scenarios
+    public static partial class Scenarios
     {
         static readonly Color PlayerBlue = new Color(0.25f, 0.6f, 1f);
         static readonly Color EnemyRed = new Color(0.95f, 0.3f, 0.25f);
@@ -47,7 +47,7 @@ namespace RTS
             Expansion(w, new Vector2Int(78, 22), new Vector2(1, -1), 1400);
             Expansion(w, new Vector2Int(w.width - 82, w.height - 26), new Vector2(-1, 1), 1400);
 
-            gm.ai = new AIController(w, foe, me, gm.difficulty);
+            gm.ai = CreateAI(gm, w, foe, me);
             CameraRig.I.distance = 30f;
             CameraRig.I.JumpTo(new Vector3(18, 0, 20));
         }

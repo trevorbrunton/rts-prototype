@@ -13,6 +13,13 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 - **Two scenarios**
   - **Skirmish: Ridgeline.** 1v1 against a computer opponent on a mirrored 120×120 map with a central ridge, six expansions and two contested rich bases. Win by destroying every enemy structure.
   - **Holdout: Last Light.** Defend a walled compound with three gates against 10 growing raider waves. Win by surviving them all.
+- **Campaign: Chapter 1, "First Light".** Three linked missions on the shard Ashfall that teach the game, with a briefing before each and a debrief after. You command the Directorate.
+  - **Landfall:** select, move, gather ore and flux, build a Habitat and a Barracks, train Troopers. One objective at a time, each with a hint worded for mouse or touch.
+  - **Hold the Line:** a control group, a Sentry Turret, three Thornwild raids on the gate, then attack-move on their nest.
+  - **First Light:** take the gate core from the Thornwild and hold it while the lattice charges. The Thornwild hive guards the core and raids it, but never attacks the colony. Bonus for relighting the gate within 16 minutes.
+
+  Winning a mission unlocks the next. Progress and best times are kept between sessions.
+- **Saving:** Save game on the pause screen, Continue saved game on the main menu. Works in every scenario and mission. One save slot.
 - **Two placeholder factions**
   - **Directorate:** tough machines. Turrets reach 2 further.
   - **Thornwild:** a living swarm. Units and structures regenerate when out of combat.
@@ -51,6 +58,8 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 3. The first time it opens, Unity may say it changed **Active Input Handling** to "Both". If so, close and reopen Unity.
 4. Run **RTS > Set up project** from the menu bar. This creates `Assets/Game/Main.unity`, adds it to the build and includes the shaders phone builds need.
 5. Open `Assets/Game/Main.unity` and press **Play**. Pick a scenario, faction and difficulty, then press Start.
+
+**Saves:** the campaign progress (`campaign.json`) and the save slot (`savegame.json`) are JSON files in Unity's `Application.persistentDataPath` (on a Mac, `~/Library/Application Support/<company>/<product>/`). The save stores players' resources and stats, every unit (type, owner, position, health, simple order), every structure (cell, health, construction progress, production queue, rally point), resource nodes, the explored map, raid waves and mission objectives. Units come back idle, moving, attack-moving, holding, gathering or building; a direct attack becomes an attack-move. Missions, objectives and orders are stored by name, so an objective or order this build doesn't know is skipped (an unknown order loads as idle). The skirmish's computer opponent restarts its plan on top of its restored base. Saves carry a format version (currently 2), and a save of another version or a damaged file is refused with a message instead of being loaded. Files are written to a temporary file and swapped in, so a crash mid-save keeps the old save. If the progress file can't be read, it is copied to `campaign.bad.json` before fresh progress replaces it, and the Campaign screen says so. Winning a mission deletes a save of that mission; any other save stays.
 
 **Graphics:** the menu and pause screen have a Graphics setting: Auto, High or Low. Low turns off shadows, uses simpler meshes sooner and shows fewer particles. On phones it also renders the 3D view at 70% resolution, while the HUD stays at full resolution. Auto picks Low on phones with about 3 GB of memory or less.
 
@@ -96,7 +105,15 @@ To try the phone controls on your Mac, turn **Touch controls** on in the menu. T
 | `Building.cs` | Construction, production queues, rally points, turrets |
 | `ResourceNode.cs` | Ore crystals and flux vents |
 | `AIController.cs` | Computer opponent for the skirmish |
-| `WaveDirector.cs` | Raider waves for the holdout |
+| `Campaign/CampaignDefs.cs` | Mission briefings, objectives and hints |
+| `Campaign/Objectives.cs` | Objective state machine (one primary at a time, timed bonuses) |
+| `Campaign/CampaignProgress.cs` | Unlocks, best times and bonuses |
+| `Campaign/SaveFormat.cs` | Versioned save format, fog encoding and the save files |
+| `Campaign/MatchSnapshot.cs` | Captures the running match into a save and restores it |
+| `Campaign/MissionDirector.cs` | Runs a mission: objective conditions, the gate core charge, victory and defeat |
+| `Campaign/Scenarios.Missions.cs` | The three mission maps and the Gate 7 prop |
+| `UI/HUD.Campaign.cs` | Campaign select, briefing, debrief, mission hint, Save and Continue |
+| `WaveDirector.cs` | Raider waves for the holdout and the campaign |
 | `InputController.cs` | Mouse, keyboard and touch input, selection and orders |
 | `CommandCard.cs` | Which buttons the current selection offers |
 | `UI/HUD.cs` | All on-screen UI (uGUI built in code), minimap and health bars |
@@ -127,6 +144,10 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 | ![Menu](docs/screenshots/1-menu.png) | ![Skirmish](docs/screenshots/2-skirmish-early.png) |
 | **Battle** | **Holdout (Thornwild)** |
 | ![Battle](docs/screenshots/3-battle.png) | ![Holdout](docs/screenshots/4-holdout.png) |
+| **Campaign** | **Briefing** |
+| ![Campaign](docs/screenshots/7-campaign.png) | ![Briefing](docs/screenshots/8-briefing.png) |
+| **Mission hint** | **Debrief** |
+| ![Mission hint](docs/screenshots/9-mission-hint.png) | ![Debrief](docs/screenshots/10-debrief.png) |
 
 ## Automated checks
 
@@ -138,6 +159,12 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 - `-rts-shots DIR` saves the screenshots above.
 - `-rts-stress N` is a big-battle benchmark: N units per side fight in the open with the frame rate uncapped. It records 12 seconds and logs frame times and engine counters. The capture is taken mid-recording, so it adds one long frame.
 - `-rts-quality high|low` forces a graphics tier.
+- `-rts-start mission1|mission2|mission3` starts a campaign mission.
+- `-rts-campaigntest` plays each mission to victory by script and checks the unlocks and the progress file. It logs `RTS campaign test: PASS` or FAIL lines.
+- `-rts-savetest` saves, clears, loads and compares a skirmish, the holdout and two missions (counts, game time, resources, queues, waves, objectives, explored map, and each unit, structure and node by type, owner, position and health), then checks that a save of another version and a damaged save are refused. It logs `RTS save test: PASS` or FAIL lines.
+- `-rts-campaignshots DIR` saves screenshots of the campaign screens.
+
+The campaign hooks use a temporary save folder, never your own saves. `tools/verify.sh` runs both checks, a smoke test of mission 3, and the EditMode tests (`Assets/Game/Tests/EditMode`).
 - `-rts-touch on` turns on touch controls.
 - `-rts-abilitytest` uses every unit ability and researches both upgrade lines for both factions at 10x speed (or `-rts-fast N`), with the computer opponent switched off. It logs `RTS ability test: passed; ...` or an error for each failed check, then quits. `tools/verify.sh` runs it.
 - `-rts-dpi N` and `-rts-safe L,R,T,B` preview a phone's UI scale and notch insets in a desktop window.
