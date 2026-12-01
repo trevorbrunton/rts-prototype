@@ -21,7 +21,7 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void TheRavagerStaysTheFastestHardestHittingRaider()
+        public void TheRavagerOutrunsAndOutHitsTheSpiner()
         {
             var r = Thorn.Unit("ravager"); var l = Dir.Unit("lancer");
             Assert.Greater(r.speed, Thorn.Unit("spiner").speed);

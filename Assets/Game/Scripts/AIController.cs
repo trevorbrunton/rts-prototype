@@ -74,8 +74,9 @@ namespace RTS
         Building main;
         Vector3 homePos;
         int completeBases, pendingBases, queuedWorkers;
-        bool threat; Vector3 threatAt; float threatPower;
-        bool keepRebuildFunds;   // our only base is being overrun: keep a new main base's price in the bank
+        bool threat; Vector3 threatAt; float threatPower; int threatSupply;
+        bool overrun;            // our only base is being overrun (BaseRecovery.Overrun)
+        bool keepRebuildFunds;   // ...and no new base is underway yet: keep a new main base's price in the bank
         float armySeenAt = -999f, enemyBaseSeenAt = -999f;   // last time we saw enemy fighters, and looked at their base
 
         // map knowledge: every base site is public, what is on it is not
@@ -144,7 +145,8 @@ namespace RTS
             rally = homePos + Toward(homePos, MapCenter()) * 9f;
             FindThreat();
             Bookkeep(step);
-            keepRebuildFunds = BaseRecovery.KeepRebuildFunds(completeBases, threat, main.hp / Mathf.Max(1f, main.maxHp), threatPower, PowerNear(threatAt, profile.threatRadius + 6f));
+            overrun = BaseRecovery.Overrun(completeBases, threat, main.hp / Mathf.Max(1f, main.maxHp), threatPower, threatSupply, DefenceNear(threatAt, profile.threatRadius + 6f));
+            keepRebuildFunds = BaseRecovery.KeepRebuildFunds(overrun, pendingBases, expandSite >= 0);
 
             ManageWorkers();
             if (!keepRebuildFunds) { TrainWorkers(); ManageSupply(); }
@@ -241,6 +243,7 @@ namespace RTS
             }
             threat = n > 0;
             threatPower = tallyA.power;
+            threatSupply = tallyA.supply;
             if (threat) threatAt = sum / n;
         }
 
@@ -262,6 +265,15 @@ namespace RTS
         {
             float sum = 0f;
             foreach (var u in army) if (Unit.Dist2D(u.Pos, p) < r) sum += CombatMath.Power(u.def, u.hp);
+            return sum;
+        }
+
+        /// <summary>What defends a point: our army within r of it plus our finished turrets there.</summary>
+        float DefenceNear(Vector3 p, float r)
+        {
+            float sum = PowerNear(p, r);
+            foreach (var b in myBuildings)
+                if (b.complete && b.def.IsTurret && Unit.Dist2D(b.Center, p) < r) sum += CombatMath.TurretPower(b.def, b.hp, f.turretRangeBonus);
             return sum;
         }
 

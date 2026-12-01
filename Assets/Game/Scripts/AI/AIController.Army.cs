@@ -28,7 +28,7 @@ namespace RTS
             home.Clear();
             foreach (var u in army) if (!attackerSet.Contains(u) && !raiderSet.Contains(u) && !pulledSet.Contains(u)) home.Add(u);
 
-            plans.SetThreat(threat, now);
+            plans.SetThreat(threat, now, threatSupply);
             // the attack force fights (or retreats from) its own battle wherever it is, even while home is under attack
             if (plans.Plan == ArmyPlan.Attack) AttackTick();
             else if (plans.Plan == ArmyPlan.Retreat) RetreatTick();

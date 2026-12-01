@@ -84,7 +84,7 @@ namespace RTS
             if (!u.AbilityReady) return;
             float reach = AbilityRules.AttackRange(u.def, true);
             int inReach = 0;
-            foreach (var e in seenUnits) if (e.alive && e.EdgeDistance(u.Pos) - u.radius <= reach) inReach++;
+            foreach (var e in seenUnits) if (e.alive && AbilityAI.InAnchorReach(e.IsWorker, e.EdgeDistance(u.Pos) - u.radius, reach)) inReach++;
             foreach (var b in seenBuildings) if (b.alive && b.def.IsTurret && b.EdgeDistance(u.Pos) - u.radius <= reach) inReach++;
             bool attacking = attackerSet.Contains(u), raiding = raiderSet.Contains(u), pulledBack = pulledSet.Contains(u);
             bool moving = pulledBack || raiding || attacking && (retreating || Unit.Dist2D(u.Pos, attackCentre) > 7f);

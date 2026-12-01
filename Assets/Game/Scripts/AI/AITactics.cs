@@ -38,6 +38,10 @@ namespace RTS
         /// Anchor when holding ground (defending or in a standing fight) with enemies in anchored reach; unanchor when
         /// nothing is left in reach or the army is moving (an anchored unit can't follow, or retreat).
         /// </summary>
+        /// <summary>An enemy that counts toward anchoring: a fighter within anchored reach. Workers (a scout) never do.</summary>
+        public static bool InAnchorReach(bool isWorker, float edgeDistance, float reach) => !isWorker && edgeDistance <= reach;
+
+
         public static AnchorAction Anchor(bool anchored, int enemiesInAnchoredRange, bool holding, bool moving)
         {
             if (anchored) return enemiesInAnchoredRange == 0 || moving ? AnchorAction.Unanchor : AnchorAction.Keep;
