@@ -1,0 +1,325 @@
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace RTS.Tests
+{
+    /// <summary>
+    /// The Seamkin (story step 3b): the third faction, its original names, Phasing, resonance fields and the
+    /// three-faction match setup. Unit behaviour is checked in a small edit-mode world stepped by hand.
+    /// </summary>
+    public class SeamkinTests
+    {
+        static FactionDef S => Factions.Seamkin;
+
+        [TearDown]
+        public void CleanUp()
+        {
+            if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
+            LogAssert.ignoreFailingMessages = false;
+        }
+
+        /// <summary>A 40x40 world with the Seamkin in slot 0 and the Compact in slot 1, both seeing by their own vision.</summary>
+        static World NewWorld()
+        {
+            // building units removes primitive colliders with Destroy, which Unity reports as an error outside play mode
+            LogAssert.ignoreFailingMessages = true;
+            if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
+            var w = World.Create(40, 40);
+            w.AddPlayer("Seamkin", Factions.Seamkin, Color.magenta, false);
+            w.AddPlayer("Compact", Factions.Compact, Color.blue, false);
+            return w;
+        }
+
+        static void Step(Unit u, float seconds, float dt = 0.05f)
+        {
+            for (float t = 0f; t < seconds - 1e-4f; t += dt) u.Step(dt);
+        }
+
+        // ---------- faction data ----------
+
+        [Test]
+        public void TheSeamkinAreTheThirdFaction()
+        {
+            Assert.AreEqual(3, Factions.All.Length);
+            Assert.AreSame(S, Factions.All[2], "slot 2: saves and the menu store the faction by index");
+            Assert.AreEqual("seamkin", S.id);
+            Assert.AreEqual("The Seamkin", S.name);
+            Assert.AreSame(S, Factions.ById("seamkin"));
+        }
+
+        [Test]
+        public void TheRosterIsSmallAndComplete()
+        {
+            CollectionAssert.AreEquivalent(new[] { "carder", "thrum", "purl", "bourdon" }, S.units.Keys);
+            CollectionAssert.AreEquivalent(new[] { "quietfold", "sounding_post", "tenter", "belfry", "knell" }, S.buildings.Keys);
+            Assert.AreEqual("carder", S.worker);
+            Assert.AreEqual("quietfold", S.hq);
+            Assert.AreEqual("sounding_post", S.supply);
+            Assert.AreEqual("tenter", S.barracks);
+            Assert.AreEqual("belfry", S.foundry);
+            Assert.AreEqual("knell", S.turret);
+            Assert.AreEqual("belfry", S.researchAt);
+            Assert.LessOrEqual(S.buildMenu.Count, 5, "the worker card holds Attack, Stop, the ability and five structures");
+        }
+
+        [Test]
+        public void SeamkinUseOnlyModelsAlreadyInTheProject()
+        {
+            foreach (var u in S.units.Values) StringAssert.StartsWith("Models/", u.model, u.id);
+            foreach (var b in S.buildings.Values)
+                if (b.model != null) StringAssert.StartsWith("Models/", b.model, b.id);
+            foreach (var u in S.units.Values) Assert.IsTrue(u.modelTint.HasValue, u.id + " is tinted so it reads as Seamkin");
+        }
+
+        /// <summary>Terms from well-known games, and the hive-mind, swarm and psionic tropes the outline rules out.</summary>
+        static readonly string[] Banned =
+        {
+            "creep", "warp", "blink", "psi", "psionic", "psychic", "brood", "hive", "overmind", "nexus", "pylon", "swarm",
+            "zerg", "protoss", "tyranid", "zealot", "templar", "spawning", "larva", "queen", "mind", "telepath", "gateway",
+        };
+
+        static IEnumerable<string> AllText(FactionDef f)
+        {
+            yield return f.name; yield return f.tagline; yield return f.traitText;
+            yield return f.weapons.name; yield return f.weapons.description; yield return f.armor.name; yield return f.armor.description;
+            foreach (var u in f.units.Values) { yield return u.id; yield return u.name; yield return u.description; yield return u.ability.name; yield return u.ability.description; }
+            foreach (var b in f.buildings.Values) { yield return b.id; yield return b.name; yield return b.description; }
+        }
+
+        [Test]
+        public void SeamkinNamesAvoidBorrowedTerms()
+        {
+            foreach (var text in AllText(S))
+                foreach (var word in Banned)
+                    Assert.IsFalse(Regex.IsMatch(text, @"\b" + word + @"\w*", RegexOptions.IgnoreCase), "\"" + text + "\" uses \"" + word + "\"");
+        }
+
+        [Test]
+        public void SeamkinNamesDontRepeatAnotherFactionsNames()
+        {
+            var taken = new HashSet<string>();
+            foreach (var f in new[] { Factions.Compact, Factions.Drift })
+            {
+                foreach (var u in f.units.Values) { taken.Add(u.name); taken.Add(u.ability.name); }
+                foreach (var b in f.buildings.Values) taken.Add(b.name);
+            }
+            foreach (var u in S.units.Values) { CollectionAssert.DoesNotContain(taken, u.name); CollectionAssert.DoesNotContain(taken, u.ability.name); }
+            foreach (var b in S.buildings.Values) CollectionAssert.DoesNotContain(taken, b.name);
+        }
+
+        [Test]
+        public void OneSeamkinUnitCanPhase()
+        {
+            var phasers = new List<UnitDef>();
+            foreach (var u in S.units.Values) if (u.ability.kind == AbilityKind.Phase) phasers.Add(u);
+            Assert.AreEqual(1, phasers.Count);
+            var a = phasers[0].ability;
+            Assert.AreEqual(AbilityTargeting.Point, a.targeting);
+            Assert.Greater(a.duration, 1f, "a few seconds in the Seam");
+            Assert.Less(a.duration, 6f);
+            Assert.Greater(a.cooldown, a.duration, "it can't stay in the Seam");
+            Assert.Greater(a.range, 4f);
+            Assert.GreaterOrEqual(a.multiplier, 1f, "moves at least as fast while phased");
+            foreach (var f in new[] { Factions.Compact, Factions.Drift })
+                foreach (var u in f.units.Values) Assert.AreNotEqual(AbilityKind.Phase, u.ability.kind, u.id);
+        }
+
+        [Test]
+        public void OnlyTheSeamkinMainBaseAndSupplyProjectFields()
+        {
+            Assert.Greater(S.Building(S.hq).fieldRadius, 0f);
+            Assert.Greater(S.Building(S.supply).fieldRadius, 0f);
+            Assert.Greater(S.fieldDamageBonus, 0f);
+            Assert.Greater(S.fieldRegenPercent, 0f);
+            foreach (var f in new[] { Factions.Compact, Factions.Drift })
+            {
+                foreach (var b in f.buildings.Values) Assert.AreEqual(0f, b.fieldRadius, b.id);
+                Assert.AreEqual(1f, FieldRules.DamageFactor(f, true), 1e-4, f.id + " gets nothing from a field");
+            }
+        }
+
+        [Test]
+        public void SoundingPostsSlowlyTurnDebrisIntoOre()
+        {
+            Assert.Greater(S.Building(S.supply).resonanceOre, 0f);
+            Assert.Less(S.Building(S.supply).resonanceOre, 1f, "a trickle, not a second economy");
+            foreach (var f in Factions.All)
+                foreach (var b in f.buildings.Values)
+                    if (b.id != S.supply) Assert.AreEqual(0f, b.resonanceOre, b.id);
+        }
+
+        // ---------- Phasing ----------
+
+        [Test]
+        public void PhaseEndIsCappedAndStaysOnTheMap()
+        {
+            var end = AbilityRules.PhaseEnd(new Vector3(10, 0, 10), new Vector3(30, 0, 10), 8f, 40, 40);
+            Assert.AreEqual(18f, end.x, 1e-3); Assert.AreEqual(10f, end.z, 1e-3);
+            var near = AbilityRules.PhaseEnd(new Vector3(10, 0, 10), new Vector3(12, 0, 11), 8f, 40, 40);
+            Assert.AreEqual(12f, near.x, 1e-3); Assert.AreEqual(11f, near.z, 1e-3);
+            var edge = AbilityRules.PhaseEnd(new Vector3(2, 0, 2), new Vector3(-10, 0, 2), 8f, 40, 40);
+            Assert.GreaterOrEqual(edge.x, 0.5f);
+        }
+
+        [Test]
+        public void APhasedUnitIsUntargetable()
+        {
+            var w = NewWorld();
+            var purl = w.SpawnUnit(S.Unit("purl"), w.players[0], new Vector3(10, 0, 10));
+            var picket = w.SpawnUnit(Factions.Compact.Unit("picket"), w.players[1], new Vector3(12, 0, 10));
+            w.RefreshVisionNow();
+            Assert.IsTrue(w.IsValidTarget(picket, purl), "visible and targetable before phasing");
+            Assert.AreSame(purl, w.FindNearestEnemy(picket, 20f));
+
+            Assert.IsTrue(purl.TryUseAbility(new Vector3(16, 0, 10), out var why), why);
+            Assert.IsTrue(purl.Phased);
+            Assert.IsFalse(purl.Targetable);
+            Assert.IsFalse(w.IsValidTarget(picket, purl), "no attacks on a phased unit");
+            Assert.IsNull(w.FindNearestEnemy(picket, 20f), "auto-acquire skips it");
+            Assert.IsFalse(w.CanSee(w.players[1], purl), "enemies lose sight of it");
+            Assert.IsTrue(w.CanSee(w.players[0], purl), "its owner still sees it");
+            float hp = purl.hp;
+            purl.TakeDamage(30f, picket);
+            Assert.AreEqual(hp, purl.hp, 1e-4, "damage already on its way (shots, splash) does nothing");
+            purl.ApplyStun(2f);
+            Assert.IsFalse(purl.Stunned, "nothing reaches into the Seam");
+        }
+
+        [Test]
+        public void APhasedUnitCannotAttack()
+        {
+            var w = NewWorld();
+            var purl = w.SpawnUnit(S.Unit("purl"), w.players[0], new Vector3(10, 0, 10));
+            var picket = w.SpawnUnit(Factions.Compact.Unit("picket"), w.players[1], new Vector3(11.2f, 0, 10));
+            picket.HoldPosition();
+            w.RefreshVisionNow();
+            Assert.IsTrue(purl.TryUseAbility(new Vector3(10.5f, 0, 10.5f), out var why), why);
+            purl.Attack(picket);   // an order given in the Seam waits until it re-emerges
+            float hp = picket.hp;
+            Step(purl, S.Unit("purl").ability.duration * 0.8f);
+            Assert.IsTrue(purl.Phased);
+            Assert.AreEqual(hp, picket.hp, 1e-4, "no attacks from inside the Seam");
+            Assert.IsFalse(purl.CanUseAbility(out _), "can't phase again while phased");
+        }
+
+        [Test]
+        public void APhasedUnitReemergesAtItsTargetAndRecharges()
+        {
+            var w = NewWorld();
+            var a = S.Unit("purl").ability;
+            var purl = w.SpawnUnit(S.Unit("purl"), w.players[0], new Vector3(10, 0, 10));
+            var to = new Vector3(10 + a.range - 1f, 0, 10);
+            Assert.IsTrue(purl.TryUseAbility(to, out var why), why);
+            Assert.AreEqual(a.cooldown, purl.AbilityCooldownLeft, 1e-4);
+            Assert.IsFalse(purl.TryUseAbility(to, out why));
+            StringAssert.StartsWith("Recharging", why);
+            Step(purl, a.duration + 0.2f);
+            Assert.IsFalse(purl.Phased, "re-emerged after " + a.duration + "s");
+            Assert.IsTrue(purl.Targetable);
+            Assert.Less(Unit.Dist2D(purl.Pos, to), 0.5f, "re-emerged where it was sent");
+            Assert.Greater(purl.AbilityCooldownLeft, 0f, "still recharging");
+            Step(purl, a.cooldown);
+            Assert.IsTrue(purl.AbilityReady, "ready again after the cooldown");
+        }
+
+        [Test]
+        public void PhasingFartherThanItsRangeStopsAtTheRange()
+        {
+            var w = NewWorld();
+            var a = S.Unit("purl").ability;
+            var purl = w.SpawnUnit(S.Unit("purl"), w.players[0], new Vector3(5, 0, 20));
+            Assert.IsTrue(purl.TryUseAbility(new Vector3(39, 0, 20), out var why), why);
+            Step(purl, a.duration + 0.2f);
+            Assert.LessOrEqual(Unit.Dist2D(purl.Pos, new Vector3(5, 0, 20)), a.range + 0.6f);
+        }
+
+        // ---------- resonance fields ----------
+
+        [Test]
+        public void FieldsCoverTheirRadiusOnlyWhenComplete()
+        {
+            var w = NewWorld();
+            var hqDef = S.Building(S.hq);
+            var hq = w.SpawnBuilding(hqDef, w.players[0], new Vector2Int(5, 5), true);
+            float r = hqDef.fieldRadius;
+            Assert.IsTrue(w.InField(w.players[0], hq.Center + new Vector3(r - 0.5f, 0, 0)));
+            Assert.IsFalse(w.InField(w.players[0], hq.Center + new Vector3(r + 0.5f, 0, 0)));
+            Assert.IsFalse(w.InField(w.players[1], hq.Center), "a field helps only its owner");
+            var site = w.SpawnBuilding(S.Building(S.supply), w.players[0], new Vector2Int(30, 30), false);
+            Assert.IsFalse(w.InField(w.players[0], site.Center), "not while it is being built");
+        }
+
+        [Test]
+        public void SeamkinFightHarderAndMendInsideTheirFields()
+        {
+            var w = NewWorld();
+            var hqDef = S.Building(S.hq);
+            var hq = w.SpawnBuilding(hqDef, w.players[0], new Vector2Int(5, 5), true);
+            var inside = w.SpawnUnit(S.Unit("thrum"), w.players[0], hq.Center + new Vector3(3.5f, 0, 0));
+            var outside = w.SpawnUnit(S.Unit("thrum"), w.players[0], hq.Center + new Vector3(hqDef.fieldRadius + 4f, 0, 4f));
+            inside.Step(0.01f); outside.Step(0.01f);
+            Assert.IsTrue(inside.InField);
+            Assert.IsFalse(outside.InField);
+            Assert.AreEqual(outside.Damage * (1f + S.fieldDamageBonus), inside.Damage, 1e-3);
+            inside.hp = outside.hp = 20f;
+            Step(inside, 2f); Step(outside, 2f);
+            Assert.Greater(inside.hp, 20f, "mends inside the field");
+            Assert.AreEqual(20f, outside.hp, 1e-4, "weak outside: no mending");
+        }
+
+        // ---------- three-faction setup ----------
+
+        [Test]
+        public void SkirmishSidesCanBeAnyTwoFactions()
+        {
+            var go = new GameObject("test gm");
+            var gm = go.AddComponent<GameManager>();
+            for (int a = 0; a < 3; a++)
+                for (int b = 0; b < 3; b++)
+                {
+                    gm.factionIndex = a; gm.enemyFactionIndex = b;
+                    Assert.AreSame(Factions.All[a], gm.PlayerFaction);
+                    Assert.AreSame(Factions.All[b], gm.EnemyFaction);
+                }
+            Object.DestroyImmediate(go);
+        }
+
+        [Test]
+        public void SelfPlayCoversEveryFactionPairing()
+        {
+            Assert.AreEqual(1, SelfPlaySetup.DefaultOpponent(0), "the Compact still meets the Drift by default");
+            Assert.AreEqual(0, SelfPlaySetup.DefaultOpponent(1));
+            Assert.AreEqual(0, SelfPlaySetup.DefaultOpponent(2));
+            Assert.AreEqual((2, 0), SelfPlaySetup.Sides(2, 0, 0));
+            Assert.AreEqual((0, 2), SelfPlaySetup.Sides(2, 0, 1), "sides swap every other match");
+            Assert.AreEqual((2, 0), SelfPlaySetup.Sides(2, 0, 2));
+            var pairs = SelfPlaySetup.Pairings(false);
+            CollectionAssert.AreEquivalent(new[] { (0, 1), (0, 2), (1, 2) }, pairs);
+            Assert.AreEqual(6, SelfPlaySetup.Pairings(true).Count, "with mirrors");
+            Assert.AreEqual(2, SelfPlaySetup.ClampFaction(7));
+            Assert.AreEqual(0, SelfPlaySetup.ClampFaction(-1));
+        }
+
+        // ---------- AI ----------
+
+        [Test]
+        public void AIPhasesOutWhenLowAndHurt()
+        {
+            Assert.IsTrue(AbilityAI.ShouldPhaseEscape(20f, 100f, 2));
+            Assert.IsFalse(AbilityAI.ShouldPhaseEscape(20f, 100f, 0), "nothing to escape from");
+            Assert.IsFalse(AbilityAI.ShouldPhaseEscape(80f, 100f, 3), "healthy units stay in the fight");
+        }
+
+        [Test]
+        public void AIPhasesOntoRangedUnitsItCanReach()
+        {
+            Assert.IsTrue(AbilityAI.ShouldPhaseDive(6f, 1.3f, 9f, true));
+            Assert.IsFalse(AbilityAI.ShouldPhaseDive(6f, 1.3f, 9f, false), "only onto ranged units");
+            Assert.IsFalse(AbilityAI.ShouldPhaseDive(1.5f, 1.3f, 9f, true), "already in reach");
+            Assert.IsFalse(AbilityAI.ShouldPhaseDive(14f, 1.3f, 9f, true), "too far");
+        }
+    }
+}

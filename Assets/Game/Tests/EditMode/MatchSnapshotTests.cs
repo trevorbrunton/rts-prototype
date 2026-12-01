@@ -147,6 +147,62 @@ namespace RTS.Tests
             Assert.AreEqual(w.units.Count - 1, w2.units.Count, "unknown type and bad owner left out");
         }
 
+        static World SeamkinWorld()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
+            var w = World.Create(40, 40);
+            w.AddPlayer("A", Factions.Seamkin, Color.magenta, true);
+            w.AddPlayer("B", Factions.Compact, Color.red, false);
+            return w;
+        }
+
+        [Test]
+        public void APhasedUnitIsSavedAndComesBackPhased()
+        {
+            var w = SeamkinWorld();
+            var me = w.players[0];
+            var purl = w.SpawnUnit(Factions.Seamkin.Unit("purl"), me, new Vector3(10f, 0, 10f));
+            var other = w.SpawnUnit(Factions.Seamkin.Unit("purl"), me, new Vector3(20f, 0, 20f));
+            Assert.IsTrue(purl.TryUseAbility(new Vector3(16f, 0, 12f), out var why), why);
+            purl.Step(0.5f);
+            float left = purl.PhaseTimeLeft, cd = purl.AbilityCooldownLeft;
+            Vector3 to = purl.PhaseTarget, at = purl.Pos;
+            Assert.Greater(left, 0f);
+            var save = RoundTrip(w);
+
+            var w2 = SeamkinWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
+            var back = w2.units.Find(u => Unit.Dist2D(u.Pos, at) < 0.01f);
+            Assert.IsNotNull(back, "the phased unit is restored where it was in the Seam");
+            Assert.IsTrue(back.Phased);
+            Assert.IsFalse(back.Targetable);
+            Assert.AreEqual(left, back.PhaseTimeLeft, 1e-3);
+            Assert.AreEqual(to.x, back.PhaseTarget.x, 1e-3); Assert.AreEqual(to.z, back.PhaseTarget.z, 1e-3);
+            Assert.AreEqual(cd, back.AbilityCooldownLeft, 1e-3, "the recharge is saved too");
+            var still = w2.units.Find(u => u != back);
+            Assert.IsFalse(still.Phased);
+            Assert.AreEqual(0f, still.AbilityCooldownLeft, 1e-4);
+            back.Step(left + 0.1f);
+            Assert.IsFalse(back.Phased, "re-emerges after the rest of its time");
+        }
+
+        [Test]
+        public void SavedPhaseLongerThanTheAbilityAllowsIsCut()
+        {
+            var w = SeamkinWorld();
+            var purl = w.SpawnUnit(Factions.Seamkin.Unit("purl"), w.players[0], new Vector3(10f, 0, 10f));
+            var save = RoundTrip(w);
+            save.units[0].phaseLeft = 999f; save.units[0].phaseX = 500f; save.units[0].phaseZ = -40f; save.units[0].abilityCd = 999f;
+            var w2 = SeamkinWorld();
+            MatchSnapshot.Restore(gm, w2, save);
+            var back = w2.units[0];
+            var a = Factions.Seamkin.Unit("purl").ability;
+            Assert.LessOrEqual(back.PhaseTimeLeft, a.duration);
+            Assert.LessOrEqual(back.AbilityCooldownLeft, a.cooldown);
+            Assert.That(back.PhaseTarget.x, Is.InRange(0f, 40f)); Assert.That(back.PhaseTarget.z, Is.InRange(0f, 40f));
+        }
+
         [Test]
         public void OrderNamesAreWrittenNotNumbers()
         {
