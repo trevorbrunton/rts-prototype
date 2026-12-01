@@ -104,17 +104,21 @@ namespace RTS
             return go;
         }
 
+        /// <summary>Resource colours used by crystals, vents, carried cargo and sparkles.</summary>
+        public static readonly Color OreColor = new Color(0.35f, 0.85f, 1f);
+        public static readonly Color FluxColor = new Color(0.6f, 1f, 0.35f);
+
         public static Color Darken(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, c.a);
     }
 
     /// <summary>
-    /// Short-lived visual effects: shot tracers, hit flashes and command markers.
+    /// Short-lived visual effects: shot tracers and command markers.
     /// Pooled: finished effects are switched off and reused, so big battles don't create and destroy
     /// hundreds of objects a second.
     /// </summary>
     public class Effect : MonoBehaviour
     {
-        enum Kind { Tracer, Burst, Marker }
+        enum Kind { Tracer, Marker }
 
         float life, age;
         Vector3 startScale, endScale;
@@ -159,7 +163,7 @@ namespace RTS
                 e.kind = k; e.line = lr;
                 return e;
             }
-            go = GameObject.CreatePrimitive(k == Kind.Burst ? PrimitiveType.Sphere : PrimitiveType.Cylinder);
+            go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             Object.Destroy(go.GetComponent<Collider>());
             go.transform.SetParent(PoolRoot, false);
             var eff = go.AddComponent<Effect>();
@@ -184,17 +188,6 @@ namespace RTS
             e.line.SetPosition(0, from); e.line.SetPosition(1, to);
             e.line.sharedMaterial = Visuals.Unlit(c);
             e.life = 0.08f;
-        }
-
-        public static void Burst(Vector3 pos, float size, Color c, float life = 0.35f)
-        {
-            var e = Take(Kind.Burst);
-            e.transform.position = pos;
-            e.color = c; e.life = life;
-            e.startScale = Vector3.one * size * 0.3f;
-            e.endScale = Vector3.one * size;
-            e.transform.localScale = e.startScale;
-            e.mat.color = new Color(c.r, c.g, c.b, 0.7f);
         }
 
         public static void Marker(Vector3 pos, Color c)

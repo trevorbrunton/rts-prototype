@@ -92,7 +92,12 @@ namespace RTS
                 if (best == null || b.queue.Count < best.queue.Count) best = b;
             }
             if (best == null) return;
-            if (!best.Enqueue(udef, out var reason)) { HUD.Message(reason); Audio.Sting(Alert.NotEnough); }
+            if (!best.Enqueue(udef, out var reason))
+            {
+                HUD.Message(reason);
+                // the "not enough" sting only for missing resources; a full queue or a supply block gets the plain error click
+                if (reason != null && reason.StartsWith("Not enough")) Audio.Sting(Alert.NotEnough); else Audio.UI(Sfx.Error);
+            }
         }
 
         public static void Press(CommandButton b)

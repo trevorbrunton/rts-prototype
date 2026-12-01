@@ -32,6 +32,7 @@ namespace RTS
             cam.fieldOfView = 42f;
             cam.nearClipPlane = 0.5f;
             cam.farClipPlane = 400f;
+            cam.allowDynamicResolution = true;   // the Low tier renders the world at 70% on phones (QualityTier.ApplyRenderScale)
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.04f, 0.05f, 0.08f);
             Apply();
@@ -147,11 +148,15 @@ namespace RTS
             cam.transform.rotation = Quaternion.Euler(pitch, 0f, 0f);
         }
 
-        /// <summary>Ground footprint of the view, for the minimap frame.</summary>
+        readonly Vector3[] corners = new Vector3[4];
+        readonly Vector2[] screenCorners = new Vector2[4];
+
+        /// <summary>Ground footprint of the view. Returns the same array every call (no allocation); copy it if you keep it.</summary>
         public Vector3[] ViewCorners()
         {
-            var pts = new Vector3[4];
-            Vector2[] screen = { new Vector2(0, 0), new Vector2(Screen.width, 0), new Vector2(Screen.width, Screen.height), new Vector2(0, Screen.height) };
+            var pts = corners;
+            var screen = screenCorners;
+            screen[0] = new Vector2(0, 0); screen[1] = new Vector2(Screen.width, 0); screen[2] = new Vector2(Screen.width, Screen.height); screen[3] = new Vector2(0, Screen.height);
             for (int i = 0; i < 4; i++)
             {
                 if (!ScreenToGround(screen[i], out pts[i]))

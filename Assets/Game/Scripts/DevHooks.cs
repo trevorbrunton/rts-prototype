@@ -4,7 +4,8 @@ using UnityEngine;
 namespace RTS
 {
     /// <summary>
-    /// Command-line hooks for automated checks of a built player. They do nothing unless the flags are given.
+    /// Command-line hooks for automated checks of a built player. They do nothing unless the flags are given,
+    /// and they are only added in the editor and development builds (see GameManager).
     ///   -rts-start skirmish|holdout   start that scenario straight away
     ///   -rts-faction 0|1              pick the player's faction
     ///   -rts-fast N                   run the simulation N times faster (for smoke tests)
@@ -25,24 +26,29 @@ namespace RTS
             return null;
         }
 
+        static int IntArg(string s, int fallback) => int.TryParse(s, out var v) ? v : fallback;
+
+        static float FloatArg(string s, float fallback) =>
+            float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : fallback;
+
         IEnumerator Start()
         {
             var gm = GameManager.I;
             string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
-            if (start == null && shots == null && quit == null && stress == null && Arg("-rts-touch") == null) { Destroy(this); yield break; }
+            if (start == null && shots == null && quit == null && stress == null && Arg("-rts-touch") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null) { Destroy(this); yield break; }
             if (Arg("-rts-touch") != null) gm.touchMode = Arg("-rts-touch") == "on";
             var insets = Arg("-rts-safe");
             if (insets != null)
             {
-                var v = System.Array.ConvertAll(insets.Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
+                var v = System.Array.ConvertAll(insets.Split(','), x => FloatArg(x, 0f));
                 UI.SafeAreaFit.DebugInsets = new Vector4(v[0], v[1], v[2], v[3]);
             }
-            if (Arg("-rts-dpi") != null) HUD.DebugDpi = float.Parse(Arg("-rts-dpi"), System.Globalization.CultureInfo.InvariantCulture);
+            if (Arg("-rts-dpi") != null) HUD.DebugDpi = FloatArg(Arg("-rts-dpi"), 0f);
             var quality = Arg("-rts-quality");
             if (quality != null) QualityTier.Force(quality == "low" ? Tier.Low : Tier.High);
-            if (stress != null) { yield return StressTest(int.Parse(stress), Arg("-rts-stress-shot")); yield break; }
-            if (fac != null) gm.factionIndex = Mathf.Clamp(int.Parse(fac), 0, 1);
-            if (quit != null) StartCoroutine(QuitAfter(float.Parse(quit, System.Globalization.CultureInfo.InvariantCulture)));
+            if (stress != null) { yield return StressTest(IntArg(stress, 100), Arg("-rts-stress-shot")); yield break; }
+            if (fac != null) gm.factionIndex = Mathf.Clamp(IntArg(fac, 0), 0, 1);
+            if (quit != null) StartCoroutine(QuitAfter(FloatArg(quit, 20f)));
 
             if (shots != null)
             {
@@ -77,11 +83,12 @@ namespace RTS
                         // the folded touch HUD with nothing selected
                         yield return new WaitForSecondsRealtime(0.3f);
                         InputController.I.ClearSelection();
+                        bool userFold = HUD.FoldPref;   // put the player's own setting back afterwards
                         HUD.SetFolded(true);
                         yield return new WaitForSecondsRealtime(0.5f);
                         Shot(shots, "6-folded");
                         yield return new WaitForSecondsRealtime(0.3f);
-                        HUD.SetFolded(false);
+                        HUD.SetFolded(userFold);
                     }
                     yield return new WaitForSecondsRealtime(0.5f);
                     gm.Pause();
@@ -99,7 +106,7 @@ namespace RTS
             {
                 gm.scenario = start == "holdout" ? ScenarioId.Holdout : ScenarioId.Skirmish;
                 gm.StartGame();
-                float speed = fast != null ? float.Parse(fast, System.Globalization.CultureInfo.InvariantCulture) : 1f;
+                float speed = fast != null ? FloatArg(fast, 1f) : 1f;
                 Time.timeScale = speed;
                 Battle();
                 // open and close the pause screen once so its UI is exercised too
@@ -126,13 +133,14 @@ namespace RTS
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
             StressBattle(perSide);
+            int unitsAtStart = World.I.units.Count;
             yield return new WaitForSecondsRealtime(2f);
             PerfMonitor.I.StartRecording();
             yield return new WaitForSecondsRealtime(5f);
             if (shotPath != null) yield return ShotRoutine(shotPath);
             yield return new WaitForSecondsRealtime(7f);
             Debug.Log("RTS stress test (" + perSide + " per side, " + Screen.width + "x" + Screen.height + ", " + QualityTier.Current + "): " + PerfMonitor.I.StopRecording() +
-                      "; units alive " + World.I.units.Count + "\nRTS stress counters: " + PerfMonitor.I.CounterSummary());
+                      "; units at start " + unitsAtStart + ", at end " + World.I.units.Count + "\nRTS stress counters: " + PerfMonitor.I.CounterSummary());
             Application.Quit();
         }
 

@@ -4,19 +4,28 @@ using UnityEngine;
 namespace RTS.UI
 {
     /// <summary>
-    /// Icons for units and structures: the def's icon texture when it has one, otherwise a small portrait
-    /// rendered once from its model. Returns null when neither exists, and the UI shows the name instead.
+    /// Icons for units and structures: a small portrait rendered once from the model. Returns null when there is no model, and the UI shows the name instead.
     /// </summary>
     public static class Portraits
     {
         const int Size = 128;
         const int Layer = 31;
-        static readonly Dictionary<string, Sprite> cache = new Dictionary<string, Sprite>();
+        static readonly Dictionary<(object def, Color32 owner), Sprite> cache = new Dictionary<(object, Color32), Sprite>();
         static Camera cam;
         static Light light;
 
-        public static Sprite For(UnitDef d, Color owner) => Get("u:" + d.id + ColorKey(owner), d.icon, d.model, d.modelYaw, owner);
-        public static Sprite For(BuildingDef d, Color owner) => Get("b:" + d.id + ColorKey(owner), d.icon, d.model, d.modelYaw, owner);
+        public static Sprite For(UnitDef d, Color owner) => Get(d, d.model, d.modelYaw, owner);
+        public static Sprite For(BuildingDef d, Color owner) => Get(d, d.model, d.modelYaw, owner);
+
+        /// <summary>Renders every unit and structure icon for these factions up front, so the HUD never stalls mid-game.</summary>
+        public static void Prewarm(IEnumerable<(FactionDef faction, Color color)> owners)
+        {
+            foreach (var (f, c) in owners)
+            {
+                foreach (var u in f.units.Values) For(u, c);
+                foreach (var b in f.buildings.Values) For(b, c);
+            }
+        }
 
         public static Sprite For(Entity e)
         {
@@ -25,13 +34,12 @@ namespace RTS.UI
             return null;
         }
 
-        static string ColorKey(Color c) => ((Color32)c).GetHashCode().ToString();
 
-        static Sprite Get(string key, string icon, string model, float yaw, Color owner)
+        static Sprite Get(object def, string model, float yaw, Color owner)
         {
+            var key = (def, (Color32)owner);
             if (cache.TryGetValue(key, out var s)) return s;
-            Texture2D tex = Art.Texture(icon);
-            if (tex == null && Art.Prefab(model) != null) tex = Render(model, yaw, owner);
+            Texture2D tex = Art.Prefab(model) != null ? Render(model, yaw, owner) : null;
             s = tex != null ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f) : null;
             cache[key] = s;
             return s;

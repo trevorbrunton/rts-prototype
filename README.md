@@ -37,7 +37,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 4. Run **RTS > Set up project** from the menu bar. This creates `Assets/Game/Main.unity`, adds it to the build and includes the shaders phone builds need.
 5. Open `Assets/Game/Main.unity` and press **Play**. Pick a scenario, faction and difficulty, then press Start.
 
-**Graphics:** the menu and pause screen have a Graphics setting: Auto, High or Low. Low turns off shadows, uses simpler meshes sooner, shows fewer particles and, on phones, renders at 70% resolution. Auto picks Low on phones with under about 4 GB of memory.
+**Graphics:** the menu and pause screen have a Graphics setting: Auto, High or Low. Low turns off shadows, uses simpler meshes sooner and shows fewer particles. On phones it also renders the 3D view at 70% resolution, while the HUD stays at full resolution. Auto picks Low on phones with about 3 GB of memory or less.
 
 **Fold-away HUD (touch):** Hide HUD (top right) folds the selection panel, command card and quick buttons into one slim bar: Army, Idle and Show HUD. Selecting something opens the controls until the selection is empty again. Pressing Hide HUD during that keeps them closed for that selection. The choice is remembered between sessions.
 
@@ -139,7 +139,7 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 | After, High | 2.97 ms | 4.40 ms | 2.69 M | 0.38 ms |
 | After, Low | 2.35 ms | 3.70 ms | 0.56 M | 0.39 ms |
 
-A phone CPU is several times slower than this Mac, so these numbers show the relative gain, not phone frame rates.
+A phone CPU is several times slower than this Mac, so these numbers show the relative gain, not phone frame rates. On desktop, Low doesn't include the 70% render scale, which only applies on phones.
 
 Build a development player with `-executeMethod RTS.EditorTools.BuildTools.BuildMac -rts-out <path>`.
 

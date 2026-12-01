@@ -61,15 +61,20 @@ namespace RTS
             return list;
         }
 
+        /// <summary>Goes up whenever the player changes the selection (not when a selected unit dies).</summary>
+        public static int SelectionVersion { get; private set; }
+
         public void ClearSelection()
         {
             if (W == null) return;
+            SelectionVersion++;
             foreach (var e in W.selection) if (e != null) e.SetSelected(false);
             W.selection.Clear();
         }
 
         public void Select(IEnumerable<Entity> items, bool add = false)
         {
+            SelectionVersion++;
             if (!add) ClearSelection();
             foreach (var e in items)
             {
@@ -147,7 +152,7 @@ namespace RTS
             if (e.owner == W.local && (ctrl || doubleClick)) { SelectSameTypeOnScreen(e, shift); return; }
             if (shift && e.owner == W.local && OwnSelectionOnly())
             {
-                if (W.selection.Contains(e)) { W.selection.Remove(e); e.SetSelected(false); }
+                if (W.selection.Contains(e)) { W.selection.Remove(e); e.SetSelected(false); SelectionVersion++; }
                 else Select(new[] { e }, true);
                 return;
             }
@@ -534,7 +539,7 @@ namespace RTS
         // ---------- Picking ----------
 
         /// <summary>Screen DPI, or a guess from the screen height when the platform doesn't report one.</summary>
-        static float Dpi => HUD.DebugDpi > 0f ? HUD.DebugDpi : Screen.dpi > 0f ? Screen.dpi : 96f * Mathf.Max(1f, Screen.height / 720f);
+        static float Dpi => HUD.DebugDpi > 0f ? HUD.DebugDpi : Screen.dpi > 0f ? Screen.dpi : (Application.isMobilePlatform ? 160f : 96f * Mathf.Max(1f, Screen.height / 720f));
 
         /// <summary>A finger must move about 2 mm before a touch counts as a drag, so taps on high-density phones stay taps.</summary>
         static float DragThresholdPx => Mathf.Max(14f, Dpi * 0.08f);

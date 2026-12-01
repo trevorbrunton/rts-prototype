@@ -28,7 +28,7 @@ namespace RTS
             var n = go.AddComponent<ResourceNode>();
             n.type = type; n.cell = cell; n.amount = amount;
             var art = Art.Spawn(type == ResourceType.Ore ? Theme.OreModel : Theme.FluxModel, go.transform,
-                type == ResourceType.Ore ? new Vector2(1.0f, 1.0f) : new Vector2(1.7f, 1.7f), type == ResourceType.Ore ? 1.3f : 0.5f, Random.Range(0f, 360f), type == ResourceType.Ore ? new Color(0.35f, 0.8f, 1f) : (Color?)null);
+                type == ResourceType.Ore ? new Vector2(1.0f, 1.0f) : new Vector2(1.7f, 1.7f), type == ResourceType.Ore ? 1.3f : 0.5f, Random.Range(0f, 360f), type == ResourceType.Ore ? Visuals.OreColor : (Color?)null);
             if (art != null)
             {
                 n.model = art;
@@ -43,14 +43,14 @@ namespace RTS
             }
             else if (type == ResourceType.Ore)
             {
-                var m = Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, 0.45f, 0), new Vector3(0.75f, 0.9f, 0.75f), Visuals.Lit(new Color(0.35f, 0.85f, 1f)));
+                var m = Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, 0.45f, 0), new Vector3(0.75f, 0.9f, 0.75f), Visuals.Lit(Visuals.OreColor));
                 m.transform.localRotation = Quaternion.Euler(0, Random.Range(0f, 90f), 12f);
                 n.model = m.transform;
                 n.modelBase = m.transform.localScale;
             }
             else
             {
-                var m = Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.25f, 0), new Vector3(1.6f, 0.25f, 1.6f), Visuals.Lit(new Color(0.55f, 1f, 0.35f)));
+                var m = Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.25f, 0), new Vector3(1.6f, 0.25f, 1.6f), Visuals.Lit(Visuals.FluxColor));
                 Visuals.Prim(PrimitiveType.Sphere, go.transform, new Vector3(0, 0.55f, 0), new Vector3(0.8f, 0.5f, 0.8f), Visuals.Lit(new Color(0.85f, 1f, 0.5f)));
                 n.model = m.transform;
                 n.radius = 0.9f;
@@ -82,7 +82,7 @@ namespace RTS
             ventTimer -= Time.deltaTime;
             if (ventTimer > 0f) return;
             ventTimer = Random.Range(1.2f, 2.4f);
-            Fx.Play(FxType.Sparkle, Pos + Vector3.up * 0.5f, new Color(0.6f, 1f, 0.35f), 1f, 3);
+            Fx.Play(FxType.Sparkle, Pos + Vector3.up * 0.5f, Visuals.FluxColor, 1f, 3);
         }
 
         void Deplete()

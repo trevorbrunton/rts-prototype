@@ -187,7 +187,7 @@ namespace RTS
             {
                 bool show = carry > 0;
                 if (carryVisual.activeSelf != show) carryVisual.SetActive(show);
-                if (show) carryVisual.GetComponent<Renderer>().sharedMaterial = Visuals.Lit(carryType == ResourceType.Ore ? new Color(0.35f, 0.85f, 1f) : new Color(0.6f, 1f, 0.35f));
+                if (show) carryVisual.GetComponent<Renderer>().sharedMaterial = Visuals.Lit(carryType == ResourceType.Ore ? Visuals.OreColor : Visuals.FluxColor);
             }
         }
 
@@ -292,7 +292,7 @@ namespace RTS
                     carry = gatherNode.Take();
                     if (carry > 0)
                     {
-                        Fx.Play(FxType.Sparkle, nodePos + Vector3.up * 0.6f, carryType == ResourceType.Ore ? new Color(0.35f, 0.85f, 1f) : new Color(0.6f, 1f, 0.35f));
+                        Fx.Play(FxType.Sparkle, nodePos + Vector3.up * 0.6f, carryType == ResourceType.Ore ? Visuals.OreColor : Visuals.FluxColor);
                         if (owner == World.I.local) Audio.Play(Sfx.Mine, nodePos);
                     }
                     if (carry > 0) { order = OrderType.ReturnCargo; path = null; }
@@ -317,7 +317,7 @@ namespace RTS
                 if (carryType == ResourceType.Ore) { owner.ore += amount; owner.oreGathered += amount; }
                 else { owner.flux += amount; owner.fluxGathered += amount; }
                 carry = 0; path = null; moving = false;
-                Fx.Play(FxType.Sparkle, Pos + Vector3.up * 0.8f, carryType == ResourceType.Ore ? new Color(0.35f, 0.85f, 1f) : new Color(0.6f, 1f, 0.35f), 1f, 4);
+                Fx.Play(FxType.Sparkle, Pos + Vector3.up * 0.8f, carryType == ResourceType.Ore ? Visuals.OreColor : Visuals.FluxColor, 1f, 4);
                 if (gatherNode == null || gatherNode.depleted) gatherNode = World.I.FindNearestResource(Pos, lastGatherType, 16f);
                 order = gatherNode != null ? OrderType.Gather : OrderType.Idle;
             }

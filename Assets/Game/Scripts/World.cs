@@ -274,7 +274,15 @@ namespace RTS
         }
 
         // spatial hash for crowding: units are bucketed into 2x2 cells so each unit only checks its neighbours
-        const float BucketSize = 2f;
+        /// <summary>Bucket size for the crowding hash: at least the largest possible overlap distance (two of the biggest unit radii).</summary>
+        static readonly float BucketSize = ComputeBucketSize();
+
+        static float ComputeBucketSize()
+        {
+            float maxR = 0f;
+            foreach (var f in Factions.All) foreach (var u in f.units.Values) maxR = Mathf.Max(maxR, u.radius);
+            return Mathf.Max(2f, maxR * 2f);
+        }
         int[] bucketHead, bucketNext;
         int bucketW, bucketH;
 
