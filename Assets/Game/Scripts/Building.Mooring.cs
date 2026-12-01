@@ -51,7 +51,8 @@ namespace RTS
             if (!CanCastOff(out reason)) return false;
             World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 0);
             adrift = true; hasMoorSite = false; settleLeft = 0f;
-            driftTo = Reachable(Center);
+            // its own footprint was valid ground, so if nothing near it counts as reachable now it simply stays put
+            driftTo = Reachable(Center) ?? ClampToMap(Center);
             // other players have to see it again to know where it is now
             if (World.I.local != owner) seenByLocal = false;
             UpdateModel();
@@ -61,27 +62,32 @@ namespace RTS
 
         /// <summary>
         /// Sends a hulk toward a point, or the nearest point to it where ground troops can stand under it (Reachable).
-        /// Drops any mooring site it had.
+        /// Drops any mooring site it had. Refused (false, nothing changes) if there is no such point near it, e.g. deep
+        /// inside a sealed rock pocket.
         /// </summary>
-        public void DriftTo(Vector3 p)
+        public bool DriftTo(Vector3 p)
         {
-            if (!adrift) return;
-            driftTo = Reachable(p);
+            if (!adrift) return false;
+            var to = Reachable(p);
+            if (to == null) return false;
+            driftTo = to.Value;
             hasMoorSite = false;
+            return true;
         }
 
         /// <summary>Room (cells) a stopping point must open onto, so it isn't a pocket in the rocks.</summary>
         const int ReachRoom = 20;
 
-        /// <summary>
-        /// A hulk still counts as a structure for victory, so it may only stop where melee units can get under it: its
-        /// centre on open ground (not rock, not another structure) joined to the rest of the map. Returns
-        /// <paramref name="p"/> (kept on the map) if that holds, else the nearest cell centre that does.
-        /// </summary>
         /// <summary>Open now, with room around it, and on the main ground (not a sealed rock pocket, however large).</summary>
         static bool CanStopAt(MapGrid grid, Vector2Int c) => !grid.IsBlocked(c) && grid.HasWayOut(c, ReachRoom) && grid.OnMainGround(c);
 
-        Vector3 Reachable(Vector3 p)
+        /// <summary>
+        /// A hulk still counts as a structure for victory, so it may only stop where melee units can get under it: its
+        /// centre on open ground (not rock, not another structure) joined to the rest of the map. Returns
+        /// <paramref name="p"/> (kept on the map) if that holds, else the nearest cell centre within 24 cells that does,
+        /// else null.
+        /// </summary>
+        Vector3? Reachable(Vector3 p)
         {
             var w = World.I;
             var grid = w.grid;
@@ -103,7 +109,7 @@ namespace RTS
                     }
                 if (bestD < float.MaxValue) return best;
             }
-            return p;   // nowhere open nearby (a map of solid rock): leave it where it was sent
+            return null;   // nowhere open nearby (deep in a sealed pocket, or solid rock): the caller keeps what it had
         }
 
         Vector3 ClampToMap(Vector3 p)

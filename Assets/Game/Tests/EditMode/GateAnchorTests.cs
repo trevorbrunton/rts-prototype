@@ -294,6 +294,36 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void ALoadedWorkerWalkingIntoTheGateHidesItsCargoForTheWholeTrip()
+        {
+            // CodeRabbit on PR #7: entering through Transit inside Step hid the cargo cube, then the carry refresh at the
+            // end of the same Step showed it again for the whole trip
+            var w = NewWorld();
+            var me = w.players[0];
+            var a = w.SpawnBuilding(Gate, me, new Vector2Int(5, 5), true);
+            w.SpawnBuilding(Gate, me, new Vector2Int(32, 32), true);
+            var rigger = w.SpawnUnit(C.WorkerDef, me, new Vector3(10f, 0, 6f));
+            rigger.carry = 5; rigger.carryType = ResourceType.Ore;
+            rigger.Step(0.05f);
+            var cube = CargoCube(rigger);
+            Assert.IsNotNull(cube, "a worker has a cargo cube");
+            Assert.IsTrue(cube.activeSelf, "shown while carrying");
+            rigger.Transit(a);
+            for (int i = 0; i < 400 && !rigger.InGate; i++) Step(w, 0.05f);
+            Assert.IsTrue(rigger.InGate, "it walked into the gate");
+            Assert.IsFalse(cube.activeSelf, "hidden on the Step it went in");
+            Step(w, GateTuning.TransitDelay * 0.5f);
+            Assert.IsTrue(rigger.InGate);
+            Assert.IsFalse(cube.activeSelf, "and for the rest of the trip");
+        }
+
+        static GameObject CargoCube(Unit u)
+        {
+            var f = typeof(Unit).GetField("carryVisual", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            return f?.GetValue(u) as GameObject;
+        }
+
+        [Test]
         public void AnEnemyCannotUseYourAnchors()
         {
             var w = NewWorld();
