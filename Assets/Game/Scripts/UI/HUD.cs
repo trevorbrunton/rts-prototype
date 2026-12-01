@@ -1237,11 +1237,16 @@ namespace RTS
             endStats.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(840, 120), new Vector2(0, -210));
             endStats.lineSpacing = 1.2f;
             var again = UIKit.Button(p, "Again", "Play again", gm.StartGame, 30);
-            again.Rt.Place(new Vector2(0.5f, 0), new Vector2(390, 90), new Vector2(-200, 40)); again.SetOn(true);
+            again.Rt.Place(new Vector2(0.5f, 0), new Vector2(270, 90), new Vector2(-280, 40)); again.SetOn(true);
+            endCheckpoint = UIKit.Button(p, "Checkpoint", "From checkpoint", () => gm.RetryFromCheckpoint(), 28);
+            endCheckpoint.Rt.Place(new Vector2(0.5f, 0), new Vector2(270, 90), new Vector2(0, 40));
+            BestFit(endCheckpoint.label, 14);
             var back = UIKit.Button(p, "Back", "Back to menu", gm.QuitToMenu, 30);
-            back.Rt.Place(new Vector2(0.5f, 0), new Vector2(390, 90), new Vector2(200, 40));
+            back.Rt.Place(new Vector2(0.5f, 0), new Vector2(270, 90), new Vector2(280, 40));
             end.SetActive(false);
         }
+
+        UIKit.Btn endCheckpoint;
 
         void RefreshEnd(GameManager gm)
         {
@@ -1250,6 +1255,9 @@ namespace RTS
             endTitle.text = gm.endTitle.ToUpperInvariant();
             endTitle.color = gm.won ? new Color(0.55f, 1f, 0.65f) : new Color(1f, 0.55f, 0.5f);
             endDetail.text = gm.endDetail;
+            bool cp = !gm.won && gm.HasCheckpoint;
+            SetActive(endCheckpoint.bg.gameObject, cp);
+            if (cp) endCheckpoint.SetText("From checkpoint (" + gm.checkpointLabel.Replace("Checkpoint: ", "") + ")");
             if (me != null)
             {
                 int mins = Mathf.FloorToInt(w.elapsed / 60f), secs = Mathf.FloorToInt(w.elapsed % 60f);

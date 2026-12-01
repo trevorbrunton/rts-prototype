@@ -38,6 +38,12 @@ namespace RTS
         // campaign and saving
         public int missionIndex;
         public MissionDirector mission;
+        /// <summary>The last checkpoint of the running mission or holdout, kept in memory (null: none yet).</summary>
+        public SaveGame checkpoint;
+        public string checkpointLabel = "";
+        CheckpointClock checkpointClock;
+        bool resumingCheckpoint;
+        public bool HasCheckpoint => checkpoint != null && (scenario == ScenarioId.Campaign || scenario == ScenarioId.Holdout);
         CampaignProgress progress;
         /// <summary>Campaign progress, loaded from disk the first time it's needed.</summary>
         public CampaignProgress Progress
@@ -173,6 +179,10 @@ namespace RTS
             world.fog = new FogOfWar(world) { enabled = fogEnabled };
             world.fog.Refresh();
             string warning = restore != null ? MatchSnapshot.Restore(this, world, restore) : null;
+            // checkpoints: a fresh match or an ordinary load starts with none; resuming one keeps it and counts on from its step
+            if (!resumingCheckpoint) { checkpoint = null; checkpointLabel = ""; }
+            checkpointClock = new CheckpointClock(resumingCheckpoint ? CheckpointStep() : -1);
+            resumingCheckpoint = false;
             state = GameState.Playing;
             checkTimer = 2f;
             HUD.ClearMessages();
@@ -181,6 +191,32 @@ namespace RTS
             if (warning != null) HUD.Message(warning);
             Audio.Music("Game");
             return warning;
+        }
+
+        /// <summary>The step a checkpoint marks: primary objectives done in a mission, the wave in the holdout, else 0.</summary>
+        int CheckpointStep() =>
+            mission != null ? mission.tracker.PrimaryDoneCount : scenario == ScenarioId.Holdout && waves != null ? waves.wave : 0;
+
+        void MarkCheckpoint()
+        {
+            if (World.I == null || scenario == ScenarioId.Skirmish) return;
+            checkpoint = MatchSnapshot.Capture(this, World.I);
+            checkpointLabel = mission != null ? CheckpointClock.MissionLabel(mission.tracker.Current != null ? mission.tracker.Current.text : "the last step")
+                                              : CheckpointClock.HoldoutLabel(waves.wave);
+            HUD.Message(checkpointLabel);
+        }
+
+        /// <summary>Plays the match again from its last checkpoint (the defeat screens' button).</summary>
+        public bool RetryFromCheckpoint()
+        {
+            if (!HasCheckpoint) return false;
+            var cp = checkpoint;
+            resumingCheckpoint = true;
+            bool ok = LoadGame(cp, out var message);
+            resumingCheckpoint = false;
+            if (ok) { checkpoint = cp; HUD.Message(checkpointLabel); }
+            else HUD.Message(message);
+            return ok;
         }
 
         /// <summary>Saves the running match to the save slot.</summary>
@@ -305,6 +341,7 @@ namespace RTS
             ai?.Tick(dt);
             waves?.Tick(dt);
 
+            if (checkpointClock != null && checkpointClock.Advanced(CheckpointStep())) MarkCheckpoint();
             if (mission != null)
             {
                 mission.Tick(dt);
