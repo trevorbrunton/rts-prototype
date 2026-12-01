@@ -60,7 +60,7 @@ Step 3a turned the two placeholder factions into the outline's factions: the Dir
 
 ## Models (no new art in this step)
 
-The project keeps only the CC0 models it uses, so there was little to reassign. The unused Quaternius `Dino` (the Ravager's model) was removed.
+The project keeps only the CC0 models it uses, so there was little to reassign. The Quaternius `Dino` (the Ravager's model) is unused on this branch but kept: story-3b gives it to the Seamkin Purl.
 
 | Unit or structure | Model | Note |
 |---|---|---|
