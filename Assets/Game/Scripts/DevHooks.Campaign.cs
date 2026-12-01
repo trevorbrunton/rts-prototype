@@ -6,6 +6,86 @@ using UnityEngine;
 namespace RTS
 {
     /// <summary>
+    /// The campaign and save tests' save folders, one per process ("rts-devhooks-saves-PID" in temporaryCachePath, with
+    /// an owner file holding the process's start time). Each run deletes its own on exit and, at start, those whose
+    /// process is confirmed gone: no process has the PID, or the PID now belongs to a process started at another time.
+    /// A folder whose owner can't be confirmed gone is kept, however long it has been idle.
+    /// </summary>
+    public static class TempSaveFolders
+    {
+        public const string Prefix = "rts-devhooks-saves-";
+        public const string OwnerFile = "owner.txt";
+        /// <summary>From ProcessStartTicks: the process is running but its start time can't be read.</summary>
+        public const long StartUnknown = 0;
+        /// <summary>Start times read this close together are the same process.</summary>
+        const long SameStart = System.TimeSpan.TicksPerSecond;
+
+        /// <summary>
+        /// One of our test folders, not ours, whose process is confirmed gone. <paramref name="processStart"/>: a PID's
+        /// start time in UTC ticks, null if no such process, StartUnknown if it can't be read. <paramref name="recorded"/>:
+        /// the start time in the folder's owner file (null: none).
+        /// </summary>
+        public static bool IsStale(string folderName, int myPid, System.Func<int, long?> processStart, long? recorded)
+        {
+            if (!folderName.StartsWith(Prefix, System.StringComparison.Ordinal)) return false;
+            if (!int.TryParse(folderName.Substring(Prefix.Length), out int pid) || pid == myPid) return false;
+            long? start = processStart(pid);
+            if (start == null) return true;                                     // no such process
+            if (recorded == null || start.Value == StartUnknown) return false;  // can't tell: keep it
+            return System.Math.Abs(start.Value - recorded.Value) > SameStart;    // the PID was reused
+        }
+
+        /// <summary>Deletes the stale test folders under root; returns how many went.</summary>
+        public static int Prune(string root, int myPid, System.Func<int, long?> processStart)
+        {
+            if (!Directory.Exists(root)) return 0;
+            int removed = 0;
+            foreach (var dir in Directory.GetDirectories(root, Prefix + "*"))
+                if (IsStale(Path.GetFileName(dir), myPid, processStart, ReadOwner(dir)) && Delete(dir)) removed++;
+            return removed;
+        }
+
+        /// <summary>Creates the folder and records its owner's start time (nothing recorded when that is unknown).</summary>
+        public static void Claim(string dir, long startTicks)
+        {
+            Directory.CreateDirectory(dir);
+            if (startTicks != StartUnknown) File.WriteAllText(Path.Combine(dir, OwnerFile), startTicks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>The owner start time recorded in the folder, or null.</summary>
+        public static long? ReadOwner(string dir)
+        {
+            try
+            {
+                string f = Path.Combine(dir, OwnerFile);
+                if (File.Exists(f) && long.TryParse(File.ReadAllText(f).Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long t)) return t;
+            }
+            catch (System.Exception) { }   // unreadable: treated as no record, so the folder is kept unless its PID is gone
+            return null;
+        }
+
+        public static bool Delete(string dir)
+        {
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); return true; }
+            catch (System.Exception e) { Debug.LogWarning("RTS: could not remove " + dir + ": " + e.Message); return false; }
+        }
+
+        /// <summary>A process's start time in UTC ticks; null when there is no such process, StartUnknown when it can't be read.</summary>
+        public static long? ProcessStartTicks(int pid)
+        {
+            System.Diagnostics.Process p;
+            try { p = System.Diagnostics.Process.GetProcessById(pid); }
+            catch (System.ArgumentException) { return null; }   // no such process
+            catch (System.Exception) { return StartUnknown; }
+            using (p)
+            {
+                try { return p.HasExited ? (long?)null : p.StartTime.ToUniversalTime().Ticks; }
+                catch (System.Exception) { return StartUnknown; }
+            }
+        }
+    }
+
+    /// <summary>
     /// Headless checks for the campaign and saving (see the flags in DevHooks.cs). Each logs one
     /// "RTS campaign test: PASS" / "RTS save test: PASS" line, or Debug.LogError lines starting with FAIL, then quits.
     /// </summary>
@@ -18,9 +98,14 @@ namespace RTS
         /// <summary>Points the save slot and progress file at a fresh temporary folder.</summary>
         static void UseTempSaves()
         {
-            string dir = Path.Combine(Application.temporaryCachePath, "rts-devhooks-saves");
-            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
-            catch (System.Exception e) { Debug.LogWarning("RTS: could not clear " + dir + ": " + e.Message); }
+            // one folder per process: every build of the game shares temporaryCachePath, and test runs from other checkouts
+            // (or parallel runs) must never see or delete each other's saves
+            int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+            TempSaveFolders.Prune(Application.temporaryCachePath, pid, TempSaveFolders.ProcessStartTicks);
+            string dir = Path.Combine(Application.temporaryCachePath, TempSaveFolders.Prefix + pid);
+            TempSaveFolders.Delete(dir);
+            TempSaveFolders.Claim(dir, TempSaveFolders.ProcessStartTicks(pid) ?? TempSaveFolders.StartUnknown);
+            Application.quitting += () => TempSaveFolders.Delete(dir);
             SaveStore.Directory = dir;
             GameManager.I.ReloadProgress();
         }

@@ -59,10 +59,19 @@ namespace RTS
 
         // ---------- Spawning ----------
 
-        public Unit SpawnUnit(UnitDef def, Player owner, Vector3 pos)
+        /// <summary>
+        /// Puts a unit on the map. <paramref name="trained"/>: it came out of production, so it counts in units built
+        /// (scenario spawns such as the starting workers, waves and restored saves don't).
+        /// </summary>
+        public Unit SpawnUnit(UnitDef def, Player owner, Vector3 pos, bool trained = false)
         {
             var u = Unit.Create(def, owner, pos);
-            owner.unitsBuilt++;
+            if (trained)
+            {
+                owner.unitsBuilt++;
+                owner.builtByType.TryGetValue(def.id, out var n);
+                owner.builtByType[def.id] = n + 1;
+            }
             if (owner != local) u.SetVisible(false);
             return u;
         }

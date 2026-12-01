@@ -15,6 +15,7 @@ namespace RTS
         readonly HashSet<Unit> pulledSet = new HashSet<Unit>();
         int attackSupply;
         float nextRaid, raidStarted;
+        readonly IdleClock homeIdle = new IdleClock();
         Vector3 attackTarget, raidPoint;
 
         void AddAttacker(Unit u) { if (attackerSet.Add(u)) attackers.Add(u); }
@@ -27,30 +28,37 @@ namespace RTS
             home.Clear();
             foreach (var u in army) if (!attackerSet.Contains(u) && !raiderSet.Contains(u) && !pulledSet.Contains(u)) home.Add(u);
 
-            plans.SetThreat(threat);
+            plans.SetThreat(threat, now, threatSupply);
             // the attack force fights (or retreats from) its own battle wherever it is, even while home is under attack
             if (plans.Plan == ArmyPlan.Attack) AttackTick();
             else if (plans.Plan == ArmyPlan.Retreat) RetreatTick();
 
-            if (threat) { Defend(); return; }
+            if (threat) { Defend(); homeIdle.Reset(); return; }
 
             // building up: gather at the rally point, attack when ready
             tallyB.Clear();
-            int supply = 0;
-            foreach (var u in home) { tallyB.Add(u.def, u.hp); supply += u.def.supply; }
+            int supply = 0, idle = 0;
+            foreach (var u in home) { tallyB.Add(u.def, u.hp); supply += u.def.supply; if (u.IsIdle || u.order == OrderType.Hold) idle++; }
+            float idleFor = homeIdle.Update(now, plans.Plan == ArmyPlan.Build && home.Count > 0 && idle * 2 >= home.Count);
             bool maxed = me.supplyUsed >= Player.MaxSupply - 4;
             // known turrets count too, at part weight: the attack may meet them or may hit an outlying base
             float enemyKnown = enemyArmy.power + enemyDefences.power * profile.defenceWeight;
             bool ready = maxed && supply >= 10 || RetreatLogic.ReadyToAttack(tallyB.power, enemyKnown, supply, attackSupply, profile.attackPowerRatio);
-            // don't attack on old news: look at their base first (unless maxed out, or on Easy)
-            if (ready && !maxed && profile.intelFreshness > 0f && now >= plans.NextAttackAllowed &&
-                ScoutLogic.HoldAttackForLook(RetreatLogic.IntelFresh(now, armySeenAt, enemyBaseSeenAt, profile.intelFreshness), looks.At(EnemyHome(), now)))
+            // or move out anyway once the army is big or has idled too long, or press on after beating off a real attack
+            bool moveOut = MoveOutLogic.ShouldMoveOut(supply, profile.moveOutSupply, idleFor, profile.idleMoveOut, profile.moveOutMinSupply, tallyB.power, enemyKnown, profile.moveOutRatio);
+            bool push = profile.pushWindow > 0f &&
+                        MoveOutLogic.PushOn(now, plans.DefenceEndedAt, profile.pushWindow, supply, profile.moveOutMinSupply, tallyB.power, enemyArmy.power);
+            // never launch on old news: look at their base first (unless maxed out, or on Easy); a look that arrived or
+            // failed lately lets the launch go on what we know (ScoutLogic.HoldAttackForLook)
+            bool needLook = !maxed && profile.intelFreshness > 0f &&
+                            ScoutLogic.HoldAttackForLook(RetreatLogic.IntelFresh(now, armySeenAt, enemyBaseSeenAt, profile.intelFreshness), looks.At(EnemyHome(), now));
+            var kind = home.Count == 0 ? LaunchKind.None : MoveOutLogic.Launch(plans.Locked(now), ready, now >= plans.NextAttackAllowed, moveOut, push, needLook);
+            if (kind == LaunchKind.HoldForLook) RequestLook();
+            else if (kind != LaunchKind.None && plans.TryLaunch(now, true, profile.attackCooldown, kind != LaunchKind.Attack))
             {
-                ready = false;
-                RequestLook();
-            }
-            if (home.Count > 0 && plans.TryLaunch(now, ready, profile.attackCooldown))
-            {
+                if (kind == LaunchKind.MoveOut) stats.moveOuts++;
+                if (kind == LaunchKind.Push) stats.pushes++;
+                homeIdle.Reset();
                 attackTarget = PickTarget(Centroid(home));
                 foreach (var u in home) { AddAttacker(u); u.AttackMoveTo(attackTarget); }
                 home.Clear();
@@ -211,7 +219,7 @@ namespace RTS
             Vector3 from = homePos;
             foreach (var u in w.units) if (u.owner == me && u.alive) { from = u.Pos; break; }
             var t = PickTarget(from);
-            foreach (var u in w.units) if (u.owner == me && u.alive && u.IsIdle) u.AttackMoveTo(t);
+            foreach (var u in w.units) if (u.owner == me && u.alive && BaseRecovery.AllInTakes(u.order, u.Anchored)) u.AttackMoveTo(t);
         }
 
         /// <summary>

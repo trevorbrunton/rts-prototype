@@ -148,6 +148,37 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void AnAnchoredBastionLoadsAnchoredAndUnanchorsToIdle()
+        {
+            var w = NewWorld();
+            var me = w.players[0];
+            var bastion = w.SpawnUnit(me.faction.Unit("bastion"), me, new Vector3(12f, 0, 12f));
+            Assert.IsTrue(bastion.TryUseAbility(out var why) && bastion.Anchored, "anchor: " + why);
+            Assert.AreEqual(OrderType.Hold, bastion.order);
+            var save = RoundTrip(w);
+
+            var w2 = NewWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
+            var b = w2.units.Find(u => u.def.id == "bastion");
+            Assert.IsTrue(b.Anchored, "the anchored state comes back with its Hold");
+            Assert.AreEqual(OrderType.Hold, b.order);
+            Assert.IsTrue(b.TryUseAbility(out why), "unanchor: " + why);
+            Assert.IsFalse(b.Anchored);
+            Assert.AreEqual(OrderType.Idle, b.order, "the anchor's Hold goes with it, so AllIn can order it");
+
+            // a save from before the field: the unit comes back on a plain Hold, not anchored
+            foreach (var us in save.units) us.anchored = false;
+            var w3 = NewWorld();
+            MatchSnapshot.Restore(gm, w3, save);
+            var old = w3.units.Find(u => u.def.id == "bastion");
+            Assert.IsFalse(old.Anchored);
+            Assert.AreEqual(OrderType.Hold, old.order);
+            Assert.IsTrue(BaseRecovery.AllInTakes(old.order, old.Anchored), "the all-in still takes it");
+            var fx = GameObject.Find("Effects");
+            if (fx != null) Object.DestroyImmediate(fx);
+        }
+
+        [Test]
         public void OrderNamesAreWrittenNotNumbers()
         {
             var w = BuildMatch();

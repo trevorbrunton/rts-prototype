@@ -22,6 +22,7 @@ namespace RTS
         public int nodeX = -1, nodeY = -1;     // gather node cell
         public int buildX = -1, buildY = -1;   // structure being built
         public bool wave;                       // part of a raider wave
+        public bool anchored, heldBeforeAnchor; // Anchor toggled on, and whether it was on Hold before (older saves: false)
     }
 
     [Serializable]

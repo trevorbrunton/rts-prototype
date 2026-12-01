@@ -19,26 +19,48 @@ namespace RTS
         public bool Defending { get; private set; }
         public float NextAttackAllowed;
         public float RetreatStarted { get; private set; } = -1f;
+        /// <summary>No attack of any kind before this (the profile's first attack time).</summary>
+        public readonly float FirstAttackTime;
+        /// <summary>After a retreat no attack, not even a push, before this.</summary>
+        public float RetreatLockUntil { get; private set; } = -1f;
+        /// <summary>When the last real defence of the base ended (-1: none yet). See ThreatLogic.IsReal.</summary>
+        public float DefenceEndedAt { get; private set; } = -1f;
+        int defencePeakSupply;   // the most enemy supply seen at home during the current defence
         public int Attacks { get; private set; }
         public int Retreats { get; private set; }
         public int Defences { get; private set; }
 
-        public ArmyPlanMachine(float firstAttackTime) { NextAttackAllowed = firstAttackTime; }
+        public ArmyPlanMachine(float firstAttackTime) { NextAttackAllowed = firstAttackTime; FirstAttackTime = firstAttackTime; }
 
-        public void SetThreat(bool threat)
+        /// <summary>
+        /// Threat at home on or off, with the enemy supply in it. <paramref name="now"/> (when given) records when a
+        /// defence ends, but only a real one (its peak passed ThreatLogic.IsReal): a lone passing fighter is no win to
+        /// push on from.
+        /// </summary>
+        public void SetThreat(bool threat, float now = -1f, int threatSupply = 0)
         {
-            if (threat && !Defending) Defences++;
+            if (threat && !Defending) { Defences++; defencePeakSupply = 0; }
+            if (threat) defencePeakSupply = Mathf.Max(defencePeakSupply, threatSupply);
+            if (!threat && Defending && now >= 0f && ThreatLogic.IsReal(defencePeakSupply)) DefenceEndedAt = now;
             Defending = threat;
         }
 
-        public bool TryLaunch(float now, bool ready, float cooldown)
+        /// <summary>
+        /// Launch the attack. <paramref name="skipCooldown"/> (pressing on after a won fight, or moving out after idling
+        /// longer than a cooldown) skips the attack cooldown, but never the first attack time or the lock after a retreat.
+        /// </summary>
+        public bool TryLaunch(float now, bool ready, float cooldown, bool skipCooldown = false)
         {
-            if (Plan != ArmyPlan.Build || Defending || !ready || now < NextAttackAllowed) return false;
+            if (Plan != ArmyPlan.Build || Defending || !ready || now < FirstAttackTime || now < RetreatLockUntil) return false;
+            if (!skipCooldown && now < NextAttackAllowed) return false;
             Plan = ArmyPlan.Attack;
             Attacks++;
             NextAttackAllowed = now + cooldown;
             return true;
         }
+
+        /// <summary>No launch of any kind now: before the first attack time, in the lock after a retreat, defending, or not building up.</summary>
+        public bool Locked(float now) => Plan != ArmyPlan.Build || Defending || now < FirstAttackTime || now < RetreatLockUntil;
 
         public bool StartRetreat(float now, float reattackLock)
         {
@@ -46,6 +68,7 @@ namespace RTS
             Plan = ArmyPlan.Retreat;
             Retreats++;
             RetreatStarted = now;
+            RetreatLockUntil = now + reattackLock;
             NextAttackAllowed = Mathf.Max(NextAttackAllowed, now + reattackLock);
             return true;
         }
@@ -94,6 +117,15 @@ namespace RTS
             building ? float.PositiveInfinity : loaded ? distance + 10000f : distance;
     }
 
+    /// <summary>When enemies near our structures add up to an attack rather than a scout or a passing raider.</summary>
+    public static class ThreatLogic
+    {
+        /// <summary>Enemy supply at home that counts as a real attack (one heavy is 3).</summary>
+        public const int RealSupply = 4;
+
+        public static bool IsReal(int threatSupply) => threatSupply >= RealSupply;
+    }
+
     public static class BaseRecovery
     {
         /// <summary>No finished main base left: wait for one going up, rebuild one, or throw everything at the enemy.</summary>
@@ -109,6 +141,54 @@ namespace RTS
         /// made afresh after loading a save never saw a base, but may still have workers or foundations to act with.
         /// </summary>
         public static bool Placed(bool started, int units, int buildings) => started || units > 0 || buildings > 0;
+
+        /// <summary>
+        /// Our only base is being overrun: a real attack (ThreatLogic.IsReal) and the base badly hurt, or facing more
+        /// than twice what defends it (<paramref name="homePower"/>: our army near the fight plus our turrets there).
+        /// </summary>
+        public static bool Overrun(int completeBases, bool threat, float mainHpFraction, float threatPower, int threatSupply, float homePower) =>
+            completeBases == 1 && threat && ThreatLogic.IsReal(threatSupply) && (mainHpFraction < 0.6f || threatPower > homePower * 2f);
+
+        /// <summary>
+        /// Units the all-in (re)orders on each think: idle ones, and unanchored ones left on Hold (an anchor's Hold that
+        /// survived unanchoring, or an old save's). Anchored units wait for ReleaseAnchors; busy ones keep their orders.
+        /// </summary>
+        public static bool AllInTakes(OrderType order, bool anchored) =>
+            order == OrderType.Idle || order == OrderType.Hold && !anchored;
+
+        /// <summary>
+        /// Overrun and no new main base placed yet: keep the price of one in the bank instead of spending it on units
+        /// that won't save this one. That includes the walk to the site (saving for a trip gives way under attack, see
+        /// ExpansionPlanner.MaySpend); once the foundation is down the money is spent. An evacuation trip under way
+        /// (<paramref name="evacuating"/>) keeps it even if the base stops counting as overrun (defenders came back):
+        /// the attack may go on, and the trip still has the HQ to pay for. Ordinary expansions are unaffected.
+        /// </summary>
+        public static bool KeepRebuildFunds(bool overrun, int pendingBases, bool evacuating = false) =>
+            (overrun || evacuating) && pendingBases == 0;
+
+        /// <summary>
+        /// Our only base is overrun and we can pay for another: send a worker to start one elsewhere now, while there
+        /// are still workers alive to get away. Asked only while no worker is already walking to a site.
+        /// </summary>
+        public static bool EvacuateNow(int pendingBases, bool overrun, float ore, BuildingDef hq, int workers) =>
+            overrun && pendingBases == 0 && ore >= hq.ore && workers > 0;
+
+        /// <summary>
+        /// Where to rebuild: the site the strict pass found, else, only with no base left at all, the relaxed pass
+        /// (sites ruled out by recent failures or enemies nearby). An evacuation never walks into those.
+        /// </summary>
+        public static int RebuildSite(int strictPick, bool noBaseLeft, System.Func<int> relaxedPick) =>
+            strictPick >= 0 ? strictPick : noBaseLeft ? relaxedPick() : -1;
+
+        /// <summary>
+        /// With no base left, cancel queued units and research (refunded in full) for a new one: only when someone can
+        /// build it, none is underway, the bank is short, cancelling covers it and there is a site to build on.
+        /// </summary>
+        public static bool ShouldRaiseFunds(int builders, bool rebuildUnderway, float ore, float queued, BuildingDef hq, bool siteFound) =>
+            siteFound && builders > 0 && !rebuildUnderway && ore < hq.ore && CanRaise(ore, queued, hq);
+
+        /// <summary>With no base left, cancelling queued units (refunded in full) would pay for a new one.</summary>
+        public static bool CanRaise(float banked, float queued, BuildingDef hq) => banked + queued >= hq.ore;
 
         /// <summary>Workers that could rebuild: those at work, the one walking to a site and a worker out scouting.</summary>
         public static int Builders(int workers, bool expandBuilder, bool workerScout) =>

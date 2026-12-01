@@ -43,6 +43,7 @@ namespace RTS
                     order = u.order.ToString(), destX = u.destination.x, destZ = u.destination.z,
                     carry = u.carry, carryType = (int)u.carryType, gatherType = (int)u.lastGatherType,
                     wave = gm.waves != null && gm.waves.IsWaveUnit(u),
+                    anchored = u.Anchored, heldBeforeAnchor = u.HeldBeforeAnchor,
                 };
                 if (u.order == OrderType.Attack)
                 {
@@ -156,6 +157,7 @@ namespace RTS
                         }
                         break;
                 }
+                if (us.anchored) u.RestoreAnchor(us.heldBeforeAnchor);
                 if (us.wave && gm.waves != null) gm.waves.Adopt(u);
             }
 
