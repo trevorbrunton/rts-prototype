@@ -1,0 +1,91 @@
+using UnityEngine;
+
+namespace RTS
+{
+    /// <summary>Anything with an owner and hit points: units and buildings.</summary>
+    public abstract class Entity : MonoBehaviour
+    {
+        public Player owner;
+        public float hp, maxHp, armor;
+        public ArmorType armorType;
+        public float vision = 8f;
+        public float radius = 0.5f;
+        public bool alive = true;
+        public bool visibleToLocal = true;
+        public bool seenByLocal;          // structures stay on screen once discovered
+        public float lastDamagedTime = -99f;
+        public GameObject selectionRing;
+        Renderer[] renderers;
+
+        public abstract string DisplayName { get; }
+        public abstract string Description { get; }
+        public Vector3 Pos => transform.position;
+        public bool IsOwnedBy(Player p) => owner == p;
+
+        protected void CacheRenderers() => renderers = GetComponentsInChildren<Renderer>(true);
+
+        /// <summary>Closest point of this entity's footprint to a world position (for range checks).</summary>
+        public virtual Vector3 ClosestPoint(Vector3 from) => Pos;
+
+        public float EdgeDistance(Vector3 from)
+        {
+            Vector3 c = ClosestPoint(from);
+            c.y = 0; from.y = 0;
+            float d = Vector3.Distance(from, c);
+            return this is Unit ? d - radius : d;
+        }
+
+        public virtual void TakeDamage(float amount, Entity source)
+        {
+            if (!alive) return;
+            hp -= amount;
+            lastDamagedTime = Time.time;
+            World.I.NotifyAttacked(this, source);
+            if (source != null) OnAttacked(source);
+            if (hp <= 0f)
+            {
+                if (source != null && source.owner != null) source.owner.kills++;
+                Die();
+            }
+        }
+
+        protected virtual void OnAttacked(Entity source) { }
+
+        public virtual void Die()
+        {
+            if (!alive) return;
+            alive = false;
+            hp = 0;
+            Effect.Burst(Pos + Vector3.up * 0.6f, radius * 3f, new Color(1f, 0.6f, 0.2f), 0.5f);
+            World.I.Remove(this);
+            Destroy(gameObject);
+        }
+
+        public void SetSelected(bool on)
+        {
+            if (selectionRing != null) selectionRing.SetActive(on && alive);
+        }
+
+        public void SetVisible(bool v)
+        {
+            if (visibleToLocal == v) return;
+            visibleToLocal = v;
+            if (renderers == null) CacheRenderers();
+            foreach (var r in renderers)
+                if (r != null && (selectionRing == null || r.gameObject != selectionRing)) r.enabled = v;
+        }
+
+        protected void Regenerate(float dt)
+        {
+            if (owner != null && owner.faction.regenerates && hp < maxHp && Time.time - lastDamagedTime > 5f)
+                hp = Mathf.Min(maxHp, hp + maxHp * 0.01f * dt + 0.5f * dt);
+        }
+
+        /// <summary>Applies armour and bonus damage.</summary>
+        public static float ComputeDamage(float baseDamage, bool hasBonus, float bonus, ArmorType bonusVs, Entity target)
+        {
+            float dmg = baseDamage + (hasBonus && target.armorType == bonusVs ? bonus : 0f) - target.armor;
+            return Mathf.Max(0.5f, dmg);
+        }
+    }
+}

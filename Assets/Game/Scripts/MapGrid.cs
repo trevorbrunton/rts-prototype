@@ -1,0 +1,205 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace RTS
+{
+    /// <summary>Walkability grid (1 world unit per cell) with A* pathfinding and path smoothing.</summary>
+    public class MapGrid
+    {
+        public readonly int w, h;
+        readonly byte[] blocked; // 0 free, 1 terrain, 2 structure, 3 resource
+
+        // A* working arrays, reused between searches
+        readonly float[] g;
+        readonly int[] parent;
+        readonly int[] stamp;
+        readonly bool[] closed;
+        int searchId;
+        readonly List<(float f, int idx)> heap = new List<(float, int)>();
+
+        public MapGrid(int w, int h)
+        {
+            this.w = w; this.h = h;
+            int n = w * h;
+            blocked = new byte[n]; g = new float[n]; parent = new int[n]; stamp = new int[n]; closed = new bool[n];
+        }
+
+        public bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < w && y < h;
+        public bool IsBlocked(int x, int y) => !InBounds(x, y) || blocked[y * w + x] != 0;
+        public bool IsBlocked(Vector2Int c) => IsBlocked(c.x, c.y);
+        public byte Kind(int x, int y) => InBounds(x, y) ? blocked[y * w + x] : (byte)1;
+
+        public void SetRect(int x0, int y0, int sx, int sy, byte value)
+        {
+            for (int y = y0; y < y0 + sy; y++)
+                for (int x = x0; x < x0 + sx; x++)
+                    if (InBounds(x, y)) blocked[y * w + x] = value;
+        }
+
+        public bool IsRectFree(int x0, int y0, int sx, int sy)
+        {
+            for (int y = y0; y < y0 + sy; y++)
+                for (int x = x0; x < x0 + sx; x++)
+                    if (IsBlocked(x, y)) return false;
+            return true;
+        }
+
+        public Vector2Int WorldToCell(Vector3 p) => new Vector2Int(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z));
+        public static Vector3 CellCenter(Vector2Int c) => new Vector3(c.x + 0.5f, 0f, c.y + 0.5f);
+        public bool IsBlockedWorld(Vector3 p) => IsBlocked(WorldToCell(p));
+
+        public Vector2Int NearestFree(Vector2Int c, int maxR = 12)
+        {
+            if (!IsBlocked(c)) return c;
+            for (int r = 1; r <= maxR; r++)
+            {
+                Vector2Int best = c; float bestD = float.MaxValue; bool found = false;
+                for (int dy = -r; dy <= r; dy++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (Mathf.Abs(dx) != r && Mathf.Abs(dy) != r) continue;
+                        int x = c.x + dx, y = c.y + dy;
+                        if (IsBlocked(x, y)) continue;
+                        float d = dx * dx + dy * dy;
+                        if (d < bestD) { bestD = d; best = new Vector2Int(x, y); found = true; }
+                    }
+                if (found) return best;
+            }
+            return c;
+        }
+
+        /// <summary>Clear straight line between two points (sampled), used for path smoothing.</summary>
+        public bool LineOfSight(Vector3 a, Vector3 b)
+        {
+            Vector3 d = b - a; d.y = 0;
+            float len = d.magnitude;
+            int steps = Mathf.CeilToInt(len / 0.3f);
+            for (int i = 1; i <= steps; i++)
+            {
+                Vector3 p = a + d * (i / (float)steps);
+                if (IsBlockedWorld(p)) return false;
+                // keep a little clearance from corners
+                if (IsBlockedWorld(p + new Vector3(0.3f, 0, 0.3f)) || IsBlockedWorld(p + new Vector3(-0.3f, 0, -0.3f)) ||
+                    IsBlockedWorld(p + new Vector3(0.3f, 0, -0.3f)) || IsBlockedWorld(p + new Vector3(-0.3f, 0, 0.3f))) return false;
+            }
+            return true;
+        }
+
+        static readonly int[] DX = { 1, -1, 0, 0, 1, 1, -1, -1 };
+        static readonly int[] DY = { 0, 0, 1, -1, 1, -1, 1, -1 };
+        static readonly float[] COST = { 1, 1, 1, 1, 1.4142f, 1.4142f, 1.4142f, 1.4142f };
+
+        /// <summary>Returns world-space waypoints from 'from' to 'to' (excluding the start). Empty list if unreachable.</summary>
+        public List<Vector3> FindPath(Vector3 from, Vector3 to)
+        {
+            var result = new List<Vector3>();
+            Vector2Int s = NearestFree(WorldToCell(from));
+            Vector2Int t = NearestFree(WorldToCell(to));
+            Vector3 finalPoint = IsBlockedWorld(to) ? CellCenter(t) : new Vector3(to.x, 0, to.z);
+
+            if (!IsBlockedWorld(from) && LineOfSight(from, finalPoint)) { result.Add(finalPoint); return result; }
+            if (s == t) { result.Add(finalPoint); return result; }
+
+            searchId++;
+            heap.Clear();
+            int si = s.y * w + s.x, ti = t.y * w + t.x;
+            Touch(si); g[si] = 0; parent[si] = -1;
+            Push(Heuristic(s.x, s.y, t), si);
+            int expansions = 0, bestIdx = si; float bestH = float.MaxValue;
+
+            while (heap.Count > 0 && expansions < 30000)
+            {
+                int cur = Pop();
+                if (closed[cur]) continue;
+                closed[cur] = true; expansions++;
+                int cx = cur % w, cy = cur / w;
+                float hcur = Heuristic(cx, cy, t);
+                if (hcur < bestH) { bestH = hcur; bestIdx = cur; }
+                if (cur == ti) { bestIdx = cur; break; }
+                for (int k = 0; k < 8; k++)
+                {
+                    int nx = cx + DX[k], ny = cy + DY[k];
+                    if (IsBlocked(nx, ny)) continue;
+                    if (k >= 4 && (IsBlocked(cx + DX[k], cy) || IsBlocked(cx, cy + DY[k]))) continue; // no corner cutting
+                    int ni = ny * w + nx;
+                    Touch(ni);
+                    if (closed[ni]) continue;
+                    float ng = g[cur] + COST[k];
+                    if (ng < g[ni])
+                    {
+                        g[ni] = ng; parent[ni] = cur;
+                        Push(ng + Heuristic(nx, ny, t), ni);
+                    }
+                }
+            }
+
+            // Walk back from the goal (or the closest reachable cell)
+            var cells = new List<Vector3>();
+            int idx = bestIdx;
+            while (idx != -1 && idx != si) { cells.Add(CellCenter(new Vector2Int(idx % w, idx / w))); idx = parent[idx]; }
+            cells.Reverse();
+            if (bestIdx == ti) cells.Add(finalPoint);
+            if (cells.Count == 0) return result;
+
+            // String-pull smoothing: from each anchor, extend as far as there is a clear straight line
+            Vector3 anchor = from;
+            int i = 0;
+            while (i < cells.Count)
+            {
+                int far = i;
+                for (int j = i + 1; j < cells.Count && j < i + 40; j++)
+                {
+                    if (LineOfSight(anchor, cells[j])) far = j;
+                    else break;
+                }
+                result.Add(cells[far]);
+                anchor = cells[far];
+                i = far + 1;
+            }
+            return result;
+        }
+
+        void Touch(int i)
+        {
+            if (stamp[i] != searchId) { stamp[i] = searchId; g[i] = float.MaxValue; closed[i] = false; parent[i] = -1; }
+        }
+
+        static float Heuristic(int x, int y, Vector2Int t)
+        {
+            int dx = Mathf.Abs(x - t.x), dy = Mathf.Abs(y - t.y);
+            return (dx + dy) + (1.4142f - 2f) * Mathf.Min(dx, dy);
+        }
+
+        void Push(float f, int idx)
+        {
+            heap.Add((f, idx));
+            int c = heap.Count - 1;
+            while (c > 0)
+            {
+                int p = (c - 1) / 2;
+                if (heap[p].f <= heap[c].f) break;
+                (heap[p], heap[c]) = (heap[c], heap[p]);
+                c = p;
+            }
+        }
+
+        int Pop()
+        {
+            int top = heap[0].idx;
+            int last = heap.Count - 1;
+            heap[0] = heap[last];
+            heap.RemoveAt(last);
+            int c = 0;
+            while (true)
+            {
+                int l = c * 2 + 1, r = l + 1, m = c;
+                if (l < heap.Count && heap[l].f < heap[m].f) m = l;
+                if (r < heap.Count && heap[r].f < heap[m].f) m = r;
+                if (m == c) break;
+                (heap[m], heap[c]) = (heap[c], heap[m]);
+                c = m;
+            }
+            return top;
+        }
+    }
+}

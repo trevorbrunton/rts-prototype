@@ -1,0 +1,302 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace RTS
+{
+    /// <summary>Holds everything in the current match: the map grid, players, units, buildings and resources.</summary>
+    public class World : MonoBehaviour
+    {
+        public static World I;
+        public static Transform Root => I.transform;
+
+        public MapGrid grid;
+        public int width, height;
+        public readonly List<Player> players = new List<Player>();
+        public Player local;
+        public readonly List<Unit> units = new List<Unit>();
+        public readonly List<Building> buildings = new List<Building>();
+        public readonly List<ResourceNode> resources = new List<ResourceNode>();
+        public readonly List<Entity> selection = new List<Entity>();
+        public FogOfWar fog;
+        public float elapsed;
+        public Vector3? lastAlertPos;
+        float lastAttackAlert = -99f;
+
+        public static World Create(int w, int h)
+        {
+            var go = new GameObject("World");
+            var world = go.AddComponent<World>();
+            I = world;
+            world.width = w; world.height = h;
+            world.grid = new MapGrid(w, h);
+            return world;
+        }
+
+        void OnDestroy() { if (I == this) I = null; }
+
+        public Player AddPlayer(string name, FactionDef faction, Color color, bool human)
+        {
+            var p = new Player(players.Count, name, faction, color, human);
+            players.Add(p);
+            if (human && local == null) local = p;
+            return p;
+        }
+
+        // ---------- Spawning ----------
+
+        public Unit SpawnUnit(UnitDef def, Player owner, Vector3 pos)
+        {
+            var u = Unit.Create(def, owner, pos);
+            owner.unitsBuilt++;
+            if (owner != local) u.SetVisible(false);
+            return u;
+        }
+
+        public Building SpawnBuilding(BuildingDef def, Player owner, Vector2Int cell, bool complete)
+        {
+            var b = Building.Create(def, owner, cell, complete);
+            if (owner != local) b.SetVisible(false);
+            return b;
+        }
+
+        public bool CanPlace(BuildingDef def, Vector2Int cell, Player p, out string reason)
+        {
+            reason = null;
+            if (cell.x < 1 || cell.y < 1 || cell.x + def.size > width - 1 || cell.y + def.size > height - 1) { reason = "Too close to the map edge"; return false; }
+            if (!grid.IsRectFree(cell.x, cell.y, def.size, def.size)) { reason = "Can't build there"; return false; }
+            if (p == local && fog != null && !fog.IsExplored(cell)) { reason = "You haven't explored there"; return false; }
+            if (!string.IsNullOrEmpty(def.requires) && !HasComplete(p, def.requires)) { reason = "Requires " + p.faction.Building(def.requires).name; return false; }
+            return true;
+        }
+
+        /// <summary>Spends resources, lays the foundation and sends the worker to build it.</summary>
+        public bool TryStartBuilding(Unit worker, BuildingDef def, Vector2Int cell, out string reason)
+        {
+            var p = worker.owner;
+            if (!CanPlace(def, cell, p, out reason)) return false;
+            if (p.ore < def.ore) { reason = "Not enough ore"; return false; }
+            if (p.flux < def.flux) { reason = "Not enough flux"; return false; }
+            p.Spend(def.ore, def.flux);
+            var b = SpawnBuilding(def, p, cell, false);
+            worker.Build(b);
+            return true;
+        }
+
+        public void OnBuildingComplete(Building b)
+        {
+            if (b.owner == local) HUD.Message(b.def.name + " complete");
+        }
+
+        public void Remove(Entity e)
+        {
+            selection.Remove(e);
+            if (e is Unit u) units.Remove(u);
+            else if (e is Building b) buildings.Remove(b);
+        }
+
+        public void NotifyAttacked(Entity victim, Entity source)
+        {
+            if (source == null || victim.owner == null) return;
+            // nearby idle soldiers help out
+            foreach (var u in units)
+            {
+                if (u.owner != victim.owner || u == victim || u.IsWorker || u.order != OrderType.Idle) continue;
+                if (Unit.Dist2D(u.Pos, victim.Pos) < 8f) u.Attack(source);
+            }
+            if (victim.owner == local && Time.time - lastAttackAlert > 10f && GameManager.I != null && GameManager.I.state == GameState.Playing)
+            {
+                lastAttackAlert = Time.time;
+                lastAlertPos = victim.Pos;
+                HUD.Message(victim is Building ? "Your base is under attack (Space to view)" : "Your units are under attack (Space to view)");
+            }
+        }
+
+        // ---------- Queries ----------
+
+        public bool HasComplete(Player p, string buildingId)
+        {
+            foreach (var b in buildings) if (b.owner == p && b.complete && b.def.id == buildingId) return true;
+            return false;
+        }
+
+        public int CountBuildings(Player p, string id, bool includeUnfinished = true)
+        {
+            int n = 0;
+            foreach (var b in buildings) if (b.owner == p && b.def.id == id && (includeUnfinished || b.complete)) n++;
+            return n;
+        }
+
+        public bool HasAnyBuilding(Player p)
+        {
+            foreach (var b in buildings) if (b.owner == p) return true;
+            return false;
+        }
+
+        public int CountUnits(Player p)
+        {
+            int n = 0;
+            foreach (var u in units) if (u.owner == p) n++;
+            return n;
+        }
+
+        /// <summary>The local player only sees what the fog reveals; computer players see everything.</summary>
+        public bool CanSee(Player viewer, Entity e)
+        {
+            if (viewer != local) return true;
+            return e.owner == viewer || e.visibleToLocal;
+        }
+
+        public bool IsValidTarget(Entity attacker, Entity t)
+        {
+            return t != null && t.alive && t.owner != attacker.owner && CanSee(attacker.owner, t);
+        }
+
+        /// <summary>Nearest visible enemy within range. Prefers units that can fight back, then other units, then buildings.</summary>
+        public Entity FindNearestEnemy(Entity from, float range)
+        {
+            Entity best = null; float bestScore = float.MaxValue;
+            Vector3 p = from.Pos;
+            foreach (var u in units)
+            {
+                if (u.owner == from.owner || !u.alive || !CanSee(from.owner, u)) continue;
+                float d = Unit.Dist2D(p, u.Pos) - u.radius;
+                if (d > range) continue;
+                float score = d - (u.IsWorker ? 0f : 4f);
+                if (score < bestScore) { bestScore = score; best = u; }
+            }
+            foreach (var b in buildings)
+            {
+                if (b.owner == from.owner || !b.alive || !CanSee(from.owner, b)) continue;
+                float d = Unit.Dist2D(p, b.ClosestPoint(p));
+                if (d > range) continue;
+                float score = d + (b.def.IsTurret ? 0f : 6f);
+                if (score < bestScore) { bestScore = score; best = b; }
+            }
+            return best;
+        }
+
+        public ResourceNode FindNearestResource(Vector3 p, ResourceType type, float maxDist)
+        {
+            ResourceNode best = null; float bestD = maxDist;
+            foreach (var r in resources)
+            {
+                if (r.depleted || r.type != type) continue;
+                float d = Unit.Dist2D(p, r.Pos);
+                if (d < bestD) { bestD = d; best = r; }
+            }
+            return best;
+        }
+
+        public Building FindNearestDropOff(Player owner, Vector3 p)
+        {
+            Building best = null; float bestD = float.MaxValue;
+            foreach (var b in buildings)
+            {
+                if (b.owner != owner || !b.complete || !b.def.dropOff) continue;
+                float d = Unit.Dist2D(p, b.Center);
+                if (d < bestD) { bestD = d; best = b; }
+            }
+            return best;
+        }
+
+        public Building MainBase(Player p)
+        {
+            Building best = null;
+            foreach (var b in buildings)
+                if (b.owner == p && b.def.dropOff && (best == null || b.complete && !best.complete)) best = b;
+            return best;
+        }
+
+        /// <summary>A walkable point just outside a building, on the side facing 'toward'.</summary>
+        public Vector3 FreeSpotNear(Building b, Vector3 toward)
+        {
+            Vector3 c = b.Center;
+            Vector3 dir = toward - c; dir.y = 0;
+            if (dir.sqrMagnitude < 0.01f) dir = Vector3.back;
+            dir.Normalize();
+            Vector3 p = c + dir * (b.def.size * 0.5f + 0.8f);
+            var cell = grid.NearestFree(grid.WorldToCell(p), 8);
+            Vector3 spot = MapGrid.CellCenter(cell);
+            spot += new Vector3(Random.Range(-0.25f, 0.25f), 0, Random.Range(-0.25f, 0.25f));
+            return spot;
+        }
+
+        // ---------- Per-frame upkeep ----------
+
+        void Update()
+        {
+            if (Time.deltaTime <= 0f) return;
+            elapsed += Time.deltaTime;
+            RecountSupply();
+            fog?.Tick(Time.deltaTime);
+        }
+
+        void RecountSupply()
+        {
+            foreach (var p in players) { p.supplyUsed = 0; p.supplyCap = 0; }
+            foreach (var u in units) if (u.alive) u.owner.supplyUsed += u.def.supply;
+            foreach (var b in buildings)
+            {
+                if (!b.alive) continue;
+                if (b.complete) b.owner.supplyCap += b.def.supplyProvided;
+                foreach (var q in b.queue) b.owner.supplyUsed += q.supply;
+            }
+        }
+
+        void LateUpdate()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            Separate(dt);
+        }
+
+        /// <summary>Pushes overlapping units apart and out of walls and structures.</summary>
+        void Separate(float dt)
+        {
+            int n = units.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var a = units[i];
+                if (!a.alive) continue;
+                for (int j = i + 1; j < n; j++)
+                {
+                    var b = units[j];
+                    if (!b.alive) continue;
+                    if (a.IgnoresCrowding && b.IgnoresCrowding) continue;
+                    if (a.IgnoresCrowding && b.owner == a.owner && b.IsWorker) continue;
+                    if (b.IgnoresCrowding && a.owner == b.owner && a.IsWorker) continue;
+                    float dx = b.Pos.x - a.Pos.x, dz = b.Pos.z - a.Pos.z;
+                    float min = a.radius + b.radius;
+                    float d2 = dx * dx + dz * dz;
+                    if (d2 >= min * min) continue;
+                    float d = Mathf.Sqrt(d2);
+                    Vector3 dir = d > 0.001f ? new Vector3(dx / d, 0, dz / d) : new Vector3(Random.Range(-1f, 1f), 0, Random.Range(-1f, 1f)).normalized;
+                    float push = Mathf.Min(min - d, 4f * dt);
+                    // moving units shove idle ones more than the other way round; units on Hold stay put
+                    float wa = a.order == OrderType.Hold ? 0f : (a.moving && !b.moving ? 0.25f : 0.5f);
+                    float wb = b.order == OrderType.Hold ? 0f : (b.moving && !a.moving ? 0.25f : 0.5f);
+                    if (wa + wb <= 0f) continue;
+                    float total = wa + wb;
+                    a.transform.position -= dir * push * (wa / total);
+                    b.transform.position += dir * push * (wb / total);
+                }
+            }
+            // out of blocked cells and inside the map
+            foreach (var u in units)
+            {
+                if (!u.alive) continue;
+                Vector3 p = u.Pos;
+                p.x = Mathf.Clamp(p.x, 0.5f, width - 0.5f);
+                p.z = Mathf.Clamp(p.z, 0.5f, height - 0.5f);
+                var c = grid.WorldToCell(p);
+                if (grid.IsBlocked(c) && grid.Kind(c.x, c.y) != 3)
+                {
+                    Vector3 free = MapGrid.CellCenter(grid.NearestFree(c, 10));
+                    p = Vector3.MoveTowards(p, free, 6f * dt);
+                }
+                p.y = 0f;
+                u.transform.position = p;
+            }
+        }
+    }
+}

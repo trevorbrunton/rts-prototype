@@ -1,0 +1,629 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace RTS
+{
+    /// <summary>
+    /// Turns mouse, keyboard and touch input into selection and orders.
+    /// Desktop: left-click select, drag to box-select, right-click to command.
+    /// Touch: tap to select or command, drag to pan, pinch to zoom, long-press for attack-move or select-all-of-type.
+    /// </summary>
+    public class InputController : MonoBehaviour
+    {
+        public static InputController I;
+        public enum Mode { Normal, Placing, AttackTarget }
+
+        public Mode mode = Mode.Normal;
+        public BuildingDef placingDef;
+        public bool boxArmed;          // touch: the next drag draws a selection box
+        public bool setGroupArmed;     // touch: the next group button assigns instead of recalls
+        public readonly List<Entity>[] groups = { new List<Entity>(), new List<Entity>(), new List<Entity>(), new List<Entity>(), new List<Entity>() };
+
+        // pointer state (screen space, y up)
+        bool pDown, dragging, boxing, longPressFired, waitAllUp, pinching, placeDrag;
+        Vector2 pStart, pLast;
+        float pDownTime, lastTapTime, lastPinchDist;
+        Vector2 lastPinchMid;
+        Entity lastTapEntity;
+        readonly float[] lastGroupPress = new float[5];
+        int lastIdleIndex;
+
+        GameObject ghost;
+        Renderer ghostRend;
+        Vector2Int ghostCell;
+        bool ghostValid;
+
+        public bool IsBoxing => boxing && dragging;
+        public Vector2 BoxStart => pStart;
+        public Vector2 BoxEnd => pLast;
+
+        void Awake() { I = this; }
+
+        static GameManager GM => GameManager.I;
+        static World W => World.I;
+        bool Touch => GM != null && GM.touchMode;
+
+        // ---------- Selection helpers ----------
+
+        public static List<Unit> OwnSelectedUnits()
+        {
+            var list = new List<Unit>();
+            if (W == null) return list;
+            foreach (var e in W.selection) if (e is Unit u && u.alive && u.owner == W.local) list.Add(u);
+            return list;
+        }
+
+        public static List<Building> OwnSelectedBuildings()
+        {
+            var list = new List<Building>();
+            if (W == null) return list;
+            foreach (var e in W.selection) if (e is Building b && b.alive && b.owner == W.local) list.Add(b);
+            return list;
+        }
+
+        public void ClearSelection()
+        {
+            if (W == null) return;
+            foreach (var e in W.selection) if (e != null) e.SetSelected(false);
+            W.selection.Clear();
+        }
+
+        public void Select(IEnumerable<Entity> items, bool add = false)
+        {
+            if (!add) ClearSelection();
+            foreach (var e in items)
+            {
+                if (e == null || !e.alive || W.selection.Contains(e)) continue;
+                if (W.selection.Count >= 60) break;
+                W.selection.Add(e);
+                e.SetSelected(true);
+            }
+            if (mode == Mode.Placing && !W.selection.Exists(x => x is Unit u && u.IsWorker)) CancelMode();
+        }
+
+        public void Select(Entity e) => Select(new[] { e });
+
+        void PruneSelection()
+        {
+            if (W == null) return;
+            W.selection.RemoveAll(e => e == null || !e.alive || (e.owner != W.local && !e.visibleToLocal));
+            foreach (var g in groups) g.RemoveAll(e => e == null || !e.alive);
+        }
+
+        // ---------- Update ----------
+
+        void Update()
+        {
+            if (GM == null || W == null || GM.state != GameState.Playing)
+            {
+                pDown = dragging = boxing = pinching = false;
+                if (ghost != null) ghost.SetActive(false);
+                return;
+            }
+            PruneSelection();
+            if (Touch) HandleTouch(); else HandleMouse();
+            HandleKeys();
+            UpdateGhost();
+        }
+
+        // ---------- Desktop ----------
+
+        void HandleMouse()
+        {
+            Vector2 mp = Input.mousePosition;
+            bool overUI = HUD.IsPointerOverUI(mp);
+            bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl) || Input.GetKey(KeyCode.LeftCommand);
+
+            if (Input.GetMouseButtonDown(0) && !overUI) { pDown = true; pStart = pLast = mp; dragging = false; boxing = mode == Mode.Normal; }
+            if (pDown && Input.GetMouseButton(0))
+            {
+                pLast = mp;
+                if (!dragging && (mp - pStart).magnitude > 8f && mode == Mode.Normal) dragging = true;
+            }
+            if (pDown && Input.GetMouseButtonUp(0))
+            {
+                pDown = false;
+                if (dragging) BoxSelect(pStart, mp, shift);
+                else LeftClick(mp, shift, ctrl);
+                dragging = boxing = false;
+            }
+            if (Input.GetMouseButtonDown(1) && !overUI)
+            {
+                if (mode != Mode.Normal) CancelMode();
+                else SmartCommand(mp);
+            }
+        }
+
+        void LeftClick(Vector2 mp, bool shift, bool ctrl)
+        {
+            if (mode == Mode.Placing) { TryPlace(shift); return; }
+            if (mode == Mode.AttackTarget) { IssueAttackMove(mp); if (!shift) mode = Mode.Normal; return; }
+
+            var e = PickEntity(mp);
+            if (e == null) { if (!shift) ClearSelection(); return; }
+            bool doubleClick = Time.unscaledTime - lastTapTime < 0.35f && lastTapEntity != null && SameType(lastTapEntity, e);
+            lastTapTime = Time.unscaledTime; lastTapEntity = e;
+            if (e.owner == W.local && (ctrl || doubleClick)) { SelectSameTypeOnScreen(e, shift); return; }
+            if (shift && e.owner == W.local && OwnSelectionOnly())
+            {
+                if (W.selection.Contains(e)) { W.selection.Remove(e); e.SetSelected(false); }
+                else Select(new[] { e }, true);
+                return;
+            }
+            Select(e);
+        }
+
+        bool OwnSelectionOnly() => W.selection.TrueForAll(x => x.owner == W.local);
+
+        // ---------- Touch ----------
+
+        struct Pointer { public int id; public Vector2 pos; public TouchPhase phase; }
+        readonly List<Pointer> pointers = new List<Pointer>();
+
+        void ReadPointers()
+        {
+            pointers.Clear();
+            if (Input.touchCount > 0)
+            {
+                for (int i = 0; i < Input.touchCount; i++)
+                {
+                    var t = Input.GetTouch(i);
+                    pointers.Add(new Pointer { id = t.fingerId, pos = t.position, phase = t.phase });
+                }
+                return;
+            }
+            // Touch controls on a desktop: the left mouse button stands in for one finger
+            if (Application.isMobilePlatform) return;
+            Vector2 mp = Input.mousePosition;
+            if (Input.GetMouseButtonDown(0)) pointers.Add(new Pointer { id = 0, pos = mp, phase = TouchPhase.Began });
+            else if (Input.GetMouseButtonUp(0)) pointers.Add(new Pointer { id = 0, pos = mp, phase = TouchPhase.Ended });
+            else if (Input.GetMouseButton(0)) pointers.Add(new Pointer { id = 0, pos = mp, phase = (mp - pLast).sqrMagnitude > 0.01f ? TouchPhase.Moved : TouchPhase.Stationary });
+            float wheel = Input.mouseScrollDelta.y;
+            if (Mathf.Abs(wheel) > 0.01f) CameraRig.I.Zoom(wheel > 0 ? 0.88f : 1.14f);
+        }
+
+        void HandleTouch()
+        {
+            ReadPointers();
+            if (pointers.Count >= 2)
+            {
+                // two fingers: pinch to zoom, move together to pan
+                pDown = dragging = boxing = placeDrag = false;
+                waitAllUp = true;
+                Vector2 a = pointers[0].pos, b = pointers[1].pos;
+                float dist = Vector2.Distance(a, b);
+                Vector2 mid = (a + b) * 0.5f;
+                if (!pinching) { pinching = true; lastPinchDist = dist; lastPinchMid = mid; return; }
+                if (dist > 1f) CameraRig.I.Zoom(lastPinchDist / dist);
+                CameraRig.I.PanScreen(lastPinchMid, mid);
+                lastPinchDist = dist; lastPinchMid = mid;
+                return;
+            }
+            pinching = false;
+            if (pointers.Count == 0) { waitAllUp = false; if (pDown && !Input.GetMouseButton(0)) pDown = false; return; }
+            if (waitAllUp) return;
+
+            var p = pointers[0];
+            switch (p.phase)
+            {
+                case TouchPhase.Began:
+                    if (HUD.IsPointerOverUI(p.pos)) { pDown = false; return; }
+                    pDown = true; pStart = pLast = p.pos; pDownTime = Time.unscaledTime;
+                    dragging = false; longPressFired = false;
+                    boxing = boxArmed && mode == Mode.Normal;
+                    placeDrag = mode == Mode.Placing;
+                    if (placeDrag) SetGhostFromScreen(p.pos);
+                    break;
+                case TouchPhase.Moved:
+                case TouchPhase.Stationary:
+                    if (!pDown) return;
+                    if (!dragging && (p.pos - pStart).magnitude > 14f) dragging = true;
+                    if (dragging)
+                    {
+                        if (placeDrag) SetGhostFromScreen(p.pos);
+                        else if (!boxing) CameraRig.I.PanScreen(pLast, p.pos);
+                    }
+                    else if (!longPressFired && Time.unscaledTime - pDownTime > 0.55f && mode == Mode.Normal)
+                    {
+                        longPressFired = true;
+                        LongPress(p.pos);
+                    }
+                    pLast = p.pos;
+                    break;
+                case TouchPhase.Ended:
+                case TouchPhase.Canceled:
+                    if (!pDown) return;
+                    pDown = false;
+                    pLast = p.pos;
+                    if (placeDrag) { SetGhostFromScreen(p.pos); TryPlace(false); }
+                    else if (boxing && dragging) { BoxSelect(pStart, p.pos, false); boxArmed = false; }
+                    else if (!dragging && !longPressFired) Tap(p.pos);
+                    dragging = boxing = placeDrag = false;
+                    break;
+            }
+        }
+
+        void Tap(Vector2 pos)
+        {
+            if (mode == Mode.AttackTarget) { IssueAttackMove(pos); mode = Mode.Normal; return; }
+            var e = PickEntity(pos);
+            bool haveOwn = W.selection.Exists(x => x.owner == W.local);
+            if (e != null && e.owner == W.local)
+            {
+                bool doubleTap = Time.unscaledTime - lastTapTime < 0.35f && lastTapEntity != null && SameType(lastTapEntity, e);
+                lastTapTime = Time.unscaledTime; lastTapEntity = e;
+                // tapping an unfinished building or a base with workers selected gives an order instead
+                if (haveOwn && e is Building b && OwnSelectedUnits().Exists(u => u.IsWorker) && (!b.complete || b.def.dropOff) && !W.selection.Contains(e))
+                {
+                    SmartCommand(pos);
+                    return;
+                }
+                if (doubleTap) SelectSameTypeOnScreen(e, false); else Select(e);
+                return;
+            }
+            if (haveOwn) { SmartCommand(pos); return; }
+            if (e != null) Select(e);
+        }
+
+        void LongPress(Vector2 pos)
+        {
+            var e = PickEntity(pos);
+            if (e != null && e.owner == W.local) { SelectSameTypeOnScreen(e, false); return; }
+            if (OwnSelectedUnits().Count > 0) IssueAttackMove(pos);
+        }
+
+        // ---------- Keyboard (also works alongside touch controls on desktop) ----------
+
+        void HandleKeys()
+        {
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl) || Input.GetKey(KeyCode.LeftCommand) || Input.GetKey(KeyCode.RightCommand);
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                if (mode != Mode.Normal) CancelMode();
+                else GM.Pause();
+                return;
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                if (Input.GetKeyDown(KeyCode.Alpha1 + i))
+                {
+                    if (ctrl) AssignGroup(i); else RecallGroup(i);
+                }
+            }
+            if (Input.GetKeyDown(KeyCode.F1)) SelectIdleWorker();
+            if (Input.GetKeyDown(KeyCode.F2)) SelectArmy();
+            if (Input.GetKeyDown(KeyCode.Space) && W.lastAlertPos.HasValue) CameraRig.I.JumpTo(W.lastAlertPos.Value);
+            if (Input.GetKeyDown(KeyCode.Backspace))
+            {
+                var hq = W.MainBase(W.local);
+                if (hq != null) CameraRig.I.JumpTo(hq.Center);
+            }
+
+            if (!Input.anyKeyDown || ctrl) return;
+            foreach (var b in CommandCard.Build())
+            {
+                if (b.key != KeyCode.None && Input.GetKeyDown(b.key)) { CommandCard.Press(b); break; }
+            }
+        }
+
+        // ---------- Groups and shortcuts ----------
+
+        public void AssignGroup(int i)
+        {
+            groups[i].Clear();
+            foreach (var e in W.selection) if (e.owner == W.local) groups[i].Add(e);
+            HUD.Message(groups[i].Count > 0 ? "Group " + (i + 1) + " set" : "Group " + (i + 1) + " cleared");
+        }
+
+        public void RecallGroup(int i)
+        {
+            groups[i].RemoveAll(e => e == null || !e.alive);
+            if (groups[i].Count == 0) return;
+            bool twice = Time.unscaledTime - lastGroupPress[i] < 0.4f;
+            lastGroupPress[i] = Time.unscaledTime;
+            Select(groups[i]);
+            if (twice) CameraRig.I.JumpTo(Centroid(groups[i]));
+        }
+
+        public void GroupButton(int i)
+        {
+            if (setGroupArmed) { AssignGroup(i); setGroupArmed = false; }
+            else RecallGroup(i);
+        }
+
+        public void SelectArmy()
+        {
+            var list = new List<Entity>();
+            foreach (var u in W.units) if (u.owner == W.local && !u.IsWorker && u.alive) list.Add(u);
+            if (list.Count == 0) { HUD.Message("You have no army units"); return; }
+            Select(list);
+        }
+
+        public int IdleWorkerCount()
+        {
+            if (W == null) return 0;
+            int n = 0;
+            foreach (var u in W.units) if (u.owner == W.local && u.IsWorker && u.IsIdle) n++;
+            return n;
+        }
+
+        public void SelectIdleWorker()
+        {
+            var idle = W.units.FindAll(u => u.owner == W.local && u.IsWorker && u.IsIdle);
+            if (idle.Count == 0) { HUD.Message("No idle workers"); return; }
+            lastIdleIndex = (lastIdleIndex + 1) % idle.Count;
+            var u0 = idle[lastIdleIndex];
+            Select(u0);
+            CameraRig.I.JumpTo(u0.Pos);
+        }
+
+        static Vector3 Centroid(List<Entity> list)
+        {
+            Vector3 c = Vector3.zero;
+            foreach (var e in list) c += e.Pos;
+            return list.Count > 0 ? c / list.Count : c;
+        }
+
+        // ---------- Orders ----------
+
+        public void BeginAttackTarget()
+        {
+            if (OwnSelectedUnits().Count == 0) return;
+            CancelMode();
+            mode = Mode.AttackTarget;
+            HUD.Message(Touch ? "Tap where to attack-move" : "Left-click where to attack-move");
+        }
+
+        public void BeginPlacement(BuildingDef def)
+        {
+            CancelMode();
+            mode = Mode.Placing;
+            placingDef = def;
+            if (ghost == null)
+            {
+                ghost = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(ghost.GetComponent<Collider>());
+                ghost.name = "PlacementGhost";
+                ghostRend = ghost.GetComponent<Renderer>();
+            }
+            ghost.transform.SetParent(World.Root, false);
+            ghost.transform.localScale = new Vector3(def.size, 0.6f, def.size);
+            ghost.SetActive(true);
+            if (Touch)
+            {
+                // start the ghost in the middle of the screen; the player drags or taps to move it
+                SetGhostFromScreen(new Vector2(Screen.width * 0.5f, Screen.height * 0.55f));
+                HUD.Message("Drag or tap to place the " + def.name);
+            }
+        }
+
+        public void CancelMode()
+        {
+            mode = Mode.Normal;
+            placingDef = null;
+            if (ghost != null) ghost.SetActive(false);
+        }
+
+        void SetGhostFromScreen(Vector2 screen)
+        {
+            if (placingDef == null || !CameraRig.I.ScreenToGround(screen, out var g)) return;
+            int s = placingDef.size;
+            ghostCell = new Vector2Int(Mathf.RoundToInt(g.x - s * 0.5f), Mathf.RoundToInt(g.z - s * 0.5f));
+        }
+
+        void UpdateGhost()
+        {
+            if (mode != Mode.Placing || placingDef == null || ghost == null) return;
+            if (!Touch) SetGhostFromScreen(Input.mousePosition);
+            ghostValid = W.CanPlace(placingDef, ghostCell, W.local, out _);
+            int s = placingDef.size;
+            ghost.transform.position = new Vector3(ghostCell.x + s * 0.5f, 0.3f, ghostCell.y + s * 0.5f);
+            ghostRend.sharedMaterial = Visuals.Unlit(ghostValid ? new Color(0.2f, 1f, 0.4f, 0.45f) : new Color(1f, 0.2f, 0.2f, 0.45f));
+        }
+
+        public void TryPlace(bool keepPlacing)
+        {
+            if (placingDef == null) return;
+            var workers = OwnSelectedUnits().FindAll(u => u.IsWorker);
+            if (workers.Count == 0) { HUD.Message("Select a worker first"); CancelMode(); return; }
+            Vector3 site = new Vector3(ghostCell.x + placingDef.size * 0.5f, 0, ghostCell.y + placingDef.size * 0.5f);
+            // prefer a worker that isn't already building
+            Unit best = null; float bestD = float.MaxValue;
+            foreach (var u in workers)
+            {
+                float d = Unit.Dist2D(u.Pos, site) + (u.order == OrderType.Build ? 1000f : 0f);
+                if (d < bestD) { bestD = d; best = u; }
+            }
+            if (!W.TryStartBuilding(best, placingDef, ghostCell, out var reason)) { HUD.Message(reason); return; }
+            Effect.Marker(site, new Color(0.3f, 1f, 0.4f));
+            if (!keepPlacing) CancelMode();
+        }
+
+        public void IssueAttackMove(Vector2 screen)
+        {
+            if (!CameraRig.I.ScreenToGround(screen, out var g)) return;
+            var units = OwnSelectedUnits();
+            if (units.Count == 0) return;
+            var targets = FormationPoints(g, units.Count);
+            for (int i = 0; i < units.Count; i++) units[i].AttackMoveTo(targets[i]);
+            Effect.Marker(g, new Color(1f, 0.3f, 0.25f));
+        }
+
+        public void MoveOrderToWorld(Vector3 g, bool attack)
+        {
+            var units = OwnSelectedUnits();
+            if (units.Count == 0)
+            {
+                foreach (var b in OwnSelectedBuildings()) if (b.def.trains.Count > 0) b.SetRally(g, null);
+                return;
+            }
+            var targets = FormationPoints(g, units.Count);
+            for (int i = 0; i < units.Count; i++)
+            {
+                if (attack) units[i].AttackMoveTo(targets[i]); else units[i].MoveTo(targets[i]);
+            }
+            Effect.Marker(g, attack ? new Color(1f, 0.3f, 0.25f) : new Color(0.3f, 1f, 0.4f));
+        }
+
+        /// <summary>Right-click (desktop) or tap (touch): attack, gather, build, return cargo, move, or set a rally point.</summary>
+        public void SmartCommand(Vector2 screen)
+        {
+            if (!CameraRig.I.ScreenToGround(screen, out var ground)) return;
+            var e = PickEntity(screen);
+            var node = PickResource(screen);
+            var units = OwnSelectedUnits();
+
+            if (units.Count == 0)
+            {
+                var bs = OwnSelectedBuildings();
+                bool any = false;
+                foreach (var b in bs) if (b.def.trains.Count > 0) { b.SetRally(node != null ? node.Pos : ground, node); any = true; }
+                if (any) { Effect.Marker(node != null ? node.Pos : ground, new Color(0.3f, 1f, 0.4f)); HUD.Message("Rally point set"); }
+                return;
+            }
+
+            if (e != null && e.owner != W.local && W.CanSee(W.local, e))
+            {
+                foreach (var u in units) u.Attack(e);
+                Effect.Marker(e.Pos, new Color(1f, 0.3f, 0.25f));
+                return;
+            }
+            if (node != null)
+            {
+                var others = new List<Unit>();
+                foreach (var u in units) { if (u.IsWorker) u.Gather(node); else others.Add(u); }
+                if (others.Count > 0) { var pts = FormationPoints(node.Pos, others.Count); for (int i = 0; i < others.Count; i++) others[i].MoveTo(pts[i]); }
+                Effect.Marker(node.Pos, new Color(0.4f, 0.9f, 1f));
+                return;
+            }
+            if (e is Building own && own.owner == W.local)
+            {
+                bool handled = false;
+                foreach (var u in units)
+                {
+                    if (!u.IsWorker) continue;
+                    if (!own.complete) { u.Build(own); handled = true; }
+                    else if (own.def.dropOff && u.carry > 0) { u.ReturnCargo(); handled = true; }
+                }
+                if (handled) { Effect.Marker(own.Center, new Color(0.3f, 1f, 0.4f)); return; }
+            }
+            var targets = FormationPoints(ground, units.Count);
+            for (int i = 0; i < units.Count; i++) units[i].MoveTo(targets[i]);
+            Effect.Marker(ground, new Color(0.3f, 1f, 0.4f));
+        }
+
+        /// <summary>Square-ish formation around a point so a group doesn't fight over one spot.</summary>
+        static List<Vector3> FormationPoints(Vector3 center, int n)
+        {
+            var pts = new List<Vector3>(n);
+            if (n == 1) { pts.Add(center); return pts; }
+            int cols = Mathf.CeilToInt(Mathf.Sqrt(n));
+            float spacing = 1.2f;
+            int rows = Mathf.CeilToInt(n / (float)cols);
+            for (int i = 0; i < n; i++)
+            {
+                int r = i / cols, c = i % cols;
+                pts.Add(center + new Vector3((c - (cols - 1) * 0.5f) * spacing, 0, (r - (rows - 1) * 0.5f) * spacing));
+            }
+            return pts;
+        }
+
+        // ---------- Picking ----------
+
+        float PickRadiusPx => (Touch ? 40f : 20f) * Mathf.Max(1f, Screen.height / 720f);
+
+        public Entity PickEntity(Vector2 screen)
+        {
+            var cam = CameraRig.I.cam;
+            var ray = cam.ScreenPointToRay(screen);
+            var hits = Physics.RaycastAll(ray, 500f);
+            Entity best = null; float bestD = float.MaxValue;
+            foreach (var h in hits)
+            {
+                var e = h.collider.GetComponentInParent<Entity>();
+                if (e == null || !e.alive || !(e.owner == W.local || e.visibleToLocal)) continue;
+                if (h.distance < bestD) { bestD = h.distance; best = e; }
+            }
+            if (best != null) return best;
+            // generous fallback for small units and fingers
+            float bestPx = PickRadiusPx;
+            foreach (var u in W.units)
+            {
+                if (!u.alive || !(u.owner == W.local || u.visibleToLocal)) continue;
+                Vector3 sp = cam.WorldToScreenPoint(u.Pos + Vector3.up * 0.5f);
+                if (sp.z <= 0) continue;
+                float d = Vector2.Distance(screen, sp);
+                if (d < bestPx) { bestPx = d; best = u; }
+            }
+            return best;
+        }
+
+        public ResourceNode PickResource(Vector2 screen)
+        {
+            var cam = CameraRig.I.cam;
+            var ray = cam.ScreenPointToRay(screen);
+            foreach (var h in Physics.RaycastAll(ray, 500f))
+            {
+                var r = h.collider.GetComponentInParent<ResourceNode>();
+                if (r != null && !r.depleted) return r;
+            }
+            ResourceNode best = null; float bestPx = PickRadiusPx * 0.8f;
+            foreach (var r in W.resources)
+            {
+                Vector3 sp = cam.WorldToScreenPoint(r.Pos + Vector3.up * 0.4f);
+                if (sp.z <= 0) continue;
+                float d = Vector2.Distance(screen, sp);
+                if (d < bestPx) { bestPx = d; best = r; }
+            }
+            return best;
+        }
+
+        static bool SameType(Entity a, Entity b)
+        {
+            if (a is Unit ua && b is Unit ub) return ua.def == ub.def;
+            if (a is Building ba && b is Building bb) return ba.def == bb.def;
+            return false;
+        }
+
+        void SelectSameTypeOnScreen(Entity e, bool add)
+        {
+            var cam = CameraRig.I.cam;
+            var list = new List<Entity>();
+            IEnumerable<Entity> pool = e is Unit ? (IEnumerable<Entity>)W.units : W.buildings;
+            foreach (var x in pool)
+            {
+                if (x.owner != W.local || !x.alive || !SameType(x, e)) continue;
+                Vector3 vp = cam.WorldToViewportPoint(x.Pos);
+                if (vp.z > 0 && vp.x >= 0 && vp.x <= 1 && vp.y >= 0 && vp.y <= 1) list.Add(x);
+            }
+            Select(list, add);
+        }
+
+        void BoxSelect(Vector2 a, Vector2 b, bool add)
+        {
+            var cam = CameraRig.I.cam;
+            Rect r = Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+            var picked = new List<Entity>();
+            foreach (var u in W.units)
+            {
+                if (u.owner != W.local || !u.alive) continue;
+                Vector3 sp = cam.WorldToScreenPoint(u.Pos + Vector3.up * 0.3f);
+                if (sp.z > 0 && r.Contains(sp)) picked.Add(u);
+            }
+            // a box with army units in it leaves the workers out, as long as some army units were caught
+            if (picked.Exists(x => !((Unit)x).IsWorker)) picked.RemoveAll(x => ((Unit)x).IsWorker);
+            if (picked.Count == 0)
+            {
+                foreach (var bld in W.buildings)
+                {
+                    if (bld.owner != W.local || !bld.alive) continue;
+                    Vector3 sp = cam.WorldToScreenPoint(bld.Center);
+                    if (sp.z > 0 && r.Contains(sp)) picked.Add(bld);
+                }
+            }
+            if (picked.Count == 0) { if (!add) ClearSelection(); return; }
+            Select(picked, add);
+        }
+    }
+}

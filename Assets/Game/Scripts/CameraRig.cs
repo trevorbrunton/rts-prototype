@@ -1,0 +1,136 @@
+using UnityEngine;
+
+namespace RTS
+{
+    /// <summary>Angled top-down RTS camera: pan, zoom, edge-scroll, and jump-to.</summary>
+    public class CameraRig : MonoBehaviour
+    {
+        public static CameraRig I;
+        public Camera cam;
+        public Vector3 focus = new Vector3(20, 0, 20);
+        public float distance = 30f, minDistance = 12f, maxDistance = 60f;
+        public float pitch = 56f;
+        public bool edgeScroll = true;
+        Vector3 lastMiddleMouse;
+
+        void Awake()
+        {
+            I = this;
+            cam = Camera.main;
+            if (cam == null)
+            {
+                var go = new GameObject("Main Camera");
+                go.tag = "MainCamera";
+                cam = go.AddComponent<Camera>();
+                go.AddComponent<AudioListener>();
+            }
+            cam.fieldOfView = 42f;
+            cam.nearClipPlane = 0.5f;
+            cam.farClipPlane = 400f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.04f, 0.05f, 0.08f);
+            Apply();
+        }
+
+        public void JumpTo(Vector3 p) { focus = new Vector3(p.x, 0, p.z); Clamp(); Apply(); }
+
+        public void Zoom(float factor)
+        {
+            distance = Mathf.Clamp(distance * factor, minDistance, maxDistance);
+            Apply();
+        }
+
+        /// <summary>Drags the map so the ground under 'from' ends up under 'to'.</summary>
+        public void PanScreen(Vector2 from, Vector2 to)
+        {
+            if (ScreenToGround(from, out var a) && ScreenToGround(to, out var b))
+            {
+                focus += a - b;
+                Clamp();
+                Apply();
+            }
+        }
+
+        public bool ScreenToGround(Vector2 screen, out Vector3 point)
+        {
+            point = Vector3.zero;
+            if (cam == null) return false;
+            var ray = cam.ScreenPointToRay(screen);
+            var plane = new Plane(Vector3.up, Vector3.zero);
+            if (plane.Raycast(ray, out float t)) { point = ray.GetPoint(t); return true; }
+            return false;
+        }
+
+        void LateUpdate()
+        {
+            var gm = GameManager.I;
+            if (gm == null || World.I == null || gm.state == GameState.Menu) { Apply(); return; }
+            if (gm.state != GameState.Playing) { Apply(); return; }
+            float dt = Time.unscaledDeltaTime;
+            float speed = distance * 1.1f;
+
+            Vector3 move = Vector3.zero;
+            if (Input.GetKey(KeyCode.LeftArrow)) move.x -= 1;
+            if (Input.GetKey(KeyCode.RightArrow)) move.x += 1;
+            if (Input.GetKey(KeyCode.UpArrow)) move.z += 1;
+            if (Input.GetKey(KeyCode.DownArrow)) move.z -= 1;
+
+            if (!gm.touchMode)
+            {
+                if (edgeScroll && Application.isFocused && !Application.isEditor)
+                {
+                    Vector3 m = Input.mousePosition;
+                    const float edge = 6f;
+                    if (m.x >= 0 && m.x <= edge) move.x -= 1;
+                    if (m.x <= Screen.width && m.x >= Screen.width - edge) move.x += 1;
+                    if (m.y >= 0 && m.y <= edge) move.z -= 1;
+                    if (m.y <= Screen.height && m.y >= Screen.height - edge) move.z += 1;
+                }
+                float wheel = Input.mouseScrollDelta.y;
+                if (Mathf.Abs(wheel) > 0.01f && !HUD.IsPointerOverUI(Input.mousePosition)) Zoom(wheel > 0 ? 0.88f : 1.14f);
+
+                if (Input.GetMouseButtonDown(2)) lastMiddleMouse = Input.mousePosition;
+                if (Input.GetMouseButton(2))
+                {
+                    PanScreen(lastMiddleMouse, Input.mousePosition);
+                    lastMiddleMouse = Input.mousePosition;
+                }
+            }
+
+            if (move.sqrMagnitude > 0f)
+            {
+                focus += move.normalized * speed * dt;
+                Clamp();
+            }
+            Apply();
+        }
+
+        void Clamp()
+        {
+            if (World.I == null) return;
+            focus.x = Mathf.Clamp(focus.x, 0f, World.I.width);
+            focus.z = Mathf.Clamp(focus.z, -6f, World.I.height - 8f);
+        }
+
+        void Apply()
+        {
+            if (cam == null) return;
+            float rad = pitch * Mathf.Deg2Rad;
+            cam.transform.position = focus + new Vector3(0f, Mathf.Sin(rad) * distance, -Mathf.Cos(rad) * distance);
+            cam.transform.rotation = Quaternion.Euler(pitch, 0f, 0f);
+        }
+
+        /// <summary>Ground footprint of the view, for the minimap frame.</summary>
+        public Vector3[] ViewCorners()
+        {
+            var pts = new Vector3[4];
+            Vector2[] screen = { new Vector2(0, 0), new Vector2(Screen.width, 0), new Vector2(Screen.width, Screen.height), new Vector2(0, Screen.height) };
+            for (int i = 0; i < 4; i++)
+            {
+                if (!ScreenToGround(screen[i], out pts[i]))
+                    pts[i] = focus;
+            }
+            return pts;
+        }
+    }
+}

@@ -1,0 +1,208 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace RTS
+{
+    public class Building : Entity
+    {
+        public BuildingDef def;
+        public Vector2Int cell;
+        public bool complete;
+        public float progress;               // construction 0..1
+        public readonly List<UnitDef> queue = new List<UnitDef>();
+        public float prodTimer;
+        public bool hasRally;
+        public Vector3 rallyPoint;
+        public ResourceNode rallyNode;
+
+        Transform model;
+        Vector3 fullScale, fullPos;
+        float cooldown, scanTimer;
+        Entity target;
+
+        public override string DisplayName => def.name;
+        public override string Description => def.description;
+        public int Size => def.size;
+        public Vector3 Center => new Vector3(cell.x + def.size * 0.5f, 0f, cell.y + def.size * 0.5f);
+        public float Range => def.range + (owner != null ? owner.faction.turretRangeBonus : 0f);
+        public bool Producing => queue.Count > 0;
+        public float ProductionFraction => queue.Count > 0 ? Mathf.Clamp01(prodTimer / queue[0].buildTime) : 0f;
+
+        public static Building Create(BuildingDef def, Player owner, Vector2Int cell, bool complete)
+        {
+            var go = new GameObject(def.name);
+            go.transform.SetParent(World.Root, false);
+            var b = go.AddComponent<Building>();
+            b.def = def; b.owner = owner; b.cell = cell;
+            go.transform.position = b.Center;
+            b.maxHp = def.hp; b.armor = def.armor; b.armorType = ArmorType.Structure;
+            b.vision = def.vision; b.radius = def.size * 0.5f;
+
+            float s = def.size * 0.9f, h = def.height;
+            Color body = Color.Lerp(new Color(0.55f, 0.55f, 0.6f), owner.color, 0.55f);
+            Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, 0.05f, 0), new Vector3(def.size * 0.98f, 0.1f, def.size * 0.98f), Visuals.Lit(Visuals.Darken(body, 0.5f)));
+            GameObject m;
+            switch (def.shape)
+            {
+                case Shape.Sphere:
+                    m = Visuals.Prim(PrimitiveType.Sphere, go.transform, new Vector3(0, 0, 0), new Vector3(s, h * 2f, s), Visuals.Lit(body));
+                    break;
+                case Shape.Cylinder:
+                    m = Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, h * 0.5f, 0), new Vector3(s, h * 0.5f, s), Visuals.Lit(body));
+                    break;
+                default:
+                    m = Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, h * 0.5f, 0), new Vector3(s, h, s), Visuals.Lit(body));
+                    break;
+            }
+            b.model = m.transform;
+            b.fullScale = m.transform.localScale;
+            b.fullPos = m.transform.localPosition;
+            // owner-coloured stripe on top so ownership reads from far away
+            Visuals.Prim(PrimitiveType.Cube, m.transform, new Vector3(0, 0.5f, 0), new Vector3(0.5f, 0.06f, 0.5f), Visuals.Lit(owner.color), false);
+            if (def.IsTurret)
+                Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, h + 0.3f, 0.3f), new Vector3(0.35f, 0.35f, 1.1f), Visuals.Lit(Visuals.Darken(owner.color, 0.6f)), false);
+
+            b.selectionRing = Visuals.SelectionRing(go.transform, def.size * 0.55f, new Color(0.3f, 1f, 0.4f));
+            World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 2);
+
+            if (complete) { b.complete = true; b.progress = 1f; b.hp = b.maxHp; }
+            else { b.complete = false; b.progress = 0f; b.hp = b.maxHp * 0.1f; }
+            b.UpdateModel();
+            b.CacheRenderers();
+            World.I.buildings.Add(b);
+            return b;
+        }
+
+        public override Vector3 ClosestPoint(Vector3 from)
+        {
+            return new Vector3(Mathf.Clamp(from.x, cell.x, cell.x + def.size), 0f, Mathf.Clamp(from.z, cell.y, cell.y + def.size));
+        }
+
+        void UpdateModel()
+        {
+            if (model == null) return;
+            float k = complete ? 1f : Mathf.Lerp(0.15f, 1f, progress);
+            model.localScale = new Vector3(fullScale.x, fullScale.y * k, fullScale.z);
+            model.localPosition = def.shape == Shape.Sphere ? fullPos : new Vector3(fullPos.x, fullPos.y * k, fullPos.z);
+        }
+
+        public void AddBuildProgress(float dt)
+        {
+            if (complete) return;
+            progress += dt / def.buildTime;
+            hp = Mathf.Min(maxHp, hp + maxHp * 0.9f * dt / def.buildTime);
+            if (progress >= 1f)
+            {
+                progress = 1f; complete = true;
+                World.I.OnBuildingComplete(this);
+            }
+            UpdateModel();
+        }
+
+        /// <summary>Cancels a building that is still under construction and refunds 75%.</summary>
+        public void CancelConstruction()
+        {
+            if (complete) return;
+            owner.Refund(Mathf.RoundToInt(def.ore * 0.75f), Mathf.RoundToInt(def.flux * 0.75f));
+            Die();
+        }
+
+        // ---------- Production ----------
+
+        public bool CanTrain(UnitDef u, out string reason)
+        {
+            reason = null;
+            if (!complete) { reason = "Still under construction"; return false; }
+            if (queue.Count >= 5) { reason = "Queue is full"; return false; }
+            if (owner.ore < u.ore) { reason = "Not enough ore"; return false; }
+            if (owner.flux < u.flux) { reason = "Not enough flux"; return false; }
+            if (!owner.HasSupplyFor(u.supply))
+            {
+                reason = owner.SupplyLimit >= Player.MaxSupply ? "Supply limit reached" : "Need more supply. Build a " + owner.faction.Building(owner.faction.supply).name;
+                return false;
+            }
+            return true;
+        }
+
+        public bool Enqueue(UnitDef u, out string reason)
+        {
+            if (!CanTrain(u, out reason)) return false;
+            owner.Spend(u.ore, u.flux);
+            queue.Add(u);
+            owner.supplyUsed += u.supply; // reserved until the world recounts
+            return true;
+        }
+
+        public void CancelLast()
+        {
+            if (queue.Count == 0) return;
+            var u = queue[queue.Count - 1];
+            queue.RemoveAt(queue.Count - 1);
+            owner.Refund(u.ore, u.flux);
+            if (queue.Count == 0) prodTimer = 0f;
+        }
+
+        public void SetRally(Vector3 p, ResourceNode node)
+        {
+            hasRally = true; rallyPoint = p; rallyNode = node;
+        }
+
+        void Update()
+        {
+            if (!alive) return;
+            float dt = Time.deltaTime;
+            if (dt <= 0f || !complete) return;
+            Regenerate(dt);
+
+            if (queue.Count > 0)
+            {
+                prodTimer += dt;
+                if (prodTimer >= queue[0].buildTime) SpawnFromQueue();
+            }
+
+            if (def.IsTurret) UpdateTurret(dt);
+        }
+
+        void SpawnFromQueue()
+        {
+            var def0 = queue[0];
+            Vector3 toward = hasRally ? rallyPoint : Center + new Vector3(0, 0, -def.size);
+            Vector3 spawn = World.I.FreeSpotNear(this, toward);
+            queue.RemoveAt(0);
+            prodTimer = 0f;
+            var u = World.I.SpawnUnit(def0, owner, spawn);
+            if (u.IsWorker)
+            {
+                var node = rallyNode != null && !rallyNode.depleted ? rallyNode : (!hasRally ? World.I.FindNearestResource(Center, ResourceType.Ore, 14f) : null);
+                if (node != null) u.Gather(node);
+                else if (hasRally) u.MoveTo(rallyPoint);
+            }
+            else if (hasRally) u.MoveTo(rallyPoint);
+        }
+
+        void UpdateTurret(float dt)
+        {
+            cooldown -= dt; scanTimer -= dt;
+            if (!World.I.IsValidTarget(this, target) || Vector3.Distance(Center, target.ClosestPoint(Center)) > Range + radius) target = null;
+            if (target == null && scanTimer <= 0f)
+            {
+                scanTimer = 0.3f;
+                target = World.I.FindNearestEnemy(this, Range + radius);
+            }
+            if (target != null && cooldown <= 0f)
+            {
+                cooldown = def.cooldown;
+                Vector3 hit = target.ClosestPoint(Center) + Vector3.up * 0.6f;
+                Effect.Tracer(Center + Vector3.up * (def.height + 0.3f), hit, Color.Lerp(owner.color, Color.white, 0.6f));
+                target.TakeDamage(ComputeDamage(def.damage, false, 0f, ArmorType.Light, target), this);
+            }
+        }
+
+        public override void Die()
+        {
+            if (!alive) return;
+            World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 0);
+            base.Die();
+        }
+    }
+}

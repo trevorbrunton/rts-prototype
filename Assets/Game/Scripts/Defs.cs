@@ -1,0 +1,124 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace RTS
+{
+    public enum ArmorType { Light, Armored, Structure }
+    public enum ResourceType { Ore, Flux }
+    public enum UnitRole { Worker, Light, Raider, Heavy }
+    public enum Shape { Cube, Sphere, Capsule, Cylinder }
+
+    /// <summary>Stats for one unit type. Kept as plain data so balance can change without touching logic.</summary>
+    public class UnitDef
+    {
+        public string id, name, hotkey = "Q", description = "";
+        public UnitRole role;
+        public int ore, flux, supply = 1;
+        public float buildTime = 12f;
+        public float hp = 50f, armor = 0f;
+        public ArmorType armorType = ArmorType.Light;
+        public float speed = 3.5f, radius = 0.4f, vision = 8f;
+        public float damage = 5f, range = 5f, cooldown = 1f;
+        public bool hasBonus;
+        public float bonusDamage;
+        public ArmorType bonusVs = ArmorType.Armored;
+        public Shape shape = Shape.Capsule;
+        public Vector3 scale = Vector3.one;
+        public bool IsWorker => role == UnitRole.Worker;
+    }
+
+    /// <summary>Stats for one structure type.</summary>
+    public class BuildingDef
+    {
+        public string id, name, hotkey = "Q", description = "";
+        public int ore, flux;
+        public float buildTime = 30f, hp = 500f, armor = 1f;
+        public int size = 3;
+        public int supplyProvided;
+        public bool dropOff;
+        public List<string> trains = new List<string>();
+        public string requires;
+        public float vision = 9f;
+        public float damage, range, cooldown = 1f;
+        public float height = 2f;
+        public Shape shape = Shape.Cube;
+        public bool IsTurret => damage > 0f;
+    }
+
+    public class FactionDef
+    {
+        public string id, name, tagline, traitText;
+        public Color color;
+        public bool regenerates;          // trait: everything slowly heals out of combat
+        public float turretRangeBonus;    // trait: longer turret range
+        public string worker, hq, supply, barracks, foundry, turret;
+        public Dictionary<string, UnitDef> units = new Dictionary<string, UnitDef>();
+        public Dictionary<string, BuildingDef> buildings = new Dictionary<string, BuildingDef>();
+        public List<string> buildMenu = new List<string>();
+
+        public UnitDef Unit(string id) => units[id];
+        public BuildingDef Building(string id) => buildings[id];
+        public UnitDef WorkerDef => units[worker];
+    }
+
+    /// <summary>The two original placeholder factions for phase 1. Names and stats are first drafts.</summary>
+    public static class Factions
+    {
+        static FactionDef directorate, thornwild;
+
+        public static FactionDef Directorate => directorate ??= BuildDirectorate();
+        public static FactionDef Thornwild => thornwild ??= BuildThornwild();
+        public static FactionDef[] All => new[] { Directorate, Thornwild };
+
+        static void Add(FactionDef f, UnitDef u) => f.units[u.id] = u;
+        static void Add(FactionDef f, BuildingDef b) => f.buildings[b.id] = b;
+
+        static FactionDef BuildDirectorate()
+        {
+            var f = new FactionDef
+            {
+                id = "directorate", name = "Directorate", color = new Color(0.25f, 0.55f, 1f),
+                tagline = "Disciplined colonists with tough machines.",
+                traitText = "Turrets reach 2 further.",
+                turretRangeBonus = 2f,
+                worker = "rigger", hq = "command_hub", supply = "habitat", barracks = "barracks", foundry = "foundry", turret = "sentry",
+            };
+            Add(f, new UnitDef { id = "rigger", name = "Rigger", role = UnitRole.Worker, ore = 50, buildTime = 10, hp = 40, speed = 3.6f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Capsule, scale = new Vector3(0.6f, 0.45f, 0.6f), hotkey = "Q", description = "Gathers ore and flux, builds structures." });
+            Add(f, new UnitDef { id = "trooper", name = "Trooper", role = UnitRole.Light, ore = 50, buildTime = 14, hp = 45, speed = 3.4f, damage = 6, range = 5f, cooldown = 0.8f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.7f, 0.55f, 0.7f), hotkey = "Q", description = "Cheap ranged infantry." });
+            Add(f, new UnitDef { id = "lancer", name = "Lancer", role = UnitRole.Raider, ore = 75, buildTime = 16, hp = 60, speed = 5.2f, damage = 7, range = 3f, cooldown = 0.9f, hasBonus = true, bonusDamage = 6, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Cube, scale = new Vector3(0.9f, 0.45f, 1.2f), hotkey = "W", description = "Fast raider. Bonus damage against light targets." });
+            Add(f, new UnitDef { id = "bastion", name = "Bastion", role = UnitRole.Heavy, ore = 150, flux = 75, supply = 3, buildTime = 26, hp = 220, armor = 2, armorType = ArmorType.Armored, speed = 2.6f, damage = 18, range = 6.5f, cooldown = 1.8f, hasBonus = true, bonusDamage = 12, bonusVs = ArmorType.Armored, radius = 0.8f, vision = 10, shape = Shape.Cube, scale = new Vector3(1.5f, 1.1f, 1.5f), hotkey = "Q", description = "Heavy walker. Bonus damage against armored targets." });
+
+            Add(f, new BuildingDef { id = "command_hub", name = "Command Hub", ore = 400, buildTime = 60, hp = 1500, size = 4, supplyProvided = 12, dropOff = true, trains = { "rigger" }, height = 2.4f, hotkey = "Q", description = "Main base. Trains Riggers and receives resources." });
+            Add(f, new BuildingDef { id = "habitat", name = "Habitat", ore = 100, buildTime = 20, hp = 400, size = 2, supplyProvided = 8, height = 1.2f, hotkey = "W", description = "Adds 8 supply." });
+            Add(f, new BuildingDef { id = "barracks", name = "Barracks", ore = 150, buildTime = 40, hp = 1000, size = 3, trains = { "trooper", "lancer" }, height = 1.8f, hotkey = "E", description = "Trains Troopers and Lancers." });
+            Add(f, new BuildingDef { id = "foundry", name = "Foundry", ore = 150, flux = 100, buildTime = 45, hp = 1100, size = 3, trains = { "bastion" }, requires = "barracks", height = 2.2f, hotkey = "R", description = "Trains Bastions. Needs a Barracks." });
+            Add(f, new BuildingDef { id = "sentry", name = "Sentry Turret", ore = 100, buildTime = 25, hp = 350, size = 2, damage = 10, range = 7f, cooldown = 0.9f, height = 2f, shape = Shape.Cylinder, hotkey = "T", description = "Defensive turret." });
+            f.buildMenu.AddRange(new[] { "command_hub", "habitat", "barracks", "foundry", "sentry" });
+            return f;
+        }
+
+        static FactionDef BuildThornwild()
+        {
+            var f = new FactionDef
+            {
+                id = "thornwild", name = "Thornwild", color = new Color(0.95f, 0.35f, 0.25f),
+                tagline = "A living swarm that heals itself.",
+                traitText = "Units and structures regenerate out of combat.",
+                regenerates = true,
+                worker = "tender", hq = "heartmound", supply = "spore_sac", barracks = "brood_pit", foundry = "sinew_den", turret = "thornspire",
+            };
+            Add(f, new UnitDef { id = "tender", name = "Tender", role = UnitRole.Worker, ore = 50, buildTime = 10, hp = 40, speed = 3.7f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Sphere, scale = new Vector3(0.6f, 0.5f, 0.6f), hotkey = "Q", description = "Gathers ore and flux, grows structures." });
+            Add(f, new UnitDef { id = "spiner", name = "Spiner", role = UnitRole.Light, ore = 40, buildTime = 12, hp = 35, speed = 3.6f, damage = 5, range = 5.5f, cooldown = 0.8f, vision = 9, shape = Shape.Sphere, scale = new Vector3(0.65f, 0.65f, 0.65f), hotkey = "Q", description = "Cheap ranged creature." });
+            Add(f, new UnitDef { id = "ravager", name = "Ravager", role = UnitRole.Raider, ore = 60, buildTime = 14, hp = 75, armor = 1, speed = 4.8f, damage = 9, range = 1.3f, cooldown = 0.8f, hasBonus = true, bonusDamage = 4, bonusVs = ArmorType.Light, radius = 0.5f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.9f, 0.5f, 0.9f), hotkey = "W", description = "Fast melee hunter. Bonus damage against light targets." });
+            Add(f, new UnitDef { id = "behemoth", name = "Behemoth", role = UnitRole.Heavy, ore = 175, flux = 100, supply = 3, buildTime = 28, hp = 320, armor = 1, armorType = ArmorType.Armored, speed = 2.8f, damage = 24, range = 1.8f, cooldown = 1.4f, hasBonus = true, bonusDamage = 10, bonusVs = ArmorType.Armored, radius = 0.9f, vision = 9, shape = Shape.Sphere, scale = new Vector3(1.8f, 1.3f, 1.8f), hotkey = "Q", description = "Huge melee beast. Bonus damage against armored targets." });
+
+            Add(f, new BuildingDef { id = "heartmound", name = "Heartmound", ore = 400, buildTime = 60, hp = 1400, size = 4, supplyProvided = 12, dropOff = true, trains = { "tender" }, height = 2.2f, shape = Shape.Sphere, hotkey = "Q", description = "Main base. Grows Tenders and receives resources." });
+            Add(f, new BuildingDef { id = "spore_sac", name = "Spore Sac", ore = 100, buildTime = 20, hp = 350, size = 2, supplyProvided = 8, height = 1.4f, shape = Shape.Sphere, hotkey = "W", description = "Adds 8 supply." });
+            Add(f, new BuildingDef { id = "brood_pit", name = "Brood Pit", ore = 150, buildTime = 40, hp = 950, size = 3, trains = { "spiner", "ravager" }, height = 1.5f, shape = Shape.Cylinder, hotkey = "E", description = "Grows Spiners and Ravagers." });
+            Add(f, new BuildingDef { id = "sinew_den", name = "Sinew Den", ore = 150, flux = 100, buildTime = 45, hp = 1050, size = 3, trains = { "behemoth" }, requires = "brood_pit", height = 2f, shape = Shape.Cylinder, hotkey = "R", description = "Grows Behemoths. Needs a Brood Pit." });
+            Add(f, new BuildingDef { id = "thornspire", name = "Thornspire", ore = 100, buildTime = 25, hp = 400, size = 2, damage = 10, range = 6.5f, cooldown = 0.9f, height = 2.4f, shape = Shape.Cylinder, hotkey = "T", description = "Defensive spire." });
+            f.buildMenu.AddRange(new[] { "heartmound", "spore_sac", "brood_pit", "sinew_den", "thornspire" });
+            return f;
+        }
+    }
+}
