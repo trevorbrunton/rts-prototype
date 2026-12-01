@@ -125,10 +125,44 @@ namespace RTS
             distance < arriveRadius ? ScoutProgress.Arrived : idle ? ScoutProgress.Failed : ScoutProgress.Travelling;
 
         /// <summary>
-        /// Hold a ready attack to look at the enemy first only while the news is old and the last look there didn't fail;
-        /// after a failed look, attack on what we know rather than wait for a look that can't happen.
+        /// How long a finished look at a point lets a held attack go: as long as a look at their base counts as fresh
+        /// news (RetreatLogic.IntelFresh), so an empty site counts for no more than a seen base would.
         /// </summary>
-        public static bool HoldAttackForLook(bool intelFresh, bool lookFailed) => !intelFresh && !lookFailed;
+        public static float LookedHoldSeconds(float intelFreshness) => intelFreshness * 0.5f;
+
+        /// <summary>
+        /// Hold a ready attack to look at the enemy first only while the news is old and nobody has looked there lately.
+        /// A look that arrived (even at an empty site) or failed lets the attack go on what we know, rather than wait
+        /// for the same look again.
+        /// </summary>
+        public static bool HoldAttackForLook(bool intelFresh, LookState look) => !intelFresh && look == LookState.NotLooked;
+    }
+
+    public enum LookState { NotLooked, Arrived, Unreachable }
+
+    /// <summary>
+    /// The last look a scout finished at a point and the last one that failed, each remembered for a while.
+    /// Kept apart so "arrived, nothing there", "unreachable" and "not yet looked" stay separate answers.
+    /// </summary>
+    public sealed class LookMemory
+    {
+        /// <summary>Points this close count as the same place.</summary>
+        public const float SamePlace = 6f;
+
+        Vector3 arrivedAt, failedAt;
+        float arrivedUntil = float.NegativeInfinity, failedUntil = float.NegativeInfinity, arrivedWhen, failedWhen;
+
+        public void RecordArrived(Vector3 p, float now, float holdFor) { arrivedAt = p; arrivedWhen = now; arrivedUntil = now + holdFor; }
+        public void RecordFailed(Vector3 p, float now, float holdFor) { failedAt = p; failedWhen = now; failedUntil = now + holdFor; }
+
+        public LookState At(Vector3? p, float now)
+        {
+            if (!p.HasValue) return LookState.NotLooked;
+            bool arrived = now < arrivedUntil && Unit.Dist2D(p.Value, arrivedAt) < SamePlace;
+            bool failed = now < failedUntil && Unit.Dist2D(p.Value, failedAt) < SamePlace;
+            if (arrived && failed) return arrivedWhen > failedWhen ? LookState.Arrived : LookState.Unreachable;
+            return arrived ? LookState.Arrived : failed ? LookState.Unreachable : LookState.NotLooked;
+        }
     }
 
     /// <summary>

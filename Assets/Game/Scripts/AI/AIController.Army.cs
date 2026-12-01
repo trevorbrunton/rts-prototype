@@ -44,7 +44,7 @@ namespace RTS
             bool ready = maxed && supply >= 10 || RetreatLogic.ReadyToAttack(tallyB.power, enemyKnown, supply, attackSupply, profile.attackPowerRatio);
             // don't attack on old news: look at their base first (unless maxed out, or on Easy)
             if (ready && !maxed && profile.intelFreshness > 0f && now >= plans.NextAttackAllowed &&
-                ScoutLogic.HoldAttackForLook(RetreatLogic.IntelFresh(now, armySeenAt, enemyBaseSeenAt, profile.intelFreshness), LookFailed(EnemyHome())))
+                ScoutLogic.HoldAttackForLook(RetreatLogic.IntelFresh(now, armySeenAt, enemyBaseSeenAt, profile.intelFreshness), looks.At(EnemyHome(), now)))
             {
                 ready = false;
                 RequestLook();
