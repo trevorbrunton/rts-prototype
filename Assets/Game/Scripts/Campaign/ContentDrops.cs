@@ -47,20 +47,30 @@ namespace RTS
             var ids = new HashSet<string>();
             var claimed = new Dictionary<string, string>();
             var byId = new Dictionary<string, MissionDef>();
-            foreach (var m in missions) byId[m.id] = m;
+            int lastBaseChapter = 0;
+            foreach (var m in missions)
+            {
+                if (byId.ContainsKey(m.id)) errors.Add("Two missions share the id " + m.id + ".");
+                byId[m.id] = m;
+                if (string.IsNullOrEmpty(m.drop)) lastBaseChapter = Math.Max(lastBaseChapter, m.chapter);
+            }
             DateTime last = DateTime.MinValue;
             foreach (var d in drops)
             {
                 if (!ids.Add(d.id)) errors.Add("Drop " + d.id + " is listed twice.");
                 if (d.release.Day != 1 || d.release.TimeOfDay != TimeSpan.Zero || d.release.Kind != DateTimeKind.Utc)
                     errors.Add("Drop " + d.id + " must come out at 00:00 UTC on the 1st of a month.");
-                if (d.release < last) errors.Add("Drop " + d.id + " is listed before an earlier drop.");
+                if (d.id != d.release.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture))
+                    errors.Add("Drop " + d.id + " is named for a different month than its release date.");
+                if (d.release <= last) errors.Add("Drop " + d.id + " is not in date order (one drop a month, oldest first).");
                 last = d.release;
+                // commanders: no registry of droppable commanders exists yet, so their ids can't be checked here (TODO with the first commander drop)
                 int nm = d.missions?.Length ?? 0, nc = d.commanders?.Length ?? 0;
                 if (nc > 0 && (nc != 1 || nm != 0)) errors.Add("Drop " + d.id + " must be one commander and no missions, or 2 to 3 missions.");
                 else if (nc == 0 && (nm < 2 || nm > 3)) errors.Add("Drop " + d.id + " must have 2 to 3 missions (it has " + nm + ").");
                 foreach (var id in d.missions ?? Array.Empty<string>())
                 {
+                    if (string.IsNullOrEmpty(id)) { errors.Add("Drop " + d.id + " lists an empty mission id."); continue; }
                     if (claimed.TryGetValue(id, out var other)) errors.Add("Mission " + id + " is in drops " + other + " and " + d.id + ".");
                     claimed[id] = d.id;
                     if (!byId.TryGetValue(id, out var m)) { errors.Add("Drop " + d.id + " names " + id + ", but there is no mission with that id."); continue; }
@@ -69,6 +79,9 @@ namespace RTS
                     if (string.IsNullOrWhiteSpace(m.debrief)) errors.Add("Mission " + id + " has no debrief.");
                     if (string.IsNullOrWhiteSpace(m.defeat)) errors.Add("Mission " + id + " has no defeat line.");
                     if (!m.objectives.Exists(o => !o.bonus)) errors.Add("Mission " + id + " has no primary objective.");
+                    // unlocks run in list order, so a drop mission belongs to the last base chapter or a later one
+                    if (m.chapter < lastBaseChapter) errors.Add("Mission " + id + " is in chapter " + m.chapter + ", before the last base chapter (" + lastBaseChapter + ").");
+                    if (CampaignDefs.Chapter(m.chapter) == null) errors.Add("Mission " + id + " is in chapter " + m.chapter + ", which doesn't exist.");
                 }
             }
             // missions in play order: every base mission first, then each drop's in release order (unlocks run in this order)

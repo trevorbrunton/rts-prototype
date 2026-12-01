@@ -141,7 +141,7 @@ namespace RTS
         /// progress write can never lead to playing and saving a mission the saved progress doesn't allow.</summary>
         public bool StartMission(int index)
         {
-            if (index >= 0 && index < CampaignDefs.Missions.Count && !ContentDrops.IsReleased(CampaignDefs.Missions[index]))
+            if (index >= 0 && index < CampaignDefs.Missions.Count && !CampaignDefs.IsReleased(index))
             {
                 Debug.LogWarning("RTS: mission " + (index + 1) + " is in a drop that isn't out yet; not starting it.");
                 return false;
@@ -213,6 +213,11 @@ namespace RTS
             if (sc == ScenarioId.Campaign && !Progress.IsUnlocked(mi))
             {
                 message = "That saved mission isn't unlocked in your campaign progress.";
+                return false;
+            }
+            if (sc == ScenarioId.Campaign && !CampaignDefs.IsReleased(mi))
+            {
+                message = "That saved mission is in a monthly drop that isn't out yet.";
                 return false;
             }
             RememberMenuChoice();
