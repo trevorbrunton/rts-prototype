@@ -121,6 +121,25 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void RocksArePlacedWhenTheMainBasesStandOnTheirSites()
+        {
+            // in a real match each main base's 4x4 footprint fills its site, so the site's own cells are blocked
+            int w = 120, h = 120;
+            var sites = new List<Vector2Int> { new Vector2Int(14, 14), new Vector2Int(w - 18, h - 18), new Vector2Int(14, 56), new Vector2Int(w - 18, h - 60) };
+            var blocked = OpenMap(w, h);
+            MapVariation.Fill(blocked, new RectInt(sites[0].x, sites[0].y, 4, 4));
+            MapVariation.Fill(blocked, new RectInt(sites[1].x, sites[1].y, 4, 4));
+            Assert.IsTrue(MapVariation.Connected(blocked, sites));
+            int placed = 0;
+            for (int s = 0; s < 10; s++) placed += MapVariation.PickRocks(new System.Random(s), w, h, (x, y) => blocked[x, y], sites, 4).Count;
+            Assert.Greater(placed, 20);
+            // a site walled in all round is cut off
+            var walled = (bool[,])blocked.Clone();
+            MapVariation.Fill(walled, new RectInt(sites[2].x - 3, sites[2].y - 3, 10, 10));
+            Assert.IsFalse(MapVariation.Connected(walled, sites));
+        }
+
+        [Test]
         public void MirrorIsThePointReflectionTheMapUses()
         {
             var r = MapVariation.Mirror(new RectInt(30, 70, 8, 6), 120, 120);

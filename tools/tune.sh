@@ -4,4 +4,4 @@
 #   tools/tune.sh estimate --phase balance
 #   tools/tune.sh round --round 1 --phase balance --provider claude-cli --budget 6
 #   tools/tune.sh catalog
-cd "$(dirname "$0")" && exec python3 -m tune "$@"
+PYTHONPATH="$(cd "$(dirname "$0")" && pwd)${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m tune "$@"

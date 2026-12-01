@@ -74,11 +74,15 @@ namespace RTS
                     n.amount = Mathf.Max(1, Mathf.RoundToInt(n.amount * v.OreScaleForSite(best)));
                 }
             if (v.extraRocks > 0)
-                foreach (var r in MapVariation.PickRocks(v.MapStream(), w.width, w.height, (x, y) => w.grid.IsBlocked(x, y), w.expansionSites, v.extraRocks))
+            {
+                var rocks = MapVariation.PickRocks(v.MapStream(), w.width, w.height, (x, y) => w.grid.IsBlocked(x, y), w.expansionSites, v.extraRocks);
+                foreach (var r in rocks)
                 {
                     Rock(w, r);
                     Rock(w, MapVariation.Mirror(r, w.width, w.height));
                 }
+                v.extraRocks = rocks.Count;   // the result line reports the rocks actually placed
+            }
         }
 
         // ---------- Holdout: "Last Light" ----------

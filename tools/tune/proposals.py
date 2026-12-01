@@ -126,6 +126,8 @@ def _check_change(key, value, cat, phase):
         if value < 0:
             return f"{key}: out of range (negative)"
         t = cat.types.get(base)
+        if t == "bool" and value not in (0, 1):
+            return f"{key}: a switch takes 0 or 1"
     else:
         is_ai = key.startswith("ai.")
         if (phase == "balance") == is_ai:

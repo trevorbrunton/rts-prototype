@@ -88,10 +88,13 @@ def worst_faction(summary):
 
 def judge_balance(base, new, target, direction):
     """Paired change in the target faction's results, signed so that positive is toward 50%."""
-    c = stats.paired(base, new, lambda m: metrics.outcome_for_faction(m, target))
+    # mirror-difficulty matches only: cross-difficulty results barely depend on the factions and dilute the test
+    c = stats.paired(base, new, lambda m: metrics.outcome_for_faction(m, target) if m.d0 == m.d1 else None)
     sb, sn = metrics.Summary.of(base), metrics.Summary.of(new)
     gain = metrics.balance_loss(sb.faction) - metrics.balance_loss(sn.faction)
-    return {"gain": gain, "toward_half": c.delta * direction, "p": c.p_value, "pairs": c.n,
+    # toward 50% by the mean and by the count of matches that changed, so the sign test backs the direction
+    toward = c.delta * direction if (c.down - c.up) * -direction > 0 else 0.0
+    return {"gain": gain, "toward_half": toward, "p": c.p_value, "pairs": c.n,
             "faction": sn.faction, "order": sn.order, "target": target}
 
 
@@ -130,13 +133,25 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
     target, direction = worst_faction(base_sum)
     screens = {}
     base_screens = {}
-    for p in ok:
+    def guarded(p, what, fn):
+        """A run the game refuses (e.g. a key or value it won't take) rejects that proposal, not the round."""
+        try:
+            return fn()
+        except RuntimeError as e:
+            rejected.append((p["id"], f"{what} failed: {e}"))
+            log(f"  {p['id']}: {what} failed: {e}")
+            return None
+
+    for p in list(ok):
         diff = proposals.difficulty_of(p)
         jobs = plan.screen(phase, cfg.screen_matches, diff)
         if diff not in base_screens:
             base_screens[diff] = runner(jobs, base_tuning, cfg.perturb)
         slot = 0 if phase in ("ai", "exploit") else None
-        new = runner(jobs, with_base(proposals.to_tuning(p, slot)), cfg.perturb)
+        new = guarded(p, "screen", lambda: runner(jobs, with_base(proposals.to_tuning(p, slot)), cfg.perturb))
+        if new is None:
+            ok.remove(p)
+            continue
         j = judge_balance(base_screens[diff], new, target, direction) if phase == "balance" else judge_head_to_head(base_screens[diff], new)
         screens[p["id"]] = j
         log(f"  screened {p['id']}: gain {j['gain']:+.3f}")
@@ -145,7 +160,9 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
     confirms, accepted, exploits = {}, [], {}
     for p in ranked[:cfg.confirm]:
         if phase == "balance":
-            new = runner(plan.full(cfg.confirm_matches), with_base(proposals.to_tuning(p)), cfg.perturb)
+            new = guarded(p, "confirm", lambda: runner(plan.full(cfg.confirm_matches), with_base(proposals.to_tuning(p)), cfg.perturb))
+            if new is None:
+                continue
             j = judge_balance(base_full, new, target, direction)
             j["passes"] = j["gain"] > 0 and j["toward_half"] > 0 and j["p"] < SIGNIFICANCE and metrics.order_holds(j["order"])
         else:
@@ -154,16 +171,18 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
             key = ("confirm", diff)
             if key not in base_screens:
                 base_screens[key] = runner(jobs, base_tuning, cfg.perturb)
-            new = runner(jobs, with_base(proposals.to_tuning(p, 0)), cfg.perturb)
+            new = guarded(p, "confirm", lambda: runner(jobs, with_base(proposals.to_tuning(p, 0)), cfg.perturb))
+            if new is None:
+                continue
             j = judge_head_to_head(base_screens[key], new)
             if phase == "ai" and not (j["gain"] > 0 and j["p"] < SIGNIFICANCE):
                 j["passes"] = False
             elif phase == "ai":
                 # better head to head, and applied to everyone the difficulty order and balance still hold
-                full_new = runner(plan.full(cfg.confirm_matches), with_base(proposals.to_tuning(p)), cfg.perturb)
+                full_new = guarded(p, "full check", lambda: runner(plan.full(cfg.confirm_matches), with_base(proposals.to_tuning(p)), cfg.perturb)) or []
                 s = metrics.Summary.of(full_new)
                 j.update(order=s.order, faction=s.faction)
-                j["passes"] = j["gain"] > 0 and j["p"] < SIGNIFICANCE and metrics.order_holds(s.order) and \
+                j["passes"] = bool(full_new) and j["gain"] > 0 and j["p"] < SIGNIFICANCE and metrics.order_holds(s.order) and \
                     metrics.balance_loss(s.faction) <= metrics.balance_loss(base_sum.faction) + 0.01
             else:
                 exploits[p["id"]] = j["rate"]
@@ -183,10 +202,13 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
                 keys |= {c["key"] for c in p["changes"]}
         if len(accepted) > 1:
             text = "\n".join(proposals.to_tuning(p) for p in accepted)
-            new = runner(plan.full(cfg.confirm_matches), with_base(text), cfg.perturb)
+            try:
+                new = runner(plan.full(cfg.confirm_matches), with_base(text), cfg.perturb)
+            except RuntimeError:
+                new = []
             s = metrics.Summary.of(new)
             best = confirms[accepted[0]["id"]]
-            better = metrics.balance_loss(s.faction) <= metrics.balance_loss(best.get("faction", base_sum.faction)) and metrics.order_holds(s.order)
+            better = bool(new) and metrics.balance_loss(s.faction) <= metrics.balance_loss(best.get("faction", base_sum.faction)) and metrics.order_holds(s.order)
             combined = {"faction": s.faction, "order": s.order, "kept": better}
             if not better:
                 accepted = accepted[:1]
@@ -249,15 +271,15 @@ def estimate(cfg, seconds_per_match=4.8, parallel=8):
     4.8 s a match is round 2's rate on 8 parallel processes."""
     full = plan.count(plan.full(cfg.confirm_matches))
     scr = plan.count(plan.screen(cfg.phase, cfg.screen_matches))
+    big = plan.count(plan.screen(cfg.phase, cfg.screen_matches * 3))
     if cfg.phase == "balance":
-        confirm = cfg.confirm * full + full
-    elif cfg.phase == "ai":
-        big = plan.count(plan.screen(cfg.phase, cfg.screen_matches * 3))
-        confirm = big + cfg.confirm * (big + full) + full
+        n = full + scr + cfg.proposals * scr + cfg.confirm * full + full
     else:
-        big = plan.count(plan.screen(cfg.phase, cfg.screen_matches * 3))
-        confirm = big + cfg.confirm * big
-    n = full + scr + cfg.proposals * scr + confirm
+        # AI proposals may tune any of three difficulties, each needing its own baseline screen and confirm baseline
+        diffs = 3 if cfg.phase == "ai" else 1
+        n = full + diffs * scr + cfg.proposals * scr + min(cfg.confirm, diffs) * big + cfg.confirm * big
+        if cfg.phase == "ai":
+            n += cfg.confirm * full   # a winning AI tweak also gets a full run
     return {"matches": n, "hours": round(n * seconds_per_match * 8 / parallel / 3600, 1)}
 
 

@@ -24,6 +24,14 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
+class CallFailed(RuntimeError):
+    """A model call that failed after it may have cost money (refusal, CLI error): the cost still counts."""
+
+    def __init__(self, message, cost=0.0):
+        super().__init__(message)
+        self.cost = float(cost or 0.0)
+
+
 class Budget:
     def __init__(self, limit_usd):
         self.limit, self.spent, self.calls = float(limit_usd), 0.0, 0
@@ -52,7 +60,11 @@ class Provider:
     def ask(self, system, user, schema, budget):
         """The model's reply as a dict. Refused if the budget is used up; the call's cost is added to it."""
         budget.check()
-        text, cost = self._call(system, user, schema, budget.left) if self._takes_limit() else self._call(system, user, schema)
+        try:
+            text, cost = self._call(system, user, schema, budget.left) if self._takes_limit() else self._call(system, user, schema)
+        except CallFailed as e:
+            budget.add(e.cost)
+            raise
         budget.add(cost)
         return extract_json(text)
 
@@ -81,7 +93,7 @@ class ClaudeCLIProvider(Provider):
     def read_reply(stdout):
         out = json.loads(stdout)
         if out.get("is_error"):
-            raise RuntimeError("claude -p failed: " + str(out.get("result", ""))[:500])
+            raise CallFailed("claude -p failed: " + str(out.get("result", ""))[:500], out.get("total_cost_usd"))
         body = out.get("structured_output")
         text = json.dumps(body) if body is not None else out.get("result", "")
         return text, float(out.get("total_cost_usd") or 0.0)
@@ -99,18 +111,34 @@ class ClaudeCLIProvider(Provider):
 
 
 class AnthropicProvider(Provider):
-    """The Messages API with structured output; refusals fall back to another model on the server."""
+    """The Messages API with structured output; refusals fall back to another model on the server. Output is capped
+    so that a reply of the full length stays inside the budget left, at the requested model's prices. The cost
+    recorded is at the serving model's prices, since a fallback may have served it."""
     name = "anthropic"
+    MAX_TOKENS = 64000
 
     def __init__(self, model="claude-opus-5-5", effort="high"):
         self.model, self.effort = model, effort
 
-    def _call(self, system, user, schema, *limit):
+    @staticmethod
+    def affordable_max_tokens(model, left_usd, input_chars):
+        pin, pout = PRICES.get(model, PRICES["claude-opus-5-5"])
+        input_cost = input_chars / 3.0 / 1e6 * pin   # about 3 characters a token, rounded toward more tokens
+        n = int((left_usd - input_cost) / pout * 1e6)
+        return max(0, min(AnthropicProvider.MAX_TOKENS, n))
+
+    def _takes_limit(self):
+        return True
+
+    def _call(self, system, user, schema, limit=None):
         import anthropic  # only needed for this provider
+        max_tokens = self.affordable_max_tokens(self.model, limit if limit is not None else 1e9, len(system) + len(user) + len(json.dumps(schema)))
+        if max_tokens < 4000:
+            raise CallFailed(f"budget left (${limit:.2f}) is too small for a useful reply")
         client = anthropic.Anthropic()
         with client.beta.messages.stream(
             model=self.model,
-            max_tokens=64000,
+            max_tokens=max_tokens,
             system=system,
             messages=[{"role": "user", "content": user}],
             output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}},
@@ -118,9 +146,10 @@ class AnthropicProvider(Provider):
             fallbacks="default",
         ) as stream:
             msg = stream.get_final_message()
-        cost = anthropic_cost(self.model, msg.usage.input_tokens, msg.usage.output_tokens)
+        served = getattr(msg, "model", None) or self.model   # a fallback may have served it, at its own price
+        cost = anthropic_cost(served if served in PRICES else self.model, msg.usage.input_tokens, msg.usage.output_tokens)
         if msg.stop_reason == "refusal":
-            raise RuntimeError(f"the model declined (category {getattr(msg.stop_details, 'category', None)})")
+            raise CallFailed(f"the model declined (category {getattr(msg.stop_details, 'category', None)})", cost)
         text = next((b.text for b in msg.content if b.type == "text"), "")
         return text, cost
 

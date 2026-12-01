@@ -58,15 +58,17 @@ namespace RTS
             for (int y = r.yMin; y < r.yMax; y++) for (int x = r.xMin; x < r.xMax; x++) g[x, y] = true;
         }
 
-        /// <summary>Every site's centre reaches every other one over open cells (4-way steps).</summary>
+        /// <summary>
+        /// Every base site can reach every other one over open cells (4-way steps). A site counts as reached through any
+        /// open cell in the ring just outside its 4x4 footprint, since a main base already stands on its own cells.
+        /// </summary>
         public static bool Connected(bool[,] g, IList<Vector2Int> sites)
         {
             if (sites.Count < 2) return true;
             int w = g.GetLength(0), h = g.GetLength(1);
             var seen = new bool[w, h];
             var q = new Queue<Vector2Int>();
-            var start = new Vector2Int(sites[0].x + 2, sites[0].y + 2);
-            seen[start.x, start.y] = true; q.Enqueue(start);
+            foreach (var c in Ring(g, sites[0])) { seen[c.x, c.y] = true; q.Enqueue(c); }
             while (q.Count > 0)
             {
                 var c = q.Dequeue();
@@ -77,8 +79,21 @@ namespace RTS
                     seen[x, y] = true; q.Enqueue(new Vector2Int(x, y));
                 }
             }
-            foreach (var s in sites) if (!seen[s.x + 2, s.y + 2]) return false;
+            foreach (var s in sites)
+            {
+                bool reached = false;
+                foreach (var c in Ring(g, s)) if (seen[c.x, c.y]) { reached = true; break; }
+                if (!reached) return false;
+            }
             return true;
+        }
+
+        /// <summary>Open cells in the footprint and the ring one cell outside it.</summary>
+        static IEnumerable<Vector2Int> Ring(bool[,] g, Vector2Int site)
+        {
+            for (int y = site.y - 1; y <= site.y + 4; y++)
+                for (int x = site.x - 1; x <= site.x + 4; x++)
+                    if (x >= 0 && y >= 0 && x < g.GetLength(0) && y < g.GetLength(1) && !g[x, y]) yield return new Vector2Int(x, y);
         }
 
         static readonly Vector2Int[] Steps = { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down };

@@ -117,7 +117,7 @@ drift.deckhand.ore=50
 drift.salvageShare=0.15
 compact.picket.damage=6
 ai.normal.attackPowerRatio=1.25
-ai.normal.harass=0
+ai.normal.harass=0  # bool
 ai.normal.maxBarracks=3
 """
 
@@ -129,6 +129,13 @@ class ProposalsTest(unittest.TestCase):
     def test_catalog(self):
         self.assertEqual(self.cat["drift.deckhand.hp"], 32.0)
         self.assertEqual(len(self.cat), 7)
+        self.assertEqual(self.cat.types["ai.normal.harass"], "bool")
+
+    def test_exploit_switches_take_only_0_or_1(self):
+        raw = {"proposals": [{"id": "x", "rationale": "", "changes": [{"key": "slot0.harass", "value": 2}]}]}
+        ok, rejected = proposals.validate(raw, self.cat, "exploit")
+        self.assertEqual(ok, [])
+        self.assertIn("0 or 1", rejected[0][1])
 
     def test_valid_balance_proposal_becomes_tuning_text(self):
         raw = {"proposals": [{"id": "deck-hp", "rationale": "Drift too strong", "changes": [{"key": "drift.deckhand.hp", "value": 30}]}]}
@@ -222,6 +229,22 @@ class LlmTest(unittest.TestCase):
             p.ask("s", "u", {}, b)
         self.assertEqual(p.calls, 2)
 
+    def test_cost_is_recorded_even_when_the_call_fails(self):
+        class Failing(llm.Provider):
+            def _call(self, system, user, schema):
+                raise llm.CallFailed("declined", cost=0.4)
+        b = llm.Budget(5.0)
+        with self.assertRaises(llm.CallFailed):
+            Failing().ask("s", "u", {}, b)
+        self.assertAlmostEqual(b.spent, 0.4)
+
+    def test_anthropic_output_is_capped_by_the_budget_left(self):
+        # Opus 5.5: $20 per million output tokens; with $0.50 left and a small prompt, about 25,000 tokens at most
+        n = llm.AnthropicProvider.affordable_max_tokens("claude-opus-5-5", 0.5, input_chars=3500)
+        self.assertLess(n, 25000); self.assertGreater(n, 20000)
+        self.assertEqual(llm.AnthropicProvider.affordable_max_tokens("claude-opus-5-5", 100.0, 3500), 64000)
+        self.assertEqual(llm.AnthropicProvider.affordable_max_tokens("claude-opus-5-5", 0.001, 3500), 0)
+
     def test_anthropic_cost(self):
         self.assertAlmostEqual(llm.anthropic_cost("claude-opus-5-5", 1_000_000, 100_000), 4.0 + 2.0)
 
@@ -287,6 +310,23 @@ class LoopTest(unittest.TestCase):
         # baseline full + baseline screen + 2 screens + 1 confirm: 'noop' gained nothing, so it isn't confirmed,
         # and with one tweak accepted there is no combined check
         self.assertEqual(self.runs, 1 + 1 + 2 + 1)
+
+    def test_a_proposal_the_game_refuses_is_rejected_and_the_round_goes_on(self):
+        self.runs = 0
+        reply = {"proposals": [
+            {"id": "boom", "rationale": "", "changes": [{"key": "compact.picket.damage", "value": 7}]},
+            {"id": "good", "rationale": "", "changes": [{"key": "drift.deckhand.hp", "value": 30}]},
+        ]}
+
+        def runner(jobs, tuning_text, perturb):
+            if tuning_text and "picket" in tuning_text:
+                raise RuntimeError("tuning key refused")
+            return self.fake_runner(jobs, tuning_text, perturb)
+        with tempfile.TemporaryDirectory() as d:
+            cfg = loop.RoundConfig(round=1, phase="balance", proposals=2, screen_matches=40, confirm=2, confirm_matches=20, out_dir=d)
+            res = loop.run_round(cfg, FakeProvider(reply), runner, CATALOG, accepted_text="", log=lambda *_: None)
+        self.assertEqual([p["id"] for p in res["accepted"]], ["good"])
+        self.assertIn("boom", json.dumps(res["rejected"]))
 
     def test_dry_run_estimates_without_running(self):
         cfg = loop.RoundConfig(round=1, phase="balance", proposals=20, screen_matches=40, confirm=3, confirm_matches=20, out_dir="/tmp", perturb="eval", budget=6.0)
