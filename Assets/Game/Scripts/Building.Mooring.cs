@@ -155,6 +155,9 @@ namespace RTS
             if (!w.CanLand(this, moorSite, out var why))
             {
                 hasMoorSite = false;
+                // don't finish the trip to the refused site (it would hover over whatever took it): stop at the nearest
+                // open, reachable spot instead, or stay where it is
+                driftTo = Reachable(Center) ?? Center;
                 if (owner == w.local) HUD.Message(def.name + " can't moor there: " + why);
                 return;
             }
