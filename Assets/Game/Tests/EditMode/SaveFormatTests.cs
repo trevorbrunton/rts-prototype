@@ -109,7 +109,9 @@ namespace RTS.Tests
         [Test]
         public void VersionTwoSavesAreMigratedToTheNewIds()
         {
-            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(OldSave()), out var back, out var error), error);
+            var old = OldSave();
+            old.units[1].wave = true;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(old), out var back, out var error), error);
             Assert.AreEqual(SaveCodec.CurrentVersion, back.version);
             CollectionAssert.AreEqual(new[] { "rigger", "picket", "ringrunner", "gantry", "diver", "deckhand", "scrapjack", "rambarge" },
                 back.units.ConvertAll(u => u.def));
@@ -120,6 +122,11 @@ namespace RTS.Tests
             // objective ids are mission data, not unit ids: "sentry" stays an objective
             Assert.AreEqual("sentry", back.mission.objectives[1].id);
             Assert.AreEqual(0, back.factionIndex, "faction slot 0 was the Directorate and is now the Compact");
+            // version 2 saves didn't record who paid for what: everything but raid waves counts as paid for (salvage)
+            Assert.IsFalse(back.units[1].paid, "a raid wave unit");
+            back.units.RemoveAt(1);
+            Assert.IsTrue(back.units.TrueForAll(u => u.paid));
+            Assert.IsTrue(back.buildings.TrueForAll(b => b.paid));
         }
 
         [Test]
@@ -145,10 +152,17 @@ namespace RTS.Tests
         [Test]
         public void CurrentSavesAreNotRemapped()
         {
-            // "rigger" kept its id; a current save that already uses new ids passes through untouched
+            // only version 2 saves are migrated: an old id in a version 3 save is left for the loader to skip
             var s = Sample();
-            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out _));
-            CollectionAssert.AreEqual(new[] { "picket", "rigger" }, back.units.ConvertAll(u => u.def));
+            Assert.AreEqual(3, s.version);
+            s.units[0].def = "trooper";
+            s.buildings[0].def = "barracks";
+            s.buildings[0].queue[0] = "lancer";
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual(3, back.version);
+            CollectionAssert.AreEqual(new[] { "trooper", "rigger" }, back.units.ConvertAll(u => u.def));
+            Assert.AreEqual("barracks", back.buildings[0].def);
+            CollectionAssert.AreEqual(new[] { "lancer", "ringrunner" }, back.buildings[0].queue);
         }
 
         [Test]
