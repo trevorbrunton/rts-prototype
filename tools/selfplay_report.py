@@ -176,6 +176,37 @@ def main():
         w(f"| {key[0]} | {key[1]} | {avg('at5supply')} | {avg('at5workers')} | {avg('at5power')} | {avg('at10supply')} | {avg('at10workers')} | {avg('at10power')} |")
     w("")
 
+    # ---- research, abilities and moving out (fields added in round 1b; older logs show zeros)
+    w("## Research, abilities and moving out")
+    w("")
+    w("Per side, averaged by difficulty and faction. Research is upgrade levels reached (weapons + armour, 0-4); "
+      "abilities counts uses per side; idle share is the share of the match the army sat idle at home; "
+      "move-outs are attacks launched because the army idled or grew big, pushes are counter-attacks right after a won defence.")
+    w("")
+    w("| Difficulty | Faction | Sides | Research levels | Sides with research | Ability uses | Most used (per side) | Idle share | Move-outs | Pushes | Evacuations |")
+    w("|---|---|---|---|---|---|---|---|---|---|---|")
+    groups = defaultdict(list)
+    for h, s_, _ in matches:
+        for side in ("p0", "p1"):
+            groups[(s_[side]["difficulty"], s_[side]["faction"])].append((h, s_[side]))
+    for key in sorted(groups, key=lambda k: (["easy", "normal", "hard"].index(k[0]), k[1])):
+        rows = groups[key]
+        lv = [sum(num(x) for x in r.get("researched", "0/0").split("/")) for _, r in rows]
+        ab = [num(r.get("abilities")) for _, r in rows]
+        kinds = defaultdict(int)
+        for _, r in rows:
+            m_ = r.get("abilityMix", "none")
+            if m_ != "none":
+                for item in m_.split(","):
+                    k, v = item.split(":")
+                    kinds[k] += int(v)
+        top = ", ".join(f"{k} {v / len(rows):.1f}" for k, v in sorted(kinds.items(), key=lambda kv: -kv[1])[:3]) or "-"
+        idle = [num(r.get("idleArmy")) / max(1.0, num(h.get("time"))) for h, r in rows]
+        w(f"| {key[0]} | {key[1]} | {len(rows)} | {st.mean(lv):.1f} | {sum(1 for x in lv if x > 0)} | {st.mean(ab):.1f} | {top} | "
+          f"{100 * st.mean(idle):.0f}% | {st.mean(num(r.get('moveOuts')) for _, r in rows):.1f} | "
+          f"{st.mean(num(r.get('pushes')) for _, r in rows):.1f} | {st.mean(num(r.get('evacuations')) for _, r in rows):.2f} |")
+    w("")
+
     # ---- AI failure points
     w("## AI failure points")
     w("")
