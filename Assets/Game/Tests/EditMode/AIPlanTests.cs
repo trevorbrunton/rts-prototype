@@ -138,6 +138,99 @@ namespace RTS.Tests
             Assert.AreEqual(NoBaseAction.AllIn, BaseRecovery.WhenNoBase(1, 0, 900f, 0f, hq), "nobody to finish it");
         }
 
+        [Test]
+        public void ARestoredAIWithoutABaseStillActs()
+        {
+            // a fresh controller (after loading a save) has never seen a complete base of its own
+            Assert.IsFalse(BaseRecovery.Placed(false, 0, 0), "nothing of ours yet: the scenario hasn't placed us");
+            Assert.IsTrue(BaseRecovery.Placed(false, 3, 0), "saved after the last base fell: workers left, so act");
+            Assert.IsTrue(BaseRecovery.Placed(false, 0, 1), "a foundation left");
+            Assert.IsTrue(BaseRecovery.Placed(true, 0, 0));
+        }
+
+        [Test]
+        public void AWorkerScoutCountsAsABuilderWhenTheBaseIsGone()
+        {
+            var hq = Factions.Directorate.Building("command_hub");
+            int builders = BaseRecovery.Builders(0, false, true);
+            Assert.AreEqual(1, builders, "the scout is the last worker");
+            Assert.AreEqual(NoBaseAction.RebuildBase, BaseRecovery.WhenNoBase(0, builders, 450f, 0f, hq));
+            Assert.AreEqual(2, BaseRecovery.Builders(1, true, false));
+            Assert.AreEqual(0, BaseRecovery.Builders(0, false, false));
+        }
+
+        // ---------- Recalling the attack ----------
+
+        [Test]
+        public void ARetreatIsNeverRecalledToDefend()
+        {
+            var m = Attacking();
+            m.StartRetreat(310f, 20f);
+            m.SetThreat(true);
+            Assert.IsFalse(m.ShouldRecall(5, 50f, 0f), "no army at home, but the retreating force is not redirected");
+            m.Recall();
+            Assert.AreEqual(ArmyPlan.Retreat, m.Plan, "a recall leaves a retreat alone");
+            Assert.AreEqual(310f, m.RetreatStarted, 1e-4);
+        }
+
+        [Test]
+        public void AnAttackIsRecalledWhenHomeCannotHold()
+        {
+            var m = Attacking();
+            m.SetThreat(true);
+            Assert.IsTrue(m.ShouldRecall(5, 50f, 0f));
+            Assert.IsFalse(m.ShouldRecall(5, 50f, 100f), "home holds on its own");
+            Assert.IsFalse(m.ShouldRecall(0, 50f, 0f), "nobody out to call back");
+            Assert.IsFalse(new ArmyPlanMachine(0f).ShouldRecall(5, 50f, 0f), "not attacking");
+        }
+
+        // ---------- Expansion trip ----------
+
+        [Test]
+        public void KeepsSavingForTheBaseForTheWholeTrip()
+        {
+            const float hqOre = 400f;
+            bool saving = ExpansionPlanner.SavingForBase(true, false);
+            Assert.IsTrue(saving, "builder still walking to the site");
+            // the HQ is affordable right now: production must not spend into its price
+            Assert.IsFalse(ExpansionPlanner.MaySpend(saving, false, hqOre + 50f, 100f, hqOre));
+            Assert.IsTrue(ExpansionPlanner.MaySpend(saving, false, hqOre + 150f, 100f, hqOre), "only the surplus");
+            Assert.IsTrue(ExpansionPlanner.MaySpend(saving, true, hqOre + 50f, 100f, hqOre), "defending comes first");
+            Assert.IsTrue(ExpansionPlanner.SavingForBase(false, true), "waiting to set off");
+            Assert.IsFalse(ExpansionPlanner.SavingForBase(false, false));
+            Assert.IsTrue(ExpansionPlanner.MaySpend(false, false, 10f, 5f, hqOre));
+        }
+
+        // ---------- Builders ----------
+
+        [Test]
+        public void ALoadedWorkerCanStillBuild()
+        {
+            float loaded = ConstructionLogic.BuilderCost(5f, false, true);
+            Assert.Less(loaded, float.PositiveInfinity, "the last worker may be carrying cargo it can't drop off");
+            Assert.Less(ConstructionLogic.BuilderCost(30f, false, false), loaded, "an empty-handed worker is preferred");
+            Assert.AreEqual(float.PositiveInfinity, ConstructionLogic.BuilderCost(1f, true, false), "already building");
+        }
+
+        // ---------- Scouting ----------
+
+        [Test]
+        public void AScoutStoppedShortHasFailedNotArrived()
+        {
+            Assert.AreEqual(ScoutProgress.Arrived, ScoutLogic.Check(3f, false, 5f));
+            Assert.AreEqual(ScoutProgress.Arrived, ScoutLogic.Check(3f, true, 5f));
+            Assert.AreEqual(ScoutProgress.Travelling, ScoutLogic.Check(20f, false, 5f));
+            Assert.AreEqual(ScoutProgress.Failed, ScoutLogic.Check(20f, true, 5f), "idle far from the point: unreachable");
+        }
+
+        [Test]
+        public void AFailedLookDoesNotHoldTheAttack()
+        {
+            Assert.IsTrue(ScoutLogic.HoldAttackForLook(false, false), "old news: look first");
+            Assert.IsFalse(ScoutLogic.HoldAttackForLook(true, false));
+            Assert.IsFalse(ScoutLogic.HoldAttackForLook(false, true), "that look just failed: go on what we know");
+        }
+
         // ---------- Pulling back ----------
 
         [Test]

@@ -5,6 +5,7 @@ namespace RTS
     public enum ArmyPlan { Build, Attack, Retreat }
     public enum FoundationAction { Wait, SendWorker, Cancel }
     public enum NoBaseAction { WaitForBase, RebuildBase, AllIn }
+    public enum ScoutProgress { Travelling, Arrived, Failed }
 
     /// <summary>
     /// The main army's cycle: build up, attack, retreat to regroup, build up again. Defending the base is a separate flag,
@@ -56,8 +57,15 @@ namespace RTS
             return true;
         }
 
-        /// <summary>The attack force was called home to defend.</summary>
-        public void Recall() { if (Plan != ArmyPlan.Build) Plan = ArmyPlan.Build; }
+        /// <summary>
+        /// Call the attack home to defend: home can't hold the threat on its own. Only a live attack is recalled;
+        /// a retreating force is already heading home and keeps its retreat.
+        /// </summary>
+        public bool ShouldRecall(int attackers, float threatPower, float homePower) =>
+            Plan == ArmyPlan.Attack && attackers > 0 && threatPower > homePower * 0.8f;
+
+        /// <summary>The attack force was called home to defend. A retreat is left alone.</summary>
+        public void Recall() { if (Plan == ArmyPlan.Attack) Plan = ArmyPlan.Build; }
 
         /// <summary>Everyone in the attack died.</summary>
         public void AttackSpent(float now, float cooldown)
@@ -77,6 +85,13 @@ namespace RTS
             if (stalledFor >= giveUpAfter) return FoundationAction.Cancel;
             return !hasBuilder && workerFree ? FoundationAction.SendWorker : FoundationAction.Wait;
         }
+
+        /// <summary>
+        /// How suitable a worker is to build: its distance, with workers carrying cargo used only when nobody
+        /// empty-handed is free (with no drop-off left they could never unload). Infinity: already building.
+        /// </summary>
+        public static float BuilderCost(float distance, bool building, bool loaded) =>
+            building ? float.PositiveInfinity : loaded ? distance + 10000f : distance;
     }
 
     public static class BaseRecovery
@@ -88,6 +103,32 @@ namespace RTS
             if (pendingBases > 0) return NoBaseAction.WaitForBase;
             return ore >= hq.ore && flux >= hq.flux ? NoBaseAction.RebuildBase : NoBaseAction.AllIn;
         }
+
+        /// <summary>
+        /// True once the scenario has put us on the map: we had a base, or we own anything at all. A controller
+        /// made afresh after loading a save never saw a base, but may still have workers or foundations to act with.
+        /// </summary>
+        public static bool Placed(bool started, int units, int buildings) => started || units > 0 || buildings > 0;
+
+        /// <summary>Workers that could rebuild: those at work, the one walking to a site and a worker out scouting.</summary>
+        public static int Builders(int workers, bool expandBuilder, bool workerScout) =>
+            workers + (expandBuilder ? 1 : 0) + (workerScout ? 1 : 0);
+    }
+
+    public static class ScoutLogic
+    {
+        /// <summary>A point a scout failed to reach is left alone for this long.</summary>
+        public const float FailedLookSeconds = 45f;
+
+        /// <summary>Where a scout is with its current waypoint. Stopping short of it means the point can't be reached.</summary>
+        public static ScoutProgress Check(float distance, bool idle, float arriveRadius) =>
+            distance < arriveRadius ? ScoutProgress.Arrived : idle ? ScoutProgress.Failed : ScoutProgress.Travelling;
+
+        /// <summary>
+        /// Hold a ready attack to look at the enemy first only while the news is old and the last look there didn't fail;
+        /// after a failed look, attack on what we know rather than wait for a look that can't happen.
+        /// </summary>
+        public static bool HoldAttackForLook(bool intelFresh, bool lookFailed) => !intelFresh && !lookFailed;
     }
 
     /// <summary>

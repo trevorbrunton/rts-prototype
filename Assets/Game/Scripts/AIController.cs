@@ -105,7 +105,11 @@ namespace RTS
             ManageFoundations();
             if (completeBases == 0)
             {
-                if (startBases < 0) return;   // nothing built yet: the scenario hasn't placed us
+                // nothing of ours on the map yet: the scenario hasn't placed us. A controller made fresh after loading
+                // a save has never seen a base but may own workers or foundations, so it goes on to rebuild.
+                if (!BaseRecovery.Placed(startBases >= 0, workers.Count + army.Count + (scout != null ? 1 : 0) + (expandBuilder != null ? 1 : 0), myBuildings.Count)) return;
+                if (startBases < 0 && workers.Count > 0) homePos = Centroid(workers);
+                ScoutHome();
                 HandleNoBase();
                 return;
             }
@@ -242,8 +246,8 @@ namespace RTS
             Unit best = null; float bestD = float.MaxValue;
             foreach (var u in workers)
             {
-                if (u.order == OrderType.Build || u.carry > 0) continue;
-                float d = Unit.Dist2D(u.Pos, p);
+                // a loaded worker still builds: with no drop-off left it could never unload
+                float d = ConstructionLogic.BuilderCost(Unit.Dist2D(u.Pos, p), u.order == OrderType.Build, u.carry > 0);
                 if (d < bestD) { bestD = d; best = u; }
             }
             return best;
