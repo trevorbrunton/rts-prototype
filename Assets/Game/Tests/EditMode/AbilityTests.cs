@@ -102,18 +102,56 @@ namespace RTS.Tests
         [Test]
         public void DashTravelsUpToItsMaximumDistance()
         {
-            var end = AbilityRules.DashEnd(Vector3.zero, new Vector3(20f, 0f, 0f), 7f, p => false);
+            var end = AbilityRules.DashEnd(Vector3.zero, new Vector3(20f, 0f, 0f), 7f, c => false);
             Assert.AreEqual(7f, end.x, 0.01f);
-            var shortEnd = AbilityRules.DashEnd(Vector3.zero, new Vector3(3f, 0f, 0f), 7f, p => false);
+            var shortEnd = AbilityRules.DashEnd(Vector3.zero, new Vector3(3f, 0f, 0f), 7f, c => false);
             Assert.AreEqual(3f, shortEnd.x, 0.01f);
         }
 
         [Test]
         public void DashStopsBeforeBlockedGround()
         {
-            var end = AbilityRules.DashEnd(Vector3.zero, new Vector3(20f, 0f, 0f), 7f, p => p.x > 4f);
-            Assert.LessOrEqual(end.x, 4f);
-            Assert.Greater(end.x, 3.5f);
+            var end = AbilityRules.DashEnd(new Vector3(0.5f, 0f, 0.5f), new Vector3(20f, 0f, 0.5f), 7f, c => c.x >= 4);
+            Assert.Less(end.x, 4f);
+            Assert.Greater(end.x, 3.9f);
+        }
+
+        [Test]
+        public void DashStopsBeforeACellItOnlyClipsAtTheCorner()
+        {
+            // the path crosses cell (10,9) for only ~0.14 of its length, between two 0.25 samples
+            var from = new Vector3(9.6f, 0f, 9.5f);
+            var end = AbilityRules.DashEnd(from, from + new Vector3(5f, 0f, 5f), 7f, c => c == new Vector2Int(10, 9));
+            var cell = new Vector2Int(Mathf.FloorToInt(end.x), Mathf.FloorToInt(end.z));
+            Assert.AreEqual(new Vector2Int(9, 9), cell, "stopped in the last free cell");
+            Assert.Less(Unit.Dist2D(from, end), 0.58f, "stopped where the path enters (10,9)");
+        }
+
+        [Test]
+        public void DashCannotSqueezeDiagonallyBetweenTwoBlockedCells()
+        {
+            var from = new Vector3(9.5f, 0f, 9.5f);
+            var end = AbilityRules.DashEnd(from, from + new Vector3(5f, 0f, 5f), 7f, c => c == new Vector2Int(10, 9) || c == new Vector2Int(9, 10));
+            Assert.AreEqual(new Vector2Int(9, 9), new Vector2Int(Mathf.FloorToInt(end.x), Mathf.FloorToInt(end.z)));
+        }
+
+        [Test]
+        public void DashEndNeverLiesInABlockedCell()
+        {
+            // many angles across a scattered field of blocked cells
+            System.Func<Vector2Int, bool> blocked = c => (c.x * 7 + c.y * 13) % 5 == 0 && c != new Vector2Int(20, 20);
+            var from = new Vector3(20.37f, 0f, 20.61f);
+            for (int i = 0; i < 360; i += 3)
+            {
+                float a = i * Mathf.Deg2Rad;
+                var end = AbilityRules.DashEnd(from, from + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 10f, 7f, blocked);
+                // walk the straight line from start to end finely: no point of it may be in a blocked cell
+                for (float t = 0f; t <= 1f; t += 0.001f)
+                {
+                    var p = Vector3.Lerp(from, end, t);
+                    Assert.IsFalse(blocked(new Vector2Int(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z))), "angle " + i + " crosses blocked ground at " + p);
+                }
+            }
         }
 
         [Test]
@@ -194,7 +232,6 @@ namespace RTS.Tests
         [Test]
         public void DashTuningLivesInDefs()
         {
-            Assert.Greater(AbilityTuning.DashStep, 0f);
             Assert.Greater(AbilityTuning.MinDashDistance, 0f);
             Assert.Greater(AbilityTuning.RepathInterval, 0f);
             Assert.AreNotEqual(KeyCode.None, CommandCard.ParseKey(AbilityTuning.StopResearchHotkey));

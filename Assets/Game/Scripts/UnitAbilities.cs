@@ -113,7 +113,7 @@ namespace RTS
             var a = Ability;
             if (a.targeting != AbilityTargeting.Point) { reason = a.NeedsTarget ? "Needs a unit target" : "Needs no target"; return false; }
             var grid = World.I.grid;
-            Vector3 end = AbilityRules.DashEnd(Pos, point, a.range, p => grid.IsBlocked(grid.WorldToCell(p)));
+            Vector3 end = AbilityRules.DashEnd(Pos, point, a.range, grid.IsBlocked);
             if (Dist2D(end, Pos) < AbilityTuning.MinDashDistance) { reason = "No room to dash"; return false; }
             Pay(a);
             Stop();
@@ -250,9 +250,14 @@ namespace RTS
                     var t = leapTarget; leapTarget = null;
                     if (t != null && t.alive && Ability != null && Ability.kind == AbilityKind.Pounce)
                     {
-                        Fx.Play(FxType.Sparks, t.ClosestPoint(Pos) + Vector3.up * 0.6f, owner.color, 1.5f, 12);
-                        Audio.Play(Sfx.Melee, Pos);
-                        t.TakeDamage(ComputeDamage(Ability.amount, false, 0f, ArmorType.Light, t), this);
+                        // the leap lands where the target was when it started: it strikes only if the target is still there,
+                        // otherwise the pouncer just goes after it
+                        if (t.EdgeDistance(Pos) - radius <= AbilityTuning.PounceContact)
+                        {
+                            Fx.Play(FxType.Sparks, t.ClosestPoint(Pos) + Vector3.up * 0.6f, owner.color, 1.5f, 12);
+                            Audio.Play(Sfx.Melee, Pos);
+                            t.TakeDamage(ComputeDamage(Ability.amount, false, 0f, ArmorType.Light, t), this);
+                        }
                         if (t.alive) Attack(t);
                     }
                 }

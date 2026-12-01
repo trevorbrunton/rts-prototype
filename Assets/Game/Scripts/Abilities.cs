@@ -51,23 +51,47 @@ namespace RTS
             return d.cooldown * k;
         }
 
-        /// <summary>Where a straight dash from <paramref name="from"/> toward <paramref name="toward"/> ends: at most maxDist, and before any blocked ground.</summary>
-        public static Vector3 DashEnd(Vector3 from, Vector3 toward, float maxDist, Func<Vector3, bool> blocked)
+        /// <summary>
+        /// Where a straight dash from <paramref name="from"/> toward <paramref name="toward"/> ends: at most maxDist, and
+        /// before the first blocked grid cell (floored x, z) the path crosses. Walks every cell the line passes through,
+        /// so a corner clipped for a moment counts, and a path through the exact corner of two blocked cells is stopped.
+        /// The cell the dash starts in is not checked.
+        /// </summary>
+        public static Vector3 DashEnd(Vector3 from, Vector3 toward, float maxDist, Func<Vector2Int, bool> blocked)
         {
             Vector3 dir = toward - from; dir.y = 0f;
             float len = Mathf.Min(dir.magnitude, maxDist);
             if (len < 0.001f) return from;
             dir.Normalize();
-            const float step = AbilityTuning.DashStep;
-            Vector3 last = from;
-            for (float t = step; t <= len + 1e-4f; t += step)
+            var cell = new Vector2Int(Mathf.FloorToInt(from.x), Mathf.FloorToInt(from.z));
+            int stepX = dir.x > 0f ? 1 : dir.x < 0f ? -1 : 0, stepZ = dir.z > 0f ? 1 : dir.z < 0f ? -1 : 0;
+            // distance along the path to the next vertical (x) and horizontal (z) cell border, and between borders
+            float nextX = stepX == 0 ? float.PositiveInfinity : ((stepX > 0 ? cell.x + 1 : cell.x) - from.x) / dir.x;
+            float nextZ = stepZ == 0 ? float.PositiveInfinity : ((stepZ > 0 ? cell.y + 1 : cell.y) - from.z) / dir.z;
+            float deltaX = stepX == 0 ? float.PositiveInfinity : 1f / Mathf.Abs(dir.x);
+            float deltaZ = stepZ == 0 ? float.PositiveInfinity : 1f / Mathf.Abs(dir.z);
+            const float tie = 1e-5f;
+            while (true)
             {
-                var p = from + dir * Mathf.Min(t, len);
-                if (blocked(p)) return last;
-                last = p;
+                float t = Mathf.Min(nextX, nextZ);
+                if (t > len) return from + dir * len;
+                bool crossX = nextX <= nextZ + tie, crossZ = nextZ <= nextX + tie;
+                var next = new Vector2Int(cell.x + (crossX ? stepX : 0), cell.y + (crossZ ? stepZ : 0));
+                bool hit = blocked(next) || (crossX && crossZ && (blocked(new Vector2Int(cell.x + stepX, cell.y)) || blocked(new Vector2Int(cell.x, cell.y + stepZ))));
+                if (hit) return InsideCell(from + dir * Mathf.Max(0f, t - 0.01f), cell);
+                cell = next;
+                if (crossX) nextX += deltaX;
+                if (crossZ) nextZ += deltaZ;
             }
-            var end = from + dir * len;
-            return blocked(end) ? last : end;
+        }
+
+        /// <summary>Keeps a point just inside a cell, so rounding can never leave it on the blocked side of a border.</summary>
+        static Vector3 InsideCell(Vector3 p, Vector2Int cell)
+        {
+            const float m = 0.001f;
+            p.x = Mathf.Clamp(p.x, cell.x + m, cell.x + 1 - m);
+            p.z = Mathf.Clamp(p.z, cell.y + m, cell.y + 1 - m);
+            return p;
         }
 
         public static float Tick(float timer, float dt) => Mathf.Max(0f, timer - dt);

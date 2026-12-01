@@ -149,14 +149,14 @@ namespace RTS
             switch (id)
             {
                 case "select": return w.selection.Exists(e => e is Unit u && u.owner == me && u.IsWorker);
-                case "beacon": return w.units.Exists(u => u.alive && u.owner == me && Unit.Dist2D(u.Pos, Scenarios.LandfallBeacon) < 3f);
+                case "beacon": return w.units.Exists(u => u.alive && u.owner == me && u.IsWorker && Unit.Dist2D(u.Pos, Scenarios.LandfallBeacon) < 3f);
                 case "ore": return me.oreGathered >= Target(id);
                 case "flux": return me.fluxGathered >= Target(id);
                 case "habitat": return w.HasComplete(me, f.supply);
                 case "barracks": return w.HasComplete(me, f.barracks);
                 case "troopers": return CountRole(UnitRole.Light) >= Target(id);
                 case "group": return GroupSoldiers() >= Target(id);
-                case "sentry": return w.HasComplete(me, f.turret);
+                case "sentry": return w.buildings.Exists(b => b.alive && b.owner == me && b.complete && b.def.id == f.turret && Unit.Dist2D(b.Center, Scenarios.HoldGate) <= Scenarios.SentryRadius);
                 case "waves": return gm.waves != null && gm.waves.Finished;
                 case "nest": return !w.HasAnyBuilding(gm.enemy);
                 case "capture": return coreHolder == 1;
