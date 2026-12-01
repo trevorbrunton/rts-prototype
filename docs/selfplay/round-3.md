@@ -137,6 +137,28 @@ Ridgeline is point-mirrored in code (rocks and expansions are reflected through 
 - The order expansions are listed in (`expansionSites`). The AI breaks distance ties by list order.
 - Map-edge clamping near (0, 0) against (127, 127).
 
+## Round 3c: Deckhand 14 s (the version to merge)
+
+Trevor chose to pull the Deckhand back to 14 s, keeping salvage at 10%, because 15 s overshot on Hard. `tools/selfplay.sh round-3c 20 8` on balance-round-3c at cb9a5c4, same seeds and job list as rounds 3 and 3b ([round-3c-data.md](round-3c-data.md)). Health: 360 matches, 0 exceptions, 0 incomplete batches, 0 timeouts; median length 512 s (range 346-1497 s). main (army cap, iOS stripping fixes) was merged in after the run; the army cap is off on desktop, so self-play is unaffected.
+
+| Mirror difficulties | Round 2 (13 s, 15%) | Round 3b (15 s, 10%) | **Round 3c (14 s, 10%)** |
+|---|---|---|---|
+| Overall | Drift 76%, Seamkin 39%, Compact 35% | Drift 58%, Seamkin 51%, Compact 41% | **Drift 59%, Seamkin 50%, Compact 41%** |
+| Easy | Drift 68%, Seamkin 42%, Compact 40% | Drift 55%, Seamkin 50%, Compact 45% | Drift 55%, Compact 48%, Seamkin 48% |
+| Normal | Drift 92%, Compact 30%, Seamkin 28% | Drift 85%, Compact 32%, Seamkin 32% | Drift 75%, Seamkin 40%, Compact 35% |
+| Hard | Drift 68%, Seamkin 48%, Compact 35% | Seamkin 70%, Compact 45%, Drift 35% | **Seamkin 62%, Drift 48%, Compact 40%** |
+| Compact vs Drift | Drift 80% | Drift 68% | Drift 41-19 (68%) |
+| Drift vs Seamkin | Drift 72% | Drift 48% | 30-30 |
+| Compact vs Seamkin | 30-30 | 30-30 | 30-30 |
+| Difficulty order (cross) | 166 of 180 | 173 of 180 | 169 of 180 |
+
+- **Hard is fixed.** The Drift goes from 35% back to 48%, close to even; Seamkin from 70% to 62%.
+- **Overall share holds** at 59% (58% in 3b), and Drift vs Seamkin stays even.
+- **Normal reads 75%**, down from 85%. Each Normal row is 40 Drift matches, and no stat probe moved Normal before, so treat this as noise around the known AI scouting problem (round 4, item 1) rather than a gain from the build time.
+- Easy is unchanged.
+
+This supersedes the recommendation below: merge 3c (Deckhand 14 s, salvage 10%).
+
 ## Recommendation
 
 **Commit round 3b: Deckhand build time 15 s and salvage 10%.** Both are on balance-round-3.
