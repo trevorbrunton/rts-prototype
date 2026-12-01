@@ -116,6 +116,8 @@ namespace RTS
             string what = s.scenario == nameof(ScenarioId.Campaign) && mi >= 0
                 ? "Chapter " + CampaignDefs.Missions[mi].chapter + ": " + CampaignDefs.Missions[mi].title
                 : s.scenario == nameof(ScenarioId.Holdout) ? "Holdout" : "Skirmish";
+            if (s.scenario == nameof(ScenarioId.Campaign) && mi >= 0 && !Entitlements.CanPlay(CampaignDefs.Missions[mi]))
+                return what + ": <color=#9ad0ff>full game</color>. " + Entitlements.LockedReason(CampaignDefs.Missions[mi]);
             return what + ", " + Clock(s.elapsed) + " in" + (string.IsNullOrEmpty(s.savedAt) ? "" : ", saved " + s.savedAt);
         }
 
@@ -217,7 +219,7 @@ namespace RTS
                     num++;
                     missionBtns[i] = BigChoice(p, num + ". " + m.title, "", new Vector2(30, y), 1240, MissionH, () =>
                     {
-                        if (GameManager.I.Progress.IsUnlocked(k)) ShowBriefing(k);
+                        if (GameManager.I.Progress.IsUnlocked(k) && Entitlements.CanPlay(CampaignDefs.Missions[k])) ShowBriefing(k);
                     });
                     missionBtns[i].Rt.TopRow(y, MissionH);
                     BestFit(missionBtns[i].sub, 14);
@@ -233,19 +235,40 @@ namespace RTS
             BestFit(campaignNote, 15);
             var back = UIKit.Button(footer, "Back", "Back", ShowMainMenu, 28);
             back.Rt.Place(new Vector2(0, 0.5f), new Vector2(300, UIKit.MinTouch), new Vector2(20, 0));
+            // the entitlement gate's stand-in for a store: unlocks (or relocks) with no payment, and says so
+            entitlementBtn = UIKit.Button(footer, "Entitlement", "", ToggleEntitlement, 22);
+            entitlementBtn.bg.gameObject.SetActive(Entitlements.ShowTestUnlock);
+            // the right half of the footer: clear of Back (300 wide at the left) on any footer 640 or more wide (every supported screen)
+            var ert = entitlementBtn.Rt;
+            ert.anchorMin = new Vector2(0.5f, 0.5f); ert.anchorMax = new Vector2(1f, 0.5f); ert.pivot = new Vector2(1f, 0.5f);
+            ert.sizeDelta = new Vector2(-40f, UIKit.MinTouch); ert.anchoredPosition = new Vector2(-20f, 0f);
+            BestFit(entitlementBtn.label, 14);
+        }
+
+        UIKit.Btn entitlementBtn;
+
+        static void ToggleEntitlement()
+        {
+            if (Entitlements.Current == Entitlement.Full && Entitlements.Source is StubEntitlements stub) { stub.ResetToTrial(); HUD.Message("Back to the trial (test stub)."); }
+            else if (Entitlements.Source.Unlock(out var msg)) HUD.Message(msg);
         }
 
         void RefreshCampaignSelect(GameManager gm)
         {
+            bool full = Entitlements.Current == Entitlement.Full;
+            entitlementBtn.SetText(full ? "Full game (test stub): back to trial" : "Trial: unlock full game (test stub, no payment)");
+            entitlementBtn.SetOn(!full);
             var prog = gm.Progress;
             for (int i = 0; i < missionBtns.Length; i++)
             {
                 var b = missionBtns[i];
                 if (b == null) continue;
                 var m = CampaignDefs.Missions[i];
-                bool open = prog.IsUnlocked(i);
+                bool owned = Entitlements.CanPlay(m);
+                bool open = prog.IsUnlocked(i) && owned;
                 string status;
-                if (prog.IsCompleted(i))
+                if (!owned) status = "<color=#9ad0ff>Full game.</color> The trial is chapter " + Entitlements.TrialChapter + ", skirmish and holdout.";
+                else if (prog.IsCompleted(i))
                     status = "<color=#8cf5a0>Completed</color>   Best time " + Clock(prog.BestTime(i)) + (prog.HasBonus(i) ? "   <color=#ffd15e>Bonus earned</color>" : "");
                 else if (open) status = "<color=#ffd15e>Ready</color>";
                 else status = "Locked. Win \"" + CampaignDefs.Missions[i - 1].title + "\" to open it.";
@@ -282,7 +305,7 @@ namespace RTS
             BestFit(briefObjectives, 15);
             var back = UIKit.Button(footer, "Back", "Back", ShowCampaign, 28);
             back.Rt.Place(new Vector2(0, 0.5f), new Vector2(300, UIKit.MinTouch), new Vector2(20, 0));
-            var start = UIKit.Button(footer, "Start", "Start mission", () => { ShowMainMenu(); GameManager.I.StartMission(briefingIndex); }, 34);
+            var start = UIKit.Button(footer, "Start", "Start mission", () => { ShowMainMenu(); if (!GameManager.I.StartMission(briefingIndex)) ShowCampaign(); }, 34);   // refused (say, past the trial): back to the list, which says why
             start.Rt.Place(new Vector2(1, 0.5f), new Vector2(420, 90), new Vector2(-20, 0));
             start.SetOn(true);
         }
@@ -355,7 +378,7 @@ namespace RTS
             if (!gm.won) { if (!gm.RetryFromCheckpoint()) gm.RetryMission(); return; }
             gm.QuitToMenu();
             // only brief the next mission if the win actually unlocked it on disk; otherwise back to mission select
-            if (next < CampaignDefs.Missions.Count && gm.Progress.IsUnlocked(next)) ShowBriefing(next); else ShowCampaign();
+            if (next < CampaignDefs.Missions.Count && gm.Progress.IsUnlocked(next) && Entitlements.CanPlay(CampaignDefs.Missions[next])) ShowBriefing(next); else ShowCampaign();
         }
 
         void RefreshDebrief(GameManager gm)

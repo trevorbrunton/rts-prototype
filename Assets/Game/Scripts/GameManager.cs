@@ -24,6 +24,8 @@ namespace RTS
         public bool fogEnabled = true;
         /// <summary>Squad: the phone army cap (ArmyRules). Defaults to Squad on phones, Full elsewhere; a menu choice.</summary>
         public ArmySize armySize;
+        /// <summary>Tactical pause and slow motion (orders still work). Reset at the start of every match.</summary>
+        public readonly GameSpeed speed = new GameSpeed();
 
         public bool won;
         public string endTitle = "", endDetail = "";
@@ -32,6 +34,9 @@ namespace RTS
         /// <summary>An AI playing the local slot (self-play tests only). Ticked here with the other so the order is fixed.</summary>
         public AIController localAI;
         public WaveDirector waves;
+        /// <summary>Puts the player's idle workers back to work (on unless turned off for a test).</summary>
+        public WorkerAutomation workers;
+        public bool autoWorkers = true;
         public Player enemy;
         float checkTimer;
 
@@ -154,6 +159,11 @@ namespace RTS
                 Debug.LogWarning("RTS: mission " + (index + 1) + " isn't unlocked; not starting it.");
                 return false;
             }
+            if (index >= 0 && index < CampaignDefs.Missions.Count && !Entitlements.CanPlay(CampaignDefs.Missions[index]))
+            {
+                Debug.LogWarning("RTS: mission " + (index + 1) + " is in the full game; not starting it in the trial.");
+                return false;
+            }
             RememberMenuChoice();
             scenario = ScenarioId.Campaign;
             missionIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1);
@@ -164,9 +174,11 @@ namespace RTS
         /// <summary>Builds the current scenario; with a save, then replaces its contents with the saved match. Returns a warning or null.</summary>
         string BeginMatch(SaveGame restore)
         {
+            speed.Reset();
+            heldActions.Clear();
             Time.timeScale = 1f;
             ClearWorld();
-            ai = null; localAI = null; waves = null; enemy = null; mission = null; won = false;
+            ai = null; localAI = null; waves = null; enemy = null; mission = null; workers = null; won = false;
             int size = Scenarios.MapSize(scenario, missionIndex);
             var world = World.Create(size, size);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
@@ -181,6 +193,8 @@ namespace RTS
             world.fog = new FogOfWar(world) { enabled = fogEnabled };
             world.fog.Refresh();
             string warning = restore != null ? MatchSnapshot.Restore(this, world, restore) : null;
+            // automation everywhere except Landfall, the mission that teaches gathering by hand
+            if (autoWorkers && !(scenario == ScenarioId.Campaign && missionIndex == 0)) workers = new WorkerAutomation(world);
             // checkpoints: a fresh match or an ordinary load starts with none; resuming one keeps it and counts on from its step
             bool resumed = resumingCheckpoint;
             if (!resumingCheckpoint) { checkpoint = null; checkpointLabel = checkpointStep = ""; }
@@ -194,6 +208,18 @@ namespace RTS
             if (warning != null) HUD.Message(warning);
             Audio.Music("Game");
             return warning;
+        }
+
+        /// <summary>
+        /// A player order to these units while time is held: they drop out of any held ability, as a later order
+        /// replaces an earlier one in running time (Stop cancels a held ability). An ability left with no caster is dropped.
+        /// </summary>
+        public void CancelHeldFor(System.Collections.Generic.IEnumerable<Unit> units)
+        {
+            if (heldActions.Count == 0) return;
+            foreach (var u in units)
+                foreach (var h in heldActions) h.casters?.Remove(u);
+            heldActions.RemoveAll(h => h.casters != null && h.casters.Count == 0);
         }
 
         /// <summary>The step a checkpoint marks: primary objectives done in a mission, the wave in the holdout, else 0.</summary>
@@ -226,6 +252,7 @@ namespace RTS
         public bool SaveCurrentGame(out string message)
         {
             if (World.I == null || (state != GameState.Playing && state != GameState.Paused)) { message = "Nothing to save."; return false; }
+            if (heldActions.Count > 0) { message = "Resume time first: " + heldActions.Count + " held " + (heldActions.Count == 1 ? "ability is" : "abilities are") + " waiting."; return false; }
             var save = MatchSnapshot.Capture(this, World.I);
             if (SaveStore.WriteSave(save, out var error)) { message = "Game saved."; return true; }
             message = "Could not save: " + error;
@@ -247,6 +274,11 @@ namespace RTS
             if (sc == ScenarioId.Campaign && !Progress.IsUnlocked(mi))
             {
                 message = "That saved mission isn't unlocked in your campaign progress.";
+                return false;
+            }
+            if (sc == ScenarioId.Campaign && mi >= 0 && !Entitlements.CanPlay(CampaignDefs.Missions[mi]))
+            {
+                message = Entitlements.LockedReason(CampaignDefs.Missions[mi]);
                 return false;
             }
             RememberMenuChoice();
@@ -298,11 +330,63 @@ namespace RTS
         {
             if (state != GameState.Paused) return;
             state = GameState.Playing;
-            Time.timeScale = 1f;
+            Time.timeScale = speed.Scale;   // back to a tactical pause or slow motion if one was on
         }
+
+        /// <summary>Holds or releases time without leaving the battlefield (P, or the Pause button). Releasing runs the held abilities.</summary>
+        public void ToggleTacticalPause()
+        {
+            if (state != GameState.Playing) return;
+            speed.TogglePause();
+            ApplySpeed();
+            if (!speed.Held) RunHeldActions();
+        }
+
+        // abilities used while time is held: they take effect (and pay) when time resumes, like every other order
+        // each with the units that will use it; an order given to one of them while time is held takes it out (the later order wins)
+        readonly System.Collections.Generic.List<(string what, System.Collections.Generic.List<Unit> casters, System.Func<string> run)> heldActions =
+            new System.Collections.Generic.List<(string, System.Collections.Generic.List<Unit>, System.Func<string>)>();
+        public int HeldActionCount => heldActions.Count;
+
+        /// <summary>
+        /// While time is held, keeps an action that would take effect at once (an ability) for when time resumes and
+        /// returns true; otherwise returns false and the caller runs it now. The action returns a failure reason or null.
+        /// </summary>
+        public bool HoldUntilResume(string what, System.Collections.Generic.List<Unit> casters, System.Func<string> run)
+        {
+            if (state != GameState.Playing || !speed.Held) return false;
+            heldActions.Add((what, casters, run));
+            HUD.Message(what + ": happens when time resumes");
+            return true;
+        }
+
+        void RunHeldActions()
+        {
+            var list = heldActions.ToArray();
+            heldActions.Clear();
+            foreach (var (what, casters, run) in list)
+            {
+                if (casters != null && !casters.Exists(u => u != null && u.alive)) continue;   // every caster was given another order
+                string why = run();
+                if (why != null) HUD.Message(what + ": " + why);
+            }
+        }
+
+        /// <summary>-1 slower, +1 faster, 0 cycles (the touch button). Keeps a tactical pause held.</summary>
+        public void ChangeSpeed(int dir)
+        {
+            if (state != GameState.Playing) return;
+            if (dir < 0) speed.Slower(); else if (dir > 0) speed.Faster(); else speed.Cycle();
+            ApplySpeed();
+            if (!speed.Held) HUD.Message(speed.StepName);
+        }
+
+        void ApplySpeed() => Time.timeScale = speed.Scale;
 
         public void QuitToMenu()
         {
+            speed.Reset();
+            heldActions.Clear();
             checkpoint = null; checkpointLabel = checkpointStep = "";
             Time.timeScale = 1f;
             ClearWorld();
@@ -341,9 +425,11 @@ namespace RTS
             if (state == GameState.Paused && Input.GetKeyDown(KeyCode.Escape)) { Resume(); return; }
             if (state != GameState.Playing || World.I == null) return;
             float dt = Time.deltaTime;
+            if (dt <= 0f) return;   // tactical pause: the match is frozen, only the player's input runs
             localAI?.Tick(dt);
             ai?.Tick(dt);
             waves?.Tick(dt);
+            workers?.Tick(dt);
 
             if (checkpointClock != null && checkpointClock.Advanced(CheckpointStep())) MarkCheckpoint();
             if (mission != null)
