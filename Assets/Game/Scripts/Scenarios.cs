@@ -36,8 +36,10 @@ namespace RTS
             }
 
             // bases and expansions (mirrored)
-            Base(w, me, new Vector2Int(14, 14), new Vector2(-1, -1), true, 6);
-            Base(w, foe, new Vector2Int(w.width - 18, w.height - 18), new Vector2(1, 1), true, 6);
+            var start0 = RidgelineStart(0, w.width, w.height, MirrorStarts);
+            var start1 = RidgelineStart(1, w.width, w.height, MirrorStarts);
+            Base(w, me, start0.cell, start0.resourceDir, true, 6);
+            Base(w, foe, start1.cell, start1.resourceDir, true, 6);
             Expansion(w, new Vector2Int(14, 56), new Vector2(-1, 0));
             Expansion(w, new Vector2Int(w.width - 18, w.height - 60), new Vector2(1, 0));
             Expansion(w, new Vector2Int(56, 14), new Vector2(0, -1));
@@ -48,7 +50,21 @@ namespace RTS
 
             gm.ai = CreateAI(gm, w, foe, me);
             CameraRig.I.distance = 30f;
-            CameraRig.I.JumpTo(new Vector3(18, 0, 20));
+            CameraRig.I.JumpTo(new Vector3(start0.cell.x + 4, 0, start0.cell.y + 6));
+        }
+
+        /// <summary>
+        /// Self-play only (DevHooks -rts-mirror-starts): slot 0 starts in the far corner and slot 1 in the near one. The
+        /// factions and the slots (who is the "human" player, tick order) stay as they are, so a p0/p1 win gap that flips
+        /// with this flag comes from the map, and one that doesn't comes from the slots.
+        /// </summary>
+        public static bool MirrorStarts;
+
+        /// <summary>Ridgeline's main-base HQ cell and ore direction for a slot (0 near corner, 1 far corner; swapped when mirrored).</summary>
+        public static (Vector2Int cell, Vector2 resourceDir) RidgelineStart(int slot, int width, int height, bool mirror)
+        {
+            bool near = (slot == 0) != mirror;
+            return near ? (new Vector2Int(14, 14), new Vector2(-1, -1)) : (new Vector2Int(width - 18, height - 18), new Vector2(1, 1));
         }
 
         // ---------- Holdout: "Last Light" ----------
