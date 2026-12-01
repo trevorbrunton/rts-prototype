@@ -17,6 +17,8 @@ namespace RTS
             var foe = w.AddPlayer("Computer", gm.EnemyFaction, EnemyRed, false);
             gm.enemy = foe;
             me.ore = foe.ore = 50;   // the AI's difficulty profile sets its own mining rate
+            var v = MatchVariation.Current;   // self-play perturbations; null in normal play
+            if (v != null) { me.ore = v.startOre[0]; foe.ore = v.startOre[1]; }
             gm.objective = "Destroy every enemy structure. The enemy base is in the far corner.";
 
             Ground(w, new Color(0.22f, 0.25f, 0.22f));
@@ -35,9 +37,10 @@ namespace RTS
                 Rock(w, new RectInt(w.width - r.x - r.width, w.height - r.y - r.height, r.width, r.height));
             }
 
-            // bases and expansions (mirrored)
-            Base(w, me, new Vector2Int(14, 14), new Vector2(-1, -1), true, 6);
-            Base(w, foe, new Vector2Int(w.width - 18, w.height - 18), new Vector2(1, 1), true, 6);
+            // bases and expansions (mirrored). Self-play may swap the corners to separate slot bias from map bias.
+            bool swap = v != null && v.swapStarts;
+            Base(w, swap ? foe : me, new Vector2Int(14, 14), new Vector2(-1, -1), true, 6);
+            Base(w, swap ? me : foe, new Vector2Int(w.width - 18, w.height - 18), new Vector2(1, 1), true, 6);
             Expansion(w, new Vector2Int(14, 56), new Vector2(-1, 0));
             Expansion(w, new Vector2Int(w.width - 18, w.height - 60), new Vector2(1, 0));
             Expansion(w, new Vector2Int(56, 14), new Vector2(0, -1));
@@ -45,10 +48,37 @@ namespace RTS
             // contested gold-ish base in the middle: richer ore, open to attack
             Expansion(w, new Vector2Int(78, 22), new Vector2(1, -1), 1400);
             Expansion(w, new Vector2Int(w.width - 82, w.height - 26), new Vector2(-1, 1), 1400);
+            if (v != null) SelfPlayMap(w, v);
 
             gm.ai = CreateAI(gm, w, foe, me);
             CameraRig.I.distance = 30f;
             CameraRig.I.JumpTo(new Vector3(18, 0, 20));
+        }
+
+        /// <summary>
+        /// Self-play map variation: ore per base site pair (each side's copy alike) and extra mirrored rocks clear of
+        /// every site (MapVariation). Runs after the bases and expansions are placed.
+        /// </summary>
+        static void SelfPlayMap(World w, MatchVariation v)
+        {
+            if (v.Has(PerturbKind.Resources))
+                foreach (var n in w.resources)
+                {
+                    int best = 0; float bestD = float.MaxValue;
+                    for (int i = 0; i < w.expansionSites.Count; i++)
+                    {
+                        var c = w.expansionSites[i];
+                        float d = Vector2.Distance(new Vector2(c.x + 2, c.y + 2), n.cell);
+                        if (d < bestD) { bestD = d; best = i; }
+                    }
+                    n.amount = Mathf.Max(1, Mathf.RoundToInt(n.amount * v.OreScaleForSite(best)));
+                }
+            if (v.extraRocks > 0)
+                foreach (var r in MapVariation.PickRocks(v.MapStream(), w.width, w.height, (x, y) => w.grid.IsBlocked(x, y), w.expansionSites, v.extraRocks))
+                {
+                    Rock(w, r);
+                    Rock(w, MapVariation.Mirror(r, w.width, w.height));
+                }
         }
 
         // ---------- Holdout: "Last Light" ----------

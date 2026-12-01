@@ -59,7 +59,7 @@ namespace RTS
                 if (kind == LaunchKind.MoveOut) stats.moveOuts++;
                 if (kind == LaunchKind.Push) stats.pushes++;
                 homeIdle.Reset();
-                attackTarget = PickTarget(Centroid(home));
+                attackTarget = noise.Misclick(noiseRng, PickTarget(Centroid(home)));
                 foreach (var u in home) { AddAttacker(u); u.AttackMoveTo(attackTarget); }
                 home.Clear();
                 attackSupply = Mathf.Min(attackSupply + profile.attackSupplyStep, profile.maxAttackSupply);
@@ -126,7 +126,7 @@ namespace RTS
                 foreach (var u in attackers) u.MoveTo(rally);
                 return;
             }
-            attackTarget = PickTarget(c);
+            attackTarget = noise.Misclick(noiseRng, PickTarget(c));
             foreach (var u in attackers) if (u.IsIdle) u.AttackMoveTo(attackTarget);
             // reinforcements gathered at home join the push
             if (profile.difficulty != Difficulty.Easy && !threat && home.Count >= 4)

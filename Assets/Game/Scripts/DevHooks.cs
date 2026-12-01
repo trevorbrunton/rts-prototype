@@ -33,6 +33,13 @@ namespace RTS
     ///     -rts-matches N                play N matches in a row, seed+i, swapping factions every other match
     ///     -rts-step S                   game seconds per frame (fixed step, for repeatable runs); default 1/30
     ///     -rts-trace S                  also log a short "RTS aitest trace:" state line every S game seconds
+    ///     -rts-perturb off|eval|train|LIST  self-play perturbations drawn from each match's seed (MatchVariation):
+    ///                                   map, starts, resources, noise, builds, personality, jitter, events; default off
+    ///     -rts-events KIND@S,...        force these events in every match (mutators): windfall, depletion, reinforcements
+    ///     -rts-personality0 A,R,P       slot 0's aggression, risk and patience (-1..1), instead of a sampled one
+    ///     -rts-personality1 A,R,P       the same for slot 1
+    ///     -rts-tuning FILE              balance and AI overrides for this run (TuningOverrides); a bad key stops the run
+    ///   -rts-tuning-catalog FILE      write every tunable key and its value to FILE, then quit
     /// </summary>
     public partial class DevHooks : MonoBehaviour
     {
@@ -52,6 +59,7 @@ namespace RTS
         {
             var gm = GameManager.I;
             string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
+            if (WriteTuningCatalog()) yield break;
             if (Arg("-rts-aitest") != null) { yield return AITest(); yield break; }
             bool abilityTest = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-abilitytest") >= 0;
             if (start == null && shots == null && quit == null && stress == null && !abilityTest && Arg("-rts-touch") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null && !CampaignHooksRequested()) { Destroy(this); yield break; }
@@ -159,6 +167,10 @@ namespace RTS
             public int faction0, faction1, seed;
             public float timeLimit, step;
             public float trace;   // log a short state line every this many game seconds (0: off)
+            public PerturbKind perturb;
+            public List<MatchEvent> events;          // forced events (mutators), or null
+            public Personality? personality0, personality1;
+            public List<TuningOverrides.Override> tuning;
         }
 
         int exceptions;
@@ -180,6 +192,30 @@ namespace RTS
                 trace = Arg("-rts-trace") != null ? float.Parse(Arg("-rts-trace"), inv) : 0f,
             };
             m.faction1 = Arg("-rts-faction1") != null ? SelfPlaySetup.ClampFaction(int.Parse(Arg("-rts-faction1"))) : SelfPlaySetup.DefaultOpponent(m.faction0);
+            DefUndo tuningUndo = null;
+            string optionError = null;
+            try
+            {
+                m.perturb = PerturbKinds.Parse(Arg("-rts-perturb"));
+                m.events = Arg("-rts-events") != null ? MatchEvents.Parse(Arg("-rts-events")) : null;
+                if (Arg("-rts-personality0") != null) m.personality0 = Personality.TryParse(Arg("-rts-personality0"), out var q0) ? q0 : throw new System.ArgumentException("bad -rts-personality0");
+                if (Arg("-rts-personality1") != null) m.personality1 = Personality.TryParse(Arg("-rts-personality1"), out var q1) ? q1 : throw new System.ArgumentException("bad -rts-personality1");
+                if (Arg("-rts-tuning") != null)
+                {
+                    m.tuning = TuningOverrides.Parse(System.IO.File.ReadAllText(Arg("-rts-tuning")));
+                    TuningOverrides.Validate(m.tuning);
+                    tuningUndo = TuningOverrides.ApplyToDefs(m.tuning);
+                    Debug.Log("RTS aitest tuning: " + string.Join("; ", m.tuning));
+                }
+            }
+            catch (System.Exception e) { optionError = e.Message; }
+            if (optionError != null)
+            {
+                // a bad option must never quietly run the untuned game
+                Debug.Log("RTS aitest error: " + optionError);
+                Application.Quit(2);
+                yield break;
+            }
             int matches = Arg("-rts-matches") != null ? Mathf.Max(1, int.Parse(Arg("-rts-matches"))) : 1;
             Application.logMessageReceived += CountExceptions;
             for (int i = 0; i < matches; i++)
@@ -190,7 +226,19 @@ namespace RTS
                 yield return RunAIMatch(mi);
             }
             Application.logMessageReceived -= CountExceptions;
+            tuningUndo?.Restore();
             Application.Quit();
+        }
+
+        /// <summary>-rts-tuning-catalog FILE: every tunable key and its value, one "key=value" per line.</summary>
+        static bool WriteTuningCatalog()
+        {
+            var path = Arg("-rts-tuning-catalog");
+            if (path == null) return false;
+            System.IO.File.WriteAllLines(path, TuningOverrides.Catalog());
+            Debug.Log("RTS tuning catalog: wrote " + path);
+            Application.Quit();
+            return true;
         }
 
         void CountExceptions(string msg, string stack, LogType type)
@@ -217,6 +265,13 @@ namespace RTS
             yield return null;
             World.Seed = m.seed; World.SeedFixed = true;
             Random.InitState(m.seed);
+            var v = MatchVariation.Sample(m.perturb, m.seed);
+            if (m.events != null) { v.events.Clear(); v.events.AddRange(m.events); }
+            if (m.personality0.HasValue) v.personality[0] = m.personality0.Value;
+            if (m.personality1.HasValue) v.personality[1] = m.personality1.Value;
+            // stat jitter changes the shared definitions: on before the world is built, off once the match is over
+            var jitterUndo = v.Has(PerturbKind.Jitter) ? StatJitter.Apply(Factions.All, v.JitterStream(), 0.05f) : null;
+            MatchVariation.Current = v;
             gm.scenario = ScenarioId.Skirmish;
             gm.factionIndex = m.faction0; gm.enemyFactionIndex = m.faction1;
             gm.difficulty = m.p1;
@@ -224,8 +279,10 @@ namespace RTS
             gm.StartGame();
             var w = World.I;
             w.local.isHuman = false; // slot 0 sees by the same rules as slot 1
-            gm.ai = new AIController(w, gm.enemy, w.local, m.p1, m.seed);
-            gm.localAI = new AIController(w, w.local, gm.enemy, m.p0, m.seed);
+            MatchVariation.Current = null;
+            gm.ai = new AIController(w, gm.enemy, w.local, MatchProfile(m.p1, 1, m, v), m.seed, v.noise[1]);
+            gm.localAI = new AIController(w, w.local, gm.enemy, MatchProfile(m.p0, 0, m, v), m.seed, v.noise[0]);
+            int nextEvent = 0;
             float realStart = Time.realtimeSinceStartup;
             float nextTrace = m.trace > 0f ? m.trace : float.MaxValue;
             // snapshots at 5 and 10 minutes, for the self-play report (how fast each side builds up)
@@ -234,6 +291,7 @@ namespace RTS
             {
                 if (at5.Length == 0 && w.elapsed >= 300f) at5 = " | at5 p0 " + Snap(w, w.local) + " p1 " + Snap(w, gm.enemy);
                 if (at10.Length == 0 && w.elapsed >= 600f) at10 = " | at10 p0 " + Snap(w, w.local) + " p1 " + Snap(w, gm.enemy);
+                while (nextEvent < v.events.Count && w.elapsed >= v.events[nextEvent].time) MatchEvents.Fire(w, v.events[nextEvent++], w.local, gm.enemy);
                 if (w.elapsed >= nextTrace)
                 {
                     nextTrace += m.trace;
@@ -251,11 +309,23 @@ namespace RTS
                 winner = s0 > s1 * 1.1f ? "p0" : s1 > s0 * 1.1f ? "p1" : "draw";
             }
             Debug.Log("RTS aitest result: seed=" + m.seed + " winner=" + winner + " reason=" + reason + " time=" + w.elapsed.ToString("0.0") +
-                      " exceptions=" + exceptions + " | p0 " + Side(w, gm.localAI, m.p0) + " | p1 " + Side(w, gm.ai, m.p1) + at5 + at10);
+                      " exceptions=" + exceptions + " | p0 " + Side(w, gm.localAI, m.p0) + " | p1 " + Side(w, gm.ai, m.p1) + at5 + at10 +
+                      (m.perturb != PerturbKind.None || m.events != null || m.personality0.HasValue || m.personality1.HasValue ? " | var " + v.Describe() : ""));
             Debug.Log("RTS aitest timing: seed=" + m.seed + " real=" + (Time.realtimeSinceStartup - realStart).ToString("0.0") + "s");
             gm.QuitToMenu();
+            jitterUndo?.Restore();
             gm.fogEnabled = fog; gm.difficulty = diff; gm.factionIndex = fac; gm.enemyFactionIndex = fac1;
             yield return null;
+        }
+
+        /// <summary>One slot's profile for a self-play match: difficulty, then tuning, then the opening and the personality.</summary>
+        static AIProfile MatchProfile(Difficulty d, int slot, AIMatch m, MatchVariation v)
+        {
+            var p = AIProfile.For(d);
+            if (m.tuning != null) TuningOverrides.ApplyToProfile(p, slot, m.tuning);
+            BuildOrderPool.Apply(p, v.buildOrder[slot]);
+            v.personality[slot].Apply(p);
+            return p;
         }
 
         static string Brief(World w, AIController ai)
