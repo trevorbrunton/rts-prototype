@@ -56,7 +56,8 @@ namespace RTS
             if (!alive) return;
             alive = false;
             hp = 0;
-            Effect.Burst(Pos + Vector3.up * 0.6f, radius * 3f, new Color(1f, 0.6f, 0.2f), 0.5f);
+            Fx.Play(FxType.Explosion, Pos + Vector3.up * 0.6f, Color.white, Mathf.Clamp(radius * 1.6f, 0.8f, 4f));
+            Audio.Play(this is Building ? Sfx.ExplodeBig : Sfx.Explode, Pos);
             World.I.Remove(this);
             Destroy(gameObject);
         }

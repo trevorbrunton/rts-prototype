@@ -46,9 +46,13 @@ namespace RTS
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             gameObject.AddComponent<CameraRig>();
             gameObject.AddComponent<InputController>();
+            gameObject.AddComponent<Audio>();
             gameObject.AddComponent<HUD>();
+            gameObject.AddComponent<DevHooks>();
             EnsureLight();
         }
+
+        void Start() { Audio.Music("Menu"); }
 
         static void EnsureLight()
         {
@@ -75,12 +79,14 @@ namespace RTS
             var world = World.Create(scenario == ScenarioId.Skirmish ? 120 : 100, scenario == ScenarioId.Skirmish ? 120 : 100);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
             else Scenarios.BuildHoldout(this, world);
+            Scenarios.Decorate(world);
             world.fog = new FogOfWar(world) { enabled = fogEnabled };
             world.fog.Refresh();
             state = GameState.Playing;
             checkTimer = 2f;
             HUD.ClearMessages();
             HUD.Message(objective);
+            Audio.Music("Game");
         }
 
         void ClearWorld()
@@ -114,6 +120,7 @@ namespace RTS
             Time.timeScale = 1f;
             ClearWorld();
             state = GameState.Menu;
+            Audio.Music("Menu");
         }
 
         void End(bool victory, string detail)
@@ -121,6 +128,7 @@ namespace RTS
             won = victory;
             endTitle = victory ? "Victory" : "Defeat";
             endDetail = detail;
+            Audio.Sting(victory ? Alert.Victory : Alert.Defeat);
             state = GameState.Ended;
             Time.timeScale = 0f;
         }

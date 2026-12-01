@@ -24,7 +24,13 @@ namespace RTS
         public ArmorType bonusVs = ArmorType.Armored;
         public Shape shape = Shape.Capsule;
         public Vector3 scale = Vector3.one;
+        /// <summary>Optional model under a Resources folder, e.g. "Models/Directorate/trooper". Primitives are used when missing.</summary>
+        public string model;
+        public float modelYaw;
+        public string icon;
         public bool IsWorker => role == UnitRole.Worker;
+        /// <summary>Height of the placeholder shape; models are fitted to it.</summary>
+        public float Height => shape == Shape.Capsule || shape == Shape.Cylinder ? scale.y * 2f : scale.y;
     }
 
     /// <summary>Stats for one structure type.</summary>
@@ -42,7 +48,19 @@ namespace RTS
         public float damage, range, cooldown = 1f;
         public float height = 2f;
         public Shape shape = Shape.Cube;
+        /// <summary>Optional model under a Resources folder. Primitives are used when missing.</summary>
+        public string model;
+        public float modelYaw;
+        public string icon;
         public bool IsTurret => damage > 0f;
+    }
+
+    /// <summary>Optional art for the map itself. Every entry falls back to plain shapes when missing.</summary>
+    public static class Theme
+    {
+        public static string OreModel, FluxModel, GroundTexture;
+        public static string[] RockModels = new string[0];
+        public static string[] Decor = new string[0];
     }
 
     public class FactionDef

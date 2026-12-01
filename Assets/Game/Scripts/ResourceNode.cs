@@ -12,6 +12,8 @@ namespace RTS
         public bool depleted;
         public bool seenByLocal;
         Transform model;
+        Vector3 modelBase = Vector3.one;
+        float ventTimer;
 
         public int TripAmount => type == ResourceType.Ore ? 5 : 4;
         public float MineTime => type == ResourceType.Ore ? 2.0f : 2.5f;
@@ -25,11 +27,21 @@ namespace RTS
             go.transform.position = MapGrid.CellCenter(cell);
             var n = go.AddComponent<ResourceNode>();
             n.type = type; n.cell = cell; n.amount = amount;
-            if (type == ResourceType.Ore)
+            var art = Art.Spawn(type == ResourceType.Ore ? Theme.OreModel : Theme.FluxModel, go.transform,
+                type == ResourceType.Ore ? new Vector2(1.0f, 1.0f) : new Vector2(1.7f, 1.7f), type == ResourceType.Ore ? 1.3f : 0.9f, Random.Range(0f, 360f), null);
+            if (art != null)
+            {
+                n.model = art;
+                n.modelBase = art.localScale;
+                Art.AddPickCollider(go, new Vector3(1f, 1f, 1f), new Vector3(0, 0.5f, 0));
+                if (type == ResourceType.Flux) n.radius = 0.9f;
+            }
+            else if (type == ResourceType.Ore)
             {
                 var m = Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, 0.45f, 0), new Vector3(0.75f, 0.9f, 0.75f), Visuals.Lit(new Color(0.35f, 0.85f, 1f)));
                 m.transform.localRotation = Quaternion.Euler(0, Random.Range(0f, 90f), 12f);
                 n.model = m.transform;
+                n.modelBase = m.transform.localScale;
             }
             else
             {
@@ -52,10 +64,20 @@ namespace RTS
             if (model != null && type == ResourceType.Ore)
             {
                 float k = Mathf.Lerp(0.45f, 1f, Mathf.Clamp01(amount / 900f));
-                model.localScale = new Vector3(0.75f * k, 0.9f * k, 0.75f * k);
+                model.localScale = modelBase * k;
             }
             if (amount <= 0) Deplete();
             return got;
+        }
+
+        void Update()
+        {
+            // flux vents puff now and then so they read as vents
+            if (type != ResourceType.Flux) return;
+            ventTimer -= Time.deltaTime;
+            if (ventTimer > 0f) return;
+            ventTimer = Random.Range(1.2f, 2.4f);
+            Fx.Play(FxType.Sparkle, Pos + Vector3.up * 0.5f, new Color(0.6f, 1f, 0.35f), 1f, 3);
         }
 
         void Deplete()

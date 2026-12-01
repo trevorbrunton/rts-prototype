@@ -90,13 +90,19 @@ namespace RTS
                 if (best == null || b.queue.Count < best.queue.Count) best = b;
             }
             if (best == null) return;
-            if (!best.Enqueue(udef, out var reason)) HUD.Message(reason);
+            if (!best.Enqueue(udef, out var reason)) { HUD.Message(reason); Audio.Sting(Alert.NotEnough); }
         }
 
         public static void Press(CommandButton b)
         {
             if (b == null) return;
-            if (!b.enabled) { if (!string.IsNullOrEmpty(b.disabledReason)) HUD.Message(b.disabledReason); return; }
+            if (!b.enabled)
+            {
+                if (!string.IsNullOrEmpty(b.disabledReason)) HUD.Message(b.disabledReason);
+                if (b.disabledReason != null && b.disabledReason.StartsWith("Not enough")) Audio.Sting(Alert.NotEnough); else Audio.UI(Sfx.Error);
+                return;
+            }
+            Audio.UI();
             b.action?.Invoke();
         }
     }

@@ -76,6 +76,7 @@ namespace RTS
             bool split = n >= 6;
             string from = split ? GateNames[gateA] + " and " + GateNames[gateB] : GateNames[gateA];
             HUD.Message("Wave " + n + " of " + totalWaves + " incoming from the " + from + "!");
+            Audio.Sting(Alert.WaveIncoming);
             w.lastAlertPos = spawns[gateA];
 
             int i = 0;
