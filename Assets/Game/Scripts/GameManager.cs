@@ -32,6 +32,9 @@ namespace RTS
         /// <summary>An AI playing the local slot (self-play tests only). Ticked here with the other so the order is fixed.</summary>
         public AIController localAI;
         public WaveDirector waves;
+        /// <summary>Puts the player's idle workers back to work (on unless turned off for a test).</summary>
+        public WorkerAutomation workers;
+        public bool autoWorkers = true;
         public Player enemy;
         float checkTimer;
 
@@ -158,7 +161,7 @@ namespace RTS
         {
             Time.timeScale = 1f;
             ClearWorld();
-            ai = null; localAI = null; waves = null; enemy = null; mission = null; won = false;
+            ai = null; localAI = null; waves = null; enemy = null; mission = null; workers = null; won = false;
             int size = Scenarios.MapSize(scenario, missionIndex);
             var world = World.Create(size, size);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
@@ -173,6 +176,8 @@ namespace RTS
             world.fog = new FogOfWar(world) { enabled = fogEnabled };
             world.fog.Refresh();
             string warning = restore != null ? MatchSnapshot.Restore(this, world, restore) : null;
+            // automation everywhere except Landfall, the mission that teaches gathering by hand
+            if (autoWorkers && !(scenario == ScenarioId.Campaign && missionIndex == 0)) workers = new WorkerAutomation(world);
             state = GameState.Playing;
             checkTimer = 2f;
             HUD.ClearMessages();
@@ -304,6 +309,7 @@ namespace RTS
             localAI?.Tick(dt);
             ai?.Tick(dt);
             waves?.Tick(dt);
+            workers?.Tick(dt);
 
             if (mission != null)
             {
