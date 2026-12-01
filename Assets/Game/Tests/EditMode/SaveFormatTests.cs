@@ -162,6 +162,28 @@ namespace RTS.Tests
             }
         }
 
+        [Test]
+        public void WhereAUnitEnteredTheSeamRoundTripsAndBrokenValuesAreRejected()
+        {
+            var s = Sample();
+            s.units[0].phaseLeft = 1.25f; s.units[0].hasPhaseFrom = true; s.units[0].phaseFromX = 6.5f; s.units[0].phaseFromZ = 20.5f;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.IsTrue(back.units[0].hasPhaseFrom);
+            Assert.AreEqual(6.5f, back.units[0].phaseFromX, 1e-4);
+            Assert.AreEqual(20.5f, back.units[0].phaseFromZ, 1e-4);
+            Assert.IsFalse(back.units[1].hasPhaseFrom, "units that never phased");
+            foreach (var bad in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+            {
+                s = Sample();
+                s.units[0].phaseLeft = 1f; s.units[0].hasPhaseFrom = true; s.units[0].phaseFromX = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out var g, out _), "phaseFromX " + bad);
+                Assert.IsNull(g);
+                s = Sample();
+                s.units[0].phaseLeft = 1f; s.units[0].hasPhaseFrom = true; s.units[0].phaseFromZ = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "phaseFromZ " + bad);
+            }
+        }
+
         /// <summary>A version 2 save, from before the Compact and the Drift, with the old unit and structure ids.</summary>
         static SaveGame OldSave()
         {

@@ -58,6 +58,8 @@ namespace RTS
         public float PhaseTimeLeft => phased ? phaseLeft : 0f;
         /// <summary>Where a phased unit re-emerges.</summary>
         public Vector3 PhaseTarget => phaseTo;
+        /// <summary>Where a phased unit went into the Seam: the far end of its way back if the exit is blocked.</summary>
+        public Vector3 PhaseOrigin => phaseFrom;
         public override bool Targetable => !phased;
         /// <summary>Standing in one of its owner's resonance fields (the Seamkin trait; always false for the others).</summary>
         public bool InField => inField;
@@ -67,6 +69,8 @@ namespace RTS
         public float Damage => UpgradeRules.Damage(def, owner.WeaponLevel) * FieldRules.DamageFactor(owner.faction, inField);
         /// <summary>Current bonus damage against its bonus armour type, boosted by a resonance field like the rest of the shot.</summary>
         public float BonusDamage => def.bonusDamage * FieldRules.DamageFactor(owner.faction, inField);
+        /// <summary>Damage of a Volley or Stomp (Dissonance, the Toll), boosted by a resonance field like a shot.</summary>
+        public float AbilityDamage => Ability == null ? 0f : Ability.amount * FieldRules.DamageFactor(owner.faction, inField);
         float Speed => def.speed * (slowTimer > 0f ? slowFactor : 1f);
 
         // ---------- Checks ----------
@@ -200,7 +204,7 @@ namespace RTS
                     Audio.Play(Sfx.ShotHeavy, muzzle);
                     motion.Fire();
                     if (t is Unit tu) tu.ApplySlow(a.multiplier, a.duration);
-                    t.TakeDamage(ComputeDamage(a.amount, false, 0f, ArmorType.Light, t), this);
+                    t.TakeDamage(ComputeDamage(AbilityDamage, false, 0f, ArmorType.Light, t), this);
                     break;
                 }
                 case AbilityKind.Pounce:
@@ -242,7 +246,7 @@ namespace RTS
             foreach (var e in hits)
             {
                 if (e is Unit u) u.ApplyStun(a.duration);
-                e.TakeDamage(ComputeDamage(a.amount, false, 0f, ArmorType.Light, e), this);
+                e.TakeDamage(ComputeDamage(AbilityDamage, false, 0f, ArmorType.Light, e), this);
             }
             hits.Clear();
         }
@@ -303,8 +307,11 @@ namespace RTS
             if (on && World.I != null && owner != World.I.local) SetVisible(false);
         }
 
-        /// <summary>Puts a saved phase back: in the Seam for <paramref name="secondsLeft"/> more seconds, heading for <paramref name="to"/>.</summary>
-        public void RestorePhase(float secondsLeft, Vector3 to)
+        /// <summary>
+        /// Puts a saved phase back: in the Seam for <paramref name="secondsLeft"/> more seconds, heading for <paramref name="to"/>,
+        /// having gone in at <paramref name="from"/> (null for saves without it: where the unit is now).
+        /// </summary>
+        public void RestorePhase(float secondsLeft, Vector3 to, Vector3? from = null)
         {
             var a = Ability;
             if (a == null || a.kind != AbilityKind.Phase || !(secondsLeft > 0f)) return;
@@ -312,7 +319,11 @@ namespace RTS
             to.x = Mathf.Clamp(to.x, 0.5f, w.width - 0.5f); to.z = Mathf.Clamp(to.z, 0.5f, w.height - 0.5f);
             phased = true;
             phaseLeft = Mathf.Min(secondsLeft, a.duration);
-            phaseFrom = new Vector3(Pos.x, 0f, Pos.z);   // where it went in isn't saved: the way back runs to where it is now
+            // older saves don't have where it went in: the way back then runs to where it is now
+            Vector3 f = from ?? Pos;
+            if (float.IsNaN(f.x) || float.IsInfinity(f.x) || float.IsNaN(f.z) || float.IsInfinity(f.z)) f = Pos;
+            f.x = Mathf.Clamp(f.x, 0.5f, w.width - 0.5f); f.z = Mathf.Clamp(f.z, 0.5f, w.height - 0.5f);
+            phaseFrom = new Vector3(f.x, 0f, f.z);
             phaseTo = new Vector3(to.x, 0f, to.z);
             ShowPhased(true);
         }

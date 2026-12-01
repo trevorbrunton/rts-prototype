@@ -258,7 +258,7 @@ namespace RTS.Tests
             Assert.IsFalse(u.Phased);
             Assert.IsFalse(w.grid.IsBlockedWorld(u.Pos), "re-emerged on open ground, at " + u.Pos);
             Assert.LessOrEqual(Unit.Dist2D(u.Pos, from), range + 0.01f, "never farther than the range");
-            Assert.IsTrue(w.grid.HasWayOut(w.grid.WorldToCell(u.Pos), 30), "not in a pocket it can't walk out of");
+            Assert.IsTrue(w.grid.HasWayOut(w.grid.WorldToCell(u.Pos), AbilityTuning.PhaseExitRoom), "not in a pocket it can't walk out of");
         }
 
         [Test]
@@ -329,7 +329,28 @@ namespace RTS.Tests
             var purl = w.SpawnUnit(S.Unit("purl"), w.players[0], new Vector3(5, 0, 20));
             Assert.IsTrue(purl.TryUseAbility(new Vector3(39, 0, 20), out var why), why);
             Step(purl, a.duration + 0.2f);
-            Assert.LessOrEqual(Unit.Dist2D(purl.Pos, new Vector3(5, 0, 20)), a.range + 0.6f);
+            AssertCameOutOpen(w, purl, new Vector3(5, 0, 20), a.range);
+        }
+
+        [Test]
+        public void PhaseLandingChecksEveryCellTheLineCrosses()
+        {
+            // the line z = x - 0.01 crosses cell (14,13) only for x in [14, 14.01): a sampled walk-back steps over it
+            var from = new Vector3(8.5f, 0, 8.49f);
+            var end = new Vector3(14.5f, 0, 14.49f);
+            var target = new Vector2Int(14, 13);
+            var land = AbilityRules.PhaseLanding(from, end, c => c == target);
+            Assert.AreEqual(target, new Vector2Int(Mathf.FloorToInt(land.x), Mathf.FloorToInt(land.z)), "came out in the briefly crossed cell, at " + land);
+            Assert.LessOrEqual(Unit.Dist2D(land, from), Unit.Dist2D(end, from) + 1e-4f, "never farther than the end");
+
+            // the cells are checked in order from the end back to the start, each once
+            var seen = new List<Vector2Int>();
+            AbilityRules.PhaseLanding(from, end, c => { seen.Add(c); return false; });
+            Assert.AreEqual(new Vector2Int(14, 14), seen[0]);
+            Assert.AreEqual(new Vector2Int(8, 8), seen[seen.Count - 1]);
+            Assert.Contains(target, seen);
+            for (int i = 1; i < seen.Count; i++)
+                Assert.AreEqual(1, Mathf.Abs(seen[i].x - seen[i - 1].x) + Mathf.Abs(seen[i].y - seen[i - 1].y), "neighbouring cells, no skips: " + seen[i - 1] + " to " + seen[i]);
         }
 
         // ---------- resonance fields ----------
@@ -385,6 +406,37 @@ namespace RTS.Tests
             Step(purl, 0.3f);
             float dealt = hp - picket.hp;
             Assert.AreEqual((def.damage + def.bonusDamage) * k - picket.armor, dealt, 1e-3, "the whole shot is boosted by the field");
+        }
+
+        [Test]
+        public void DissonanceAndTollAreBoostedByTheField()
+        {
+            var w = NewWorld();
+            var hq = w.SpawnBuilding(S.Building(S.hq), w.players[0], new Vector2Int(5, 5), true);
+            w.players[0].flux = 1000f;
+            float k = 1f + S.fieldDamageBonus;
+
+            // Dissonance draws a tracer, which needs play mode, so its damage is checked through AbilityDamage, the
+            // number ExecuteOn deals; the Toll below is checked end to end
+            var thrum = w.SpawnUnit(S.Unit("thrum"), w.players[0], hq.Center + new Vector3(3.5f, 0, 0));
+            var away = w.SpawnUnit(S.Unit("thrum"), w.players[0], hq.Center + new Vector3(S.Building(S.hq).fieldRadius + 4f, 0, 4f));
+            var a = thrum.Ability;
+            Assert.AreEqual(AbilityKind.Volley, a.kind);
+            thrum.Step(0.01f); away.Step(0.01f);
+            Assert.IsTrue(thrum.InField);
+            Assert.IsFalse(away.InField);
+            Assert.AreEqual(a.amount * k, thrum.AbilityDamage, 1e-4, "Dissonance is boosted in a field");
+            Assert.AreEqual(a.amount, away.AbilityDamage, 1e-4, "and not outside one");
+
+            var bourdon = w.SpawnUnit(S.Unit("bourdon"), w.players[0], hq.Center + new Vector3(0, 0, 3.5f));
+            var b = bourdon.Ability;
+            Assert.AreEqual(AbilityKind.Stomp, b.kind);
+            var ringrunner = w.SpawnUnit(Factions.Compact.Unit("ringrunner"), w.players[1], hq.Center + new Vector3(0, 0, 5.5f));
+            bourdon.Step(0.01f);
+            Assert.IsTrue(bourdon.InField);
+            float hp = ringrunner.hp;
+            Assert.IsTrue(bourdon.TryUseAbility(out var why), why);
+            Assert.AreEqual(b.amount * k - ringrunner.armor, hp - ringrunner.hp, 1e-3, "the Toll is boosted in a field");
         }
 
         // ---------- HUD ----------

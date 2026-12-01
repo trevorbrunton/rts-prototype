@@ -46,6 +46,7 @@ namespace RTS
                     carry = u.carry, carryType = (int)u.carryType, gatherType = (int)u.lastGatherType,
                     wave = gm.waves != null && gm.waves.IsWaveUnit(u),
                     phaseLeft = u.PhaseTimeLeft, phaseX = u.PhaseTarget.x, phaseZ = u.PhaseTarget.z, abilityCd = u.AbilityCooldownLeft,
+                    hasPhaseFrom = u.Phased, phaseFromX = u.Phased ? u.PhaseOrigin.x : 0f, phaseFromZ = u.Phased ? u.PhaseOrigin.z : 0f,
                     paid = u.paid, anchored = u.Anchored, heldBeforeAnchor = u.HeldBeforeAnchor,
                 };
                 if (u.order == OrderType.Attack)
@@ -167,7 +168,7 @@ namespace RTS
                 if (us.wave && gm.waves != null) gm.waves.Adopt(u);
                 // after its order: a unit in the Seam carries on toward where it re-emerges (orders wait until then)
                 u.RestoreAbilityCooldown(us.abilityCd);
-                u.RestorePhase(us.phaseLeft, new Vector3(us.phaseX, 0f, us.phaseZ));
+                u.RestorePhase(us.phaseLeft, new Vector3(us.phaseX, 0f, us.phaseZ), us.hasPhaseFrom ? new Vector3(us.phaseFromX, 0f, us.phaseFromZ) : (Vector3?)null);
             }
 
             // stats last: spawning counts as "built"
