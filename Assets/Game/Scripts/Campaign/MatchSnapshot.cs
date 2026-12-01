@@ -25,6 +25,14 @@ namespace RTS
             };
             foreach (var p in w.players)
                 s.players.Add(new PlayerSave { ore = p.ore, flux = p.flux, oreGathered = p.oreGathered, fluxGathered = p.fluxGathered, unitsBuilt = p.unitsBuilt, unitsLost = p.unitsLost, kills = p.kills, upgrades = (int[])p.upgradeLevel.Clone() });
+            // research in progress isn't saved: give its cost back in the save so loading never loses resources
+            foreach (var b in w.buildings)
+            {
+                if (b == null || !b.alive || !b.Researching || b.owner == null || b.owner.id >= s.players.Count) continue;
+                UpgradeRules.Cost(b.research, b.ResearchLevel, out int ore, out int flux, out _);
+                s.players[b.owner.id].ore += ore;
+                s.players[b.owner.id].flux += flux;
+            }
 
             foreach (var u in w.units)
             {

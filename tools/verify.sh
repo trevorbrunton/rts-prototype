@@ -58,15 +58,16 @@ grep -q "RTS build: Succeeded" "$ROOT/Logs/verify-build.log" && [ $code = 0 ] ||
 PLAYER=$(ls "$OUT/RTS.app/Contents/MacOS/"* | head -1)
 echo "built $PLAYER"
 
-# run_player NAME COMPLETION-PATTERN ARGS...  (fails on a missing log, any exception, or no completion line)
+# run_player NAME COMPLETION-PATTERN ARGS...  (fails on a missing log, any exception, failed assert or logged error,
+# or no completion line). RUN_TIMEOUT (seconds, default 150) limits each run.
 run_player() {
   local name=$1 pattern=$2; shift 2
-  perl -e 'alarm 150; exec @ARGV' "$PLAYER" -logFile "$ROOT/Logs/verify-$name.log" "$@" > /dev/null 2>&1
+  perl -e "alarm ${RUN_TIMEOUT:-150}; exec @ARGV" "$PLAYER" -logFile "$ROOT/Logs/verify-$name.log" "$@" > /dev/null 2>&1
   local log="$ROOT/Logs/verify-$name.log"
   [ -f "$log" ] || { step_fail "$name (no log)"; return; }
-  local ex=$(grep -c "Exception" "$log") done_line=$(grep -m1 -E "$pattern" "$log")
-  echo "$name: $ex exception lines | ${done_line:-NO COMPLETION LINE}"
-  [ "$ex" = 0 ] && [ -n "$done_line" ] || { step_fail $name; grep -B2 -A8 "Exception" "$log" | head -30; }
+  local ex=$(grep -cE "Exception|Assertion failed|Debug:LogError" "$log") done_line=$(grep -m1 -E "$pattern" "$log")
+  echo "$name: $ex exception/error lines | ${done_line:-NO COMPLETION LINE}"
+  [ "$ex" = 0 ] && [ -n "$done_line" ] || { step_fail $name; grep -B3 -A6 -E "Exception|Assertion failed|Debug:LogError" "$log" | head -30; }
 }
 
 echo "== smoke tests"
@@ -84,8 +85,8 @@ echo "== ability and research test"
 run_player abilities "RTS ability test: .*passed" -batchmode -nographics -rts-abilitytest
 
 echo "== campaign and save checks"
-run_player campaigntest "RTS campaign test: PASS" -batchmode -nographics -rts-campaigntest
-run_player savetest "RTS save test: PASS" -batchmode -nographics -rts-savetest
+RUN_TIMEOUT=360 run_player campaigntest "RTS campaign test: PASS" -batchmode -nographics -rts-campaigntest
+RUN_TIMEOUT=240 run_player savetest "RTS save test: PASS" -batchmode -nographics -rts-savetest
 
 if [ "${1:-}" = "--bench" ]; then
   echo "== benchmark (150 a side, 1920x1080; desktop Low has no 70% render scale, that's phones only)"

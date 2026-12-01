@@ -165,6 +165,7 @@ namespace RTS
         public static string ProgressPath => Path.Combine(Dir, "campaign.json");
         /// <summary>Where an unreadable progress file is copied before fresh progress replaces it.</summary>
         public static string BadProgressPath => Path.Combine(Dir, "campaign.bad.json");
+        public static string BadSavePath => Path.Combine(Dir, "savegame.bad.json");
 
         /// <summary>One-line notice for the player when progress had to be reset (null otherwise).</summary>
         public static string ProgressNotice { get; private set; }
@@ -214,7 +215,11 @@ namespace RTS
             catch (Exception e) { error = "The saved game could not be opened (" + e.Message + ")."; return false; }
             hasSave = text != null;
             if (text == null) { error = "There is no saved game."; return false; }
-            return SaveCodec.TryParse(text, out s, out error);
+            if (SaveCodec.TryParse(text, out s, out error)) return true;
+            // keep the unreadable save before anything can overwrite it, as campaign progress does
+            try { File.Copy(SavePath, BadSavePath, true); error += " The file is kept as savegame.bad.json."; }
+            catch (Exception e) { Debug.LogWarning("RTS: could not keep the unreadable save: " + e.Message); }
+            return false;
         }
 
         public static void DeleteSave()

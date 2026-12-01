@@ -205,7 +205,7 @@ namespace RTS
             Time.timeScale = 1f;
             Time.captureDeltaTime = m.step;
             yield return null;
-            World.Seed = m.seed;
+            World.Seed = m.seed; World.SeedFixed = true;
             Random.InitState(m.seed);
             gm.scenario = ScenarioId.Skirmish;
             gm.factionIndex = m.faction0;
