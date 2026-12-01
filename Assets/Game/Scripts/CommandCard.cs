@@ -61,7 +61,7 @@ namespace RTS
             if (units.Count > 0)
             {
                 list.Add(new CommandButton { label = "Attack", sub = "attack-move", key = KeyCode.A, tooltip = "Move and fight anything on the way", active = input.mode == InputController.Mode.AttackTarget, action = input.BeginAttackTarget });
-                list.Add(new CommandButton { label = "Stop", sub = "", key = KeyCode.S, tooltip = "Stop all orders", action = () => { foreach (var u in InputController.OwnSelectedUnits()) u.Stop(); } });
+                list.Add(new CommandButton { label = "Stop", sub = "", key = KeyCode.S, tooltip = "Stop all orders", action = () => { foreach (var u in InputController.OwnSelectedUnits()) { u.Stop(); if (u.IsWorker) u.parkedByPlayer = true; } } });
                 // workers-only selections trade Hold for their ability so the build menu still fits on the card
                 bool allWorkers = units.TrueForAll(u => u.IsWorker);
                 if (!allWorkers)

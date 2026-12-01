@@ -17,6 +17,23 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void KeepsToItsOwnBaseWhileThatHasRoom()
+        {
+            var far = Ore(3, 0); far.home = false;
+            var near = Ore(9, 1); near.home = true;
+            Assert.AreEqual(1, WorkerPlan.Choose(new List<WorkerPlan.Node> { far, near }, 5, 0, false), "a free crystal at home beats an empty one at another base");
+            near.gatherers = WorkerPlan.PerCrystal;
+            Assert.AreEqual(0, WorkerPlan.Choose(new List<WorkerPlan.Node> { far, near }, 5, 0, false), "home is busy: the other base");
+        }
+
+        [Test]
+        public void APlayerParkedWorkerWaitsMuchLonger()
+        {
+            Assert.IsFalse(WorkerPlan.ShouldResume(WorkerPlan.IdleGrace + 1f, parked: true));
+            Assert.IsTrue(WorkerPlan.ShouldResume(WorkerPlan.ParkedGrace, parked: true));
+        }
+
+        [Test]
         public void SpreadsBeforeDoublingUp()
         {
             var nodes = new List<WorkerPlan.Node> { Ore(5, 1), Ore(9, 0) };
