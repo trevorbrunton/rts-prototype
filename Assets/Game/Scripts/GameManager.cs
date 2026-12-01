@@ -146,6 +146,11 @@ namespace RTS
                 Debug.LogWarning("RTS: mission " + (index + 1) + " isn't unlocked; not starting it.");
                 return false;
             }
+            if (index >= 0 && index < CampaignDefs.Missions.Count && !Entitlements.CanPlay(CampaignDefs.Missions[index]))
+            {
+                Debug.LogWarning("RTS: mission " + (index + 1) + " is in the full game; not starting it in the trial.");
+                return false;
+            }
             RememberMenuChoice();
             scenario = ScenarioId.Campaign;
             missionIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1);
@@ -208,6 +213,11 @@ namespace RTS
             if (sc == ScenarioId.Campaign && !Progress.IsUnlocked(mi))
             {
                 message = "That saved mission isn't unlocked in your campaign progress.";
+                return false;
+            }
+            if (sc == ScenarioId.Campaign && mi >= 0 && !Entitlements.CanPlay(CampaignDefs.Missions[mi]))
+            {
+                message = Entitlements.LockedReason(CampaignDefs.Missions[mi]);
                 return false;
             }
             RememberMenuChoice();
