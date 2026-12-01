@@ -3,237 +3,272 @@ using UnityEngine;
 
 namespace RTS
 {
+    /// <summary>Read-only numbers about one computer player's match, for the HUD, logs and self-play checks.</summary>
+    public sealed class AIStats
+    {
+        public string plan = "opening";
+        public int attacksLaunched, retreats, expansions, raids, defences, scoutsSent, rebuilds, foundationsCancelled;
+        public bool scouted;
+        public float scoutedAt = -1f;
+        public float idleArmySeconds, supplyBlockedSeconds;
+
+        public override string ToString() =>
+            "plan=" + plan + " attacks=" + attacksLaunched + " retreats=" + retreats + " expansions=" + expansions +
+            " raids=" + raids + " defences=" + defences + " scouts=" + scoutsSent +
+            " scouted=" + (scouted ? scoutedAt.ToString("0") : "no") + " rebuilds=" + rebuilds + " cancelled=" + foundationsCancelled +
+            " idleArmy=" + idleArmySeconds.ToString("0") + " supplyBlocked=" + supplyBlockedSeconds.ToString("0");
+    }
+
     /// <summary>
-    /// Scripted computer opponent: follows a simple build order, keeps mining and producing,
-    /// defends its base, and attacks in waves that grow over time.
+    /// Computer opponent for the skirmish. Works for either faction and either player slot, against any other player.
+    /// It scouts, remembers only what its own units and structures have seen, picks units against the enemy army,
+    /// expands when saturated and safe, defends, attacks when it has the edge and pulls back from lost fights.
+    /// Thinking runs a few times a second (per the difficulty profile) and reuses its lists, so it does not allocate per think.
+    /// This file holds the shared state and what the AI sees; economy, army and scouting are in AI/AIController.*.cs.
     /// </summary>
-    public class AIController
+    public partial class AIController
     {
         readonly World w;
-        readonly Player me, foe;
-        readonly Difficulty diff;
+        readonly Player me;
         readonly FactionDef f;
-        float timer = 2f;
-        int attackThreshold;
-        float nextAttackAllowed;
-        readonly List<Unit> attackers = new List<Unit>();
+        public readonly AIProfile profile;
+        public readonly EnemyIntel intel = new EnemyIntel();
+        public readonly AIStats stats = new AIStats();
+        public Player Owner => me;
+        readonly System.Random rng;
+        float timer = 1f, sinceThink, now;
 
-        float Think => diff == Difficulty.Easy ? 2.5f : 1.2f;
-        int WorkerTarget => diff == Difficulty.Easy ? 14 : 20;
+        // refreshed every think
+        readonly List<Unit> workers = new List<Unit>(), army = new List<Unit>(), home = new List<Unit>();
+        readonly List<Building> myBuildings = new List<Building>(), bases = new List<Building>();
+        readonly List<Unit> seenUnits = new List<Unit>();
+        readonly List<Building> seenBuildings = new List<Building>();
+        readonly ArmyTally enemyArmy = new ArmyTally(), enemyDefences = new ArmyTally(), tallyA = new ArmyTally(), tallyB = new ArmyTally();
+        readonly float foeTurretBonus;
+        readonly System.Predicate<Vector3> inView;
+        VisionMap vision;
+        Building main;
+        Vector3 homePos;
+        int completeBases, pendingBases, queuedWorkers;
+        bool threat; Vector3 threatAt; float threatPower;
+        float armySeenAt = -999f, enemyBaseSeenAt = -999f;   // last time we saw enemy fighters, and looked at their base
 
-        public AIController(World w, Player me, Player foe, Difficulty diff)
+        // map knowledge: every base site is public, what is on it is not
+        readonly List<Vector3> sites = new List<Vector3>();
+        readonly List<Vector2Int> siteCells = new List<Vector2Int>();
+        readonly List<bool> siteFree = new List<bool>();
+        readonly float[] siteSeenAt, siteBlockedUntil;
+        readonly bool[] siteHasOre;
+
+        public AIController(World w, Player me, Player foe, Difficulty diff, int seed = 0)
         {
-            this.w = w; this.me = me; this.foe = foe; this.diff = diff;
+            this.w = w; this.me = me;
             f = me.faction;
-            attackThreshold = diff == Difficulty.Easy ? 16 : 12;
-            nextAttackAllowed = diff == Difficulty.Easy ? 420f : 300f;
+            foeTurretBonus = foe != null ? foe.faction.turretRangeBonus : 0f;
+            profile = AIProfile.For(diff);
+            me.gatherMultiplier = profile.gatherMultiplier;
+            rng = new System.Random(seed * 31 + me.id * 7919 + 17);
+            plans = new ArmyPlanMachine(profile.firstAttackTime);
+            attackSupply = profile.firstAttackSupply;
+            nextRaid = profile.harassTime;
+            nextRescout = profile.scoutTime + profile.rescoutInterval;
+            inView = p => vision != null && vision.IsVisible(p);
+            foreach (var c in w.expansionSites)
+            {
+                siteCells.Add(c);
+                sites.Add(new Vector3(c.x + 2f, 0f, c.y + 2f));
+                siteFree.Add(false);
+            }
+            siteSeenAt = new float[sites.Count];
+            siteBlockedUntil = new float[sites.Count];
+            siteHasOre = new bool[sites.Count];
+            for (int i = 0; i < sites.Count; i++) { siteSeenAt[i] = -999f; siteHasOre[i] = true; }
         }
 
         public void Tick(float dt)
         {
+            sinceThink += dt;
             timer -= dt;
             if (timer > 0f) return;
-            timer = Think;
+            timer = profile.thinkInterval;
+            float step = sinceThink;
+            sinceThink = 0f;
+            Think(step);
+        }
 
-            var hq = w.MainBase(me);
-            if (hq == null) { AllIn(); return; }
+        void Think(float step)
+        {
+            now = w.elapsed;
+            vision = w.VisionOf(me);
+            Collect();
+            Scan();
+            ManageFoundations();
+            if (completeBases == 0)
+            {
+                if (startBases < 0) return;   // nothing built yet: the scenario hasn't placed us
+                HandleNoBase();
+                return;
+            }
+            if (startBases < 0) startBases = completeBases;
+            stats.expansions = Mathf.Max(stats.expansions, completeBases - startBases);
+            homePos = main.Center;
+            rally = homePos + Toward(homePos, MapCenter()) * 9f;
+            FindThreat();
+            Bookkeep(step);
 
-            var workers = new List<Unit>();
-            var army = new List<Unit>();
+            ManageWorkers();
+            TrainWorkers();
+            ManageSupply();
+            ManageExpansion();
+            ManageStructures();
+            ManageProduction();
+            ManageArmy();
+            Scouting();
+            if (profile.harass) ManageRaid();
+            if (profile.focusFire || profile.pullBackHurt) Micro();
+            CopyPlanStats();
+        }
+
+        void CopyPlanStats()
+        {
+            stats.plan = plans.Label(saving);
+            stats.attacksLaunched = plans.Attacks;
+            stats.retreats = plans.Retreats;
+            stats.defences = plans.Defences;
+        }
+
+        // ---------- Seeing ----------
+
+        void Collect()
+        {
+            workers.Clear(); army.Clear(); myBuildings.Clear(); bases.Clear();
+            queuedWorkers = 0; completeBases = 0; pendingBases = 0; main = null;
             foreach (var u in w.units)
             {
                 if (u.owner != me || !u.alive) continue;
+                if (u == scout || u == expandBuilder) continue;
                 if (u.IsWorker) workers.Add(u); else army.Add(u);
             }
-
-            ManageWorkers(hq, workers);
-            if (hq.complete && hq.queue.Count == 0 && workers.Count < WorkerTarget) hq.Enqueue(f.WorkerDef, out _);
-            ManageSupply(hq, workers);
-            ManageBuildings(hq, workers, army);
-            ManageProduction();
-            ManageArmy(hq, army);
-        }
-
-        // ---------- Economy ----------
-
-        void ManageWorkers(Building hq, List<Unit> workers)
-        {
-            bool wantFlux = w.CountBuildings(me, f.barracks) > 0;
-            int onFlux = workers.FindAll(u => u.order == OrderType.Gather && u.lastGatherType == ResourceType.Flux || u.carry > 0 && u.carryType == ResourceType.Flux).Count;
-            foreach (var u in workers)
-            {
-                if (!u.IsIdle) continue;
-                ResourceNode node = null;
-                if (wantFlux && onFlux < 4) { node = w.FindNearestResource(hq.Center, ResourceType.Flux, 14f); if (node != null) onFlux++; }
-                if (node == null) node = w.FindNearestResource(hq.Center, ResourceType.Ore, 16f) ?? w.FindNearestResource(u.Pos, ResourceType.Ore, 200f);
-                if (node != null) u.Gather(node);
-            }
-            // move a couple of ore miners to flux once it's needed
-            if (wantFlux && onFlux < 3)
-            {
-                var vent = w.FindNearestResource(hq.Center, ResourceType.Flux, 14f);
-                if (vent != null)
-                    foreach (var u in workers)
-                        if (u.order == OrderType.Gather && u.lastGatherType == ResourceType.Ore && u.carry == 0) { u.Gather(vent); if (++onFlux >= 3) break; }
-            }
-        }
-
-        void ManageSupply(Building hq, List<Unit> workers)
-        {
-            if (me.supplyCap >= Player.MaxSupply) return;
-            int free = me.SupplyLimit - me.supplyUsed;
-            int pending = 0;
-            foreach (var b in w.buildings) if (b.owner == me && !b.complete && b.def.supplyProvided > 0) pending++;
-            int want = me.supplyCap >= 30 ? 8 : 4;
-            if (free <= want && pending == 0) TryBuild(f.Building(f.supply), hq, workers);
-        }
-
-        void ManageBuildings(Building hq, List<Unit> workers, List<Unit> army)
-        {
-            int rax = w.CountBuildings(me, f.barracks);
-            int foundry = w.CountBuildings(me, f.foundry);
-            int turrets = w.CountBuildings(me, f.turret);
-            if (rax == 0 && workers.Count >= 10) { TryBuild(f.Building(f.barracks), hq, workers); return; }
-            if (rax == 1 && workers.Count >= 15 && diff == Difficulty.Normal) { TryBuild(f.Building(f.barracks), hq, workers); return; }
-            if (foundry == 0 && w.HasComplete(me, f.barracks) && workers.Count >= 14) { TryBuild(f.Building(f.foundry), hq, workers); return; }
-            if (turrets < (diff == Difficulty.Normal ? 2 : 1) && army.Count >= 4) { TryBuild(f.Building(f.turret), hq, workers); return; }
-            if (rax == 2 && foundry > 0 && me.ore > 500) TryBuild(f.Building(f.barracks), hq, workers);
-        }
-
-        void ManageProduction()
-        {
             foreach (var b in w.buildings)
             {
-                if (b.owner != me || !b.complete || b.def.trains.Count == 0 || b.def.dropOff) continue;
-                if (b.queue.Count > 0) continue;
-                UnitDef pick;
-                if (b.def.trains.Count == 1) pick = f.Unit(b.def.trains[0]);
-                else pick = f.Unit(b.def.trains[Random.value < 0.6f ? 0 : 1]);
-                b.Enqueue(pick, out _);
-                if (!b.hasRally) b.SetRally(w.MainBase(me) != null ? w.MainBase(me).Center + (foe != null ? (MapCenter() - w.MainBase(me).Center).normalized * 9f : Vector3.zero) : b.Center, null);
+                if (b.owner != me || !b.alive) continue;
+                myBuildings.Add(b);
+                if (!b.def.dropOff) continue;
+                bases.Add(b);
+                if (b.complete) { completeBases++; if (main == null) main = b; }
+                else pendingBases++;
+                foreach (var q in b.queue) if (q.IsWorker) queuedWorkers++;
             }
         }
 
-        Vector3 MapCenter() => new Vector3(w.width * 0.5f, 0, w.height * 0.5f);
-
-        // ---------- Army ----------
-
-        void ManageArmy(Building hq, List<Unit> army)
+        /// <summary>Updates the memory from what our own units and structures can see right now. No map hack.</summary>
+        void Scan()
         {
-            attackers.RemoveAll(u => u == null || !u.alive);
-
-            // defend: any enemy near our structures pulls the home army
-            Entity threat = null;
+            seenUnits.Clear(); seenBuildings.Clear();
+            if (vision == null) return;
+            int fighters = 0;
             foreach (var u in w.units)
             {
-                if (u.owner == me || !u.alive) continue;
-                foreach (var b in w.buildings)
-                {
-                    if (b.owner != me) continue;
-                    if (Unit.Dist2D(u.Pos, b.Center) < 14f) { threat = u; break; }
-                }
-                if (threat != null) break;
+                if (u.owner == me || u.owner == null || !u.alive || !vision.IsVisible(u.Pos)) continue;
+                seenUnits.Add(u);
+                intel.SeeUnit(u.uid, u.def, u.hp, u.Pos, now);
+                if (!u.IsWorker) fighters++;
             }
-            if (threat != null)
-            {
-                foreach (var u in army)
-                    if (!attackers.Contains(u) && (u.IsIdle || u.order == OrderType.Move)) u.AttackMoveTo(threat.Pos);
-                if (attackers.Count == 0) return;
-            }
-
-            int armySupply = 0;
-            foreach (var u in army) if (!attackers.Contains(u)) armySupply += u.def.supply;
-
-            if (w.elapsed >= nextAttackAllowed && armySupply >= attackThreshold)
-            {
-                var target = PickTarget();
-                if (target != null)
-                {
-                    foreach (var u in army)
-                        if (!attackers.Contains(u)) { attackers.Add(u); u.AttackMoveTo(target.Value); }
-                    attackThreshold = Mathf.Min(attackThreshold + 6, 40);
-                    nextAttackAllowed = w.elapsed + (diff == Difficulty.Easy ? 150f : 90f);
-                }
-            }
-
-            // keep attackers pushing once they've finished their current order
-            if (attackers.Count > 0)
-            {
-                var t = PickTarget();
-                foreach (var u in attackers) if (u.IsIdle && t != null) u.AttackMoveTo(t.Value);
-            }
-        }
-
-        Vector3? PickTarget()
-        {
-            // the AI knows where buildings are; it heads for the nearest one to its army, or the player's base
-            Building best = null; float bestD = float.MaxValue;
-            var home = w.MainBase(me);
-            Vector3 from = home != null ? home.Center : MapCenter();
             foreach (var b in w.buildings)
             {
-                if (b.owner != foe) continue;
-                float d = Unit.Dist2D(from, b.Center);
-                if (d < bestD) { bestD = d; best = b; }
+                if (b.owner == me || b.owner == null || !b.alive || !vision.SeesRect(b.cell, b.def.size)) continue;
+                seenBuildings.Add(b);
+                intel.SeeBuilding(b.uid, b.def, b.hp, b.Center, now);
             }
-            return best != null ? best.Center : (Vector3?)null;
+            // a sighting counts as news of their army only if it is a real part of it, not a lone scout
+            if (fighters >= 4 && fighters * 2 >= intel.KnownUnits) armySeenAt = now;
+            intel.ForgetUnseen(inView, now);
+            intel.Expire(now, profile.unitMemory);
+            enemyArmy.Clear();
+            intel.TallyArmy(enemyArmy);
+            enemyDefences.Clear();
+            intel.TallyDefences(enemyDefences, foeTurretBonus);
+            for (int i = 0; i < sites.Count; i++)
+                if (vision.IsVisible(sites[i]))
+                {
+                    siteSeenAt[i] = now;
+                    siteHasOre[i] = w.FindNearestResource(sites[i], ResourceType.Ore, 10f) != null;
+                }
+            if (intel.TryGetBase(homePos, out var eb) && vision.IsVisible(eb)) enemyBaseSeenAt = now;
+            if (intel.baseFoundAt >= 0f && !stats.scouted) { stats.scouted = true; stats.scoutedAt = intel.baseFoundAt; }
         }
 
-        void AllIn()
+        void FindThreat()
         {
-            var t = PickTarget();
-            if (t == null) return;
-            foreach (var u in w.units) if (u.owner == me && u.IsIdle) u.AttackMoveTo(t.Value);
+            tallyA.Clear();
+            Vector3 sum = Vector3.zero; int n = 0;
+            foreach (var e in seenUnits)
+            {
+                if (e.IsWorker) continue;
+                foreach (var b in myBuildings)
+                    if (Unit.Dist2D(e.Pos, b.Center) < profile.threatRadius) { tallyA.Add(e.def, e.hp); sum += e.Pos; n++; break; }
+            }
+            threat = n > 0;
+            threatPower = tallyA.power;
+            if (threat) threatAt = sum / n;
         }
 
-        // ---------- Construction ----------
-
-        bool TryBuild(BuildingDef def, Building hq, List<Unit> workers)
+        void Bookkeep(float step)
         {
-            if (!me.CanAfford(def.ore, def.flux)) return false;
-            if (!string.IsNullOrEmpty(def.requires) && !w.HasComplete(me, def.requires)) return false;
-            var spot = FindSpot(def, hq);
-            if (spot == null) return false;
-            Unit builder = null; float bestD = float.MaxValue;
-            Vector3 site = new Vector3(spot.Value.x + def.size * 0.5f, 0, spot.Value.y + def.size * 0.5f);
+            if (me.SupplyLimit < Player.MaxSupply && me.supplyUsed >= me.SupplyLimit - 1) stats.supplyBlockedSeconds += step;
+            if (army.Count > 0 && plans.Plan != ArmyPlan.Attack)
+            {
+                int idle = 0;
+                foreach (var u in army) if (u.IsIdle) idle++;
+                if (idle * 2 >= army.Count) stats.idleArmySeconds += step;
+            }
+        }
+
+        // ---------- Helpers ----------
+
+        int BaseNear(Vector3 p, float r)
+        {
+            int best = -1; float bestD = r;
+            for (int i = 0; i < bases.Count; i++)
+            {
+                float d = Unit.Dist2D(p, bases[i].Center);
+                if (d < bestD) { bestD = d; best = i; }
+            }
+            return best;
+        }
+
+        Unit NearestWorker(Vector3 p)
+        {
+            Unit best = null; float bestD = float.MaxValue;
             foreach (var u in workers)
             {
                 if (u.order == OrderType.Build || u.carry > 0) continue;
-                float d = Unit.Dist2D(u.Pos, site);
-                if (d < bestD) { bestD = d; builder = u; }
+                float d = Unit.Dist2D(u.Pos, p);
+                if (d < bestD) { bestD = d; best = u; }
             }
-            if (builder == null) return false;
-            return w.TryStartBuilding(builder, def, spot.Value, out _);
+            return best;
         }
 
-        Vector2Int? FindSpot(BuildingDef def, Building hq)
+        static void Prune(List<Unit> list, HashSet<Unit> set)
         {
-            Vector3 c = hq.Center;
-            Vector3 away = (MapCenter() - c).normalized;
-            int s = def.size;
-            for (int r = 5; r < 20; r++)
-            {
-                for (int k = 0; k < 24; k++)
-                {
-                    float a = Mathf.Atan2(away.z, away.x) + (k % 2 == 0 ? 1 : -1) * (k / 2) * 0.26f;
-                    int x = Mathf.RoundToInt(c.x + Mathf.Cos(a) * r - s * 0.5f);
-                    int y = Mathf.RoundToInt(c.z + Mathf.Sin(a) * r - s * 0.5f);
-                    var cell = new Vector2Int(x, y);
-                    if (!w.CanPlace(def, cell, me, out _)) continue;
-                    if (!w.grid.IsRectFree(x - 1, y - 1, s + 2, s + 2)) continue;   // leave walking room
-                    if (NearResources(x - 2, y - 2, s + 4)) continue;               // keep mining lines clear
-                    return cell;
-                }
-            }
-            return null;
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (list[i] == null || !list[i].alive) { set.Remove(list[i]); list.RemoveAt(i); }
         }
 
-        bool NearResources(int x0, int y0, int size)
+        static Vector3 Centroid(List<Unit> list)
         {
-            for (int y = y0; y < y0 + size; y++)
-                for (int x = x0; x < x0 + size; x++)
-                    if (w.grid.Kind(x, y) == 3) return true;
-            return false;
+            if (list.Count == 0) return Vector3.zero;
+            Vector3 s = Vector3.zero;
+            foreach (var u in list) s += u.Pos;
+            return s / list.Count;
         }
+
+        static Vector3 Toward(Vector3 from, Vector3 to)
+        {
+            Vector3 d = to - from; d.y = 0f;
+            return d.sqrMagnitude < 0.01f ? Vector3.forward : d.normalized;
+        }
+
+        Vector3 MapCenter() => new Vector3(w.width * 0.5f, 0, w.height * 0.5f);
     }
 }

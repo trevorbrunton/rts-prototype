@@ -125,7 +125,7 @@ namespace RTS
                 bool far = Unit.Dist2D(u.Pos, Scenarios.CoreCenter) > Scenarios.CoreRadius + 4f;
                 bool strayed = Unit.Dist2D(u.Pos, Scenarios.CoreCenter) > Scenarios.CoreRadius + 14f;
                 if ((far && u.IsIdle) || (strayed && u.order != OrderType.Move))
-                    u.MoveTo(Scenarios.CoreCenter + new Vector3(Random.Range(-2f, 2f), 0, Random.Range(-2f, 2f)));
+                    u.MoveTo(Scenarios.CoreCenter + new Vector3(World.I.Rand(-2f, 2f), 0, World.I.Rand(-2f, 2f)));
             }
         }
 

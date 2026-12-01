@@ -22,6 +22,14 @@ namespace RTS
     ///   -rts-savetest                 save, clear, load and compare a skirmish and a campaign mission, log PASS/FAIL, quit
     ///   -rts-campaignshots DIR        save screenshots of the campaign screens into DIR, then quit
     /// The campaign hooks use a temporary save folder, never the player's own saves.
+    ///   -rts-aitest SECONDS           AI-vs-AI skirmish with a game-time limit; logs one "RTS aitest result:" line per match, then quits
+    ///     -rts-ai-p0 easy|normal|hard   difficulty of the AI playing slot 0 (the usual human slot); default normal
+    ///     -rts-ai-p1 easy|normal|hard   difficulty of the AI in slot 1 (the usual computer slot); default normal
+    ///     -rts-faction 0|1              slot 0's faction (slot 1 gets the other one)
+    ///     -rts-seed N                   seed for the AIs and Unity's random numbers; default 1
+    ///     -rts-matches N                play N matches in a row, seed+i, swapping factions every other match
+    ///     -rts-step S                   game seconds per frame (fixed step, for repeatable runs); default 1/30
+    ///     -rts-trace S                  also log a short "RTS aitest trace:" state line every S game seconds
     /// </summary>
     public partial class DevHooks : MonoBehaviour
     {
@@ -41,6 +49,7 @@ namespace RTS
         {
             var gm = GameManager.I;
             string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
+            if (Arg("-rts-aitest") != null) { yield return AITest(); yield break; }
             bool abilityTest = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-abilitytest") >= 0;
             if (start == null && shots == null && quit == null && stress == null && !abilityTest && Arg("-rts-touch") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null && !CampaignHooksRequested()) { Destroy(this); yield break; }
             if (Arg("-rts-touch") != null) gm.touchMode = Arg("-rts-touch") == "on";
@@ -129,6 +138,138 @@ namespace RTS
                 gm.Resume();
                 Time.timeScale = speed;
             }
+        }
+
+        // ---------- AI-vs-AI ----------
+
+        /// <summary>Settings for one headless AI-vs-AI match.</summary>
+        public struct AIMatch
+        {
+            public Difficulty p0, p1;
+            public int faction0, seed;
+            public float timeLimit, step;
+            public float trace;   // log a short state line every this many game seconds (0: off)
+        }
+
+        int exceptions;
+
+        static Difficulty ParseDifficulty(string s) =>
+            s == "easy" ? Difficulty.Easy : s == "hard" ? Difficulty.Hard : Difficulty.Normal;
+
+        IEnumerator AITest()
+        {
+            if (!Debug.isDebugBuild) { Debug.Log("RTS aitest: development builds only"); Application.Quit(); yield break; }
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var m = new AIMatch
+            {
+                p0 = ParseDifficulty(Arg("-rts-ai-p0")), p1 = ParseDifficulty(Arg("-rts-ai-p1")),
+                faction0 = Arg("-rts-faction") != null ? Mathf.Clamp(int.Parse(Arg("-rts-faction")), 0, 1) : 0,
+                seed = Arg("-rts-seed") != null ? int.Parse(Arg("-rts-seed")) : 1,
+                timeLimit = float.Parse(Arg("-rts-aitest"), inv),
+                step = Arg("-rts-step") != null ? float.Parse(Arg("-rts-step"), inv) : 1f / 30f,
+                trace = Arg("-rts-trace") != null ? float.Parse(Arg("-rts-trace"), inv) : 0f,
+            };
+            int matches = Arg("-rts-matches") != null ? Mathf.Max(1, int.Parse(Arg("-rts-matches"))) : 1;
+            Application.logMessageReceived += CountExceptions;
+            for (int i = 0; i < matches; i++)
+            {
+                var mi = m;
+                mi.seed = m.seed + i;
+                if (i % 2 == 1) mi.faction0 = 1 - m.faction0;
+                yield return RunAIMatch(mi);
+            }
+            Application.logMessageReceived -= CountExceptions;
+            Application.Quit();
+        }
+
+        void CountExceptions(string msg, string stack, LogType type)
+        {
+            if (type == LogType.Exception) exceptions++;
+        }
+
+        /// <summary>
+        /// Plays one AI-vs-AI skirmish to a result or the time limit and logs one parseable line. Repeatable: the game
+        /// advances by exactly 'step' seconds per frame however fast the machine is, gameplay random numbers come from
+        /// the seed, and GameManager ticks both AIs in a fixed order. Development builds only.
+        /// </summary>
+        public IEnumerator RunAIMatch(AIMatch m)
+        {
+            if (!Debug.isDebugBuild) yield break;
+            var gm = GameManager.I;
+            bool fog = gm.fogEnabled; var diff = gm.difficulty; int fac = gm.factionIndex;
+            exceptions = 0;
+            // the fixed step must already be in force for the frame the match starts in (the new world's LateUpdate runs in it)
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            Time.timeScale = 1f;
+            Time.captureDeltaTime = m.step;
+            yield return null;
+            World.Seed = m.seed;
+            Random.InitState(m.seed);
+            gm.scenario = ScenarioId.Skirmish;
+            gm.factionIndex = m.faction0;
+            gm.difficulty = m.p1;
+            gm.fogEnabled = false;   // fog is the human's display; both slots are AIs and see through their own vision
+            gm.StartGame();
+            var w = World.I;
+            w.local.isHuman = false; // slot 0 sees by the same rules as slot 1
+            gm.ai = new AIController(w, gm.enemy, w.local, m.p1, m.seed);
+            gm.localAI = new AIController(w, w.local, gm.enemy, m.p0, m.seed);
+            float realStart = Time.realtimeSinceStartup;
+            float nextTrace = m.trace > 0f ? m.trace : float.MaxValue;
+            while (gm.state == GameState.Playing && w.elapsed < m.timeLimit)
+            {
+                if (w.elapsed >= nextTrace)
+                {
+                    nextTrace += m.trace;
+                    Debug.Log("RTS aitest trace: seed=" + m.seed + " t=" + w.elapsed.ToString("0") + " | p0 " + Brief(w, gm.localAI) + " | p1 " + Brief(w, gm.ai));
+                }
+                yield return null;
+            }
+            Time.captureDeltaTime = 0f;
+            string winner, reason;
+            if (gm.state == GameState.Ended) { winner = gm.won ? "p0" : "p1"; reason = "destroyed"; }
+            else
+            {
+                reason = "timeout";
+                float s0 = Score(w, w.local), s1 = Score(w, gm.enemy);
+                winner = s0 > s1 * 1.1f ? "p0" : s1 > s0 * 1.1f ? "p1" : "draw";
+            }
+            Debug.Log("RTS aitest result: seed=" + m.seed + " winner=" + winner + " reason=" + reason + " time=" + w.elapsed.ToString("0.0") +
+                      " exceptions=" + exceptions + " | p0 " + Side(w, gm.localAI, m.p0) + " | p1 " + Side(w, gm.ai, m.p1));
+            Debug.Log("RTS aitest timing: seed=" + m.seed + " real=" + (Time.realtimeSinceStartup - realStart).ToString("0.0") + "s");
+            gm.QuitToMenu();
+            gm.fogEnabled = fog; gm.difficulty = diff; gm.factionIndex = fac;
+            yield return null;
+        }
+
+        static string Brief(World w, AIController ai)
+        {
+            var p = ai.Owner;
+            var t = new ArmyTally();
+            int workers = 0;
+            foreach (var u in w.units) if (u.owner == p && u.alive) { if (u.IsWorker) workers++; else t.Add(u.def, u.hp); }
+            return "supply=" + p.supplyUsed + " workers=" + workers + " army=" + t.count + " power=" + t.power.ToString("0") +
+                   " ore=" + p.ore.ToString("0") + " flux=" + p.flux.ToString("0") + " plan=" + ai.stats.plan;
+        }
+
+        /// <summary>Who is ahead when time runs out: army and economy on the field.</summary>
+        static float Score(World w, Player p)
+        {
+            float s = p.supplyUsed * 10f;
+            foreach (var b in w.buildings) if (b.owner == p) s += b.def.ore + b.def.flux;
+            return s;
+        }
+
+        static string Side(World w, AIController ai, Difficulty d)
+        {
+            var p = ai.Owner;
+            int structures = 0, bases = 0, workers = 0;
+            foreach (var b in w.buildings) if (b.owner == p) { structures++; if (b.def.dropOff) bases++; }
+            foreach (var u in w.units) if (u.owner == p && u.IsWorker) workers++;
+            return "difficulty=" + d.ToString().ToLowerInvariant() + " faction=" + p.faction.id + " supply=" + p.supplyUsed + " workers=" + workers +
+                   " structures=" + structures + " bases=" + bases + " built=" + p.unitsBuilt + " lost=" + p.unitsLost + " kills=" + p.kills +
+                   " mined=" + (p.oreGathered + p.fluxGathered).ToString("0") + " " + ai.stats;
         }
 
         /// <summary>

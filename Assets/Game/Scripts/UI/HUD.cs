@@ -200,7 +200,7 @@ namespace RTS
 
         // ---------- Menu ----------
 
-        UIKit.Btn skirmishBtn, holdoutBtn, easyBtn, normalBtn, touchBtn, fogBtn, gfxBtn;
+        UIKit.Btn skirmishBtn, holdoutBtn, easyBtn, normalBtn, hardBtn, touchBtn, fogBtn, gfxBtn;
 
         static void CycleGraphics() => QualityTier.Setting = (QualityTier.Choice)(((int)QualityTier.Setting + 1) % 3);
 
@@ -261,12 +261,15 @@ namespace RTS
             y -= 140f;
 
             Header(col, "OPTIONS", ref y);
-            float q = (1240f - 40f) / 5f;
-            easyBtn = Small(col, "Easy", new Vector2(0, y), q, () => gm.difficulty = Difficulty.Easy);
-            normalBtn = Small(col, "Normal", new Vector2(q + 10, y), q, () => gm.difficulty = Difficulty.Normal);
-            touchBtn = Small(col, "Touch controls", new Vector2(2 * (q + 10), y), q, () => gm.touchMode = !gm.touchMode);
-            fogBtn = Small(col, "Fog of war", new Vector2(3 * (q + 10), y), q, () => gm.fogEnabled = !gm.fogEnabled);
-            gfxBtn = Small(col, "Graphics", new Vector2(4 * (q + 10), y), q, CycleGraphics);
+            // three narrow difficulty buttons, then three wider toggles: 6 buttons and 5 gaps across 1240
+            float d = 150f, q = (1240f - 50f - 3f * d) / 3f;
+            easyBtn = Small(col, "Easy", new Vector2(0, y), d, () => gm.difficulty = Difficulty.Easy);
+            normalBtn = Small(col, "Normal", new Vector2(d + 10, y), d, () => gm.difficulty = Difficulty.Normal);
+            hardBtn = Small(col, "Hard", new Vector2(2 * (d + 10), y), d, () => gm.difficulty = Difficulty.Hard);
+            float x0 = 3 * (d + 10);
+            touchBtn = Small(col, "Touch controls", new Vector2(x0, y), q, () => gm.touchMode = !gm.touchMode);
+            fogBtn = Small(col, "Fog of war", new Vector2(x0 + q + 10, y), q, () => gm.fogEnabled = !gm.fogEnabled);
+            gfxBtn = Small(col, "Graphics", new Vector2(x0 + 2 * (q + 10), y), q, CycleGraphics);
             y -= 104f;
 
             Header(col, "AUDIO", ref y);
@@ -334,6 +337,7 @@ namespace RTS
             for (int i = 0; i < 2; i++) factionBtns[i].SetOn(gm.factionIndex == i);
             easyBtn.SetOn(gm.difficulty == Difficulty.Easy);
             normalBtn.SetOn(gm.difficulty == Difficulty.Normal);
+            hardBtn.SetOn(gm.difficulty == Difficulty.Hard);
             touchBtn.SetOn(gm.touchMode); touchBtn.SetText("Touch controls: " + (gm.touchMode ? "on" : "off"));
             fogBtn.SetOn(gm.fogEnabled); fogBtn.SetText("Fog of war: " + (gm.fogEnabled ? "on" : "off"));
             gfxBtn.SetText(GraphicsLabel());

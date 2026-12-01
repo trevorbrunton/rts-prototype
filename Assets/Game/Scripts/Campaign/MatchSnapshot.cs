@@ -24,7 +24,7 @@ namespace RTS
                 elapsed = w.elapsed,
             };
             foreach (var p in w.players)
-                s.players.Add(new PlayerSave { ore = p.ore, flux = p.flux, oreGathered = p.oreGathered, fluxGathered = p.fluxGathered, unitsBuilt = p.unitsBuilt, unitsLost = p.unitsLost, kills = p.kills });
+                s.players.Add(new PlayerSave { ore = p.ore, flux = p.flux, oreGathered = p.oreGathered, fluxGathered = p.fluxGathered, unitsBuilt = p.unitsBuilt, unitsLost = p.unitsLost, kills = p.kills, upgrades = (int[])p.upgradeLevel.Clone() });
 
             foreach (var u in w.units)
             {
@@ -158,6 +158,9 @@ namespace RTS
                 p.ore = Mathf.Max(0f, ps.ore); p.flux = Mathf.Max(0f, ps.flux);
                 p.oreGathered = ps.oreGathered; p.fluxGathered = ps.fluxGathered;
                 p.unitsBuilt = ps.unitsBuilt; p.unitsLost = ps.unitsLost; p.kills = ps.kills;
+                // researched upgrade levels (older saves have none); research in progress isn't saved and restarts from zero
+                if (ps.upgrades != null)
+                    for (int u = 0; u < p.upgradeLevel.Length && u < ps.upgrades.Length; u++) p.upgradeLevel[u] = Mathf.Max(0, ps.upgrades[u]);
             }
 
             w.elapsed = s.elapsed;

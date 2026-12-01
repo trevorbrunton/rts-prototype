@@ -11,7 +11,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 ## What's in it
 
 - **Two scenarios**
-  - **Skirmish: Ridgeline.** 1v1 against a computer opponent on a mirrored 120×120 map with a central ridge, six expansions and two contested rich bases. Win by destroying every enemy structure.
+  - **Skirmish: Ridgeline.** 1v1 against a computer opponent on a mirrored 120×120 map with a central ridge, six expansions and two contested rich bases. Win by destroying every enemy structure. Difficulty: Easy, Normal or Hard (see [Computer opponent](#computer-opponent)).
   - **Holdout: Last Light.** Defend a walled compound with three gates against 10 growing raider waves. Win by surviving them all.
 - **Campaign: Chapter 1, "First Light".** Three linked missions on the shard Ashfall that teach the game, with a briefing before each and a debrief after. You command the Directorate.
   - **Landfall:** select, move, gather ore and flux, build a Habitat and a Barracks, train Troopers. One objective at a time, each with a hint worded for mouse or touch.
@@ -71,6 +71,31 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 
 To try the phone controls on your Mac, turn **Touch controls** on in the menu. The mouse then behaves like a finger, and the scroll wheel stands in for pinch.
 
+## Computer opponent
+
+The skirmish AI (`AIController.cs`, with its rules in `AI/`) plays either faction from either slot, so two of them can play each other.
+
+- **Scouts** early with a worker, then checks base sites now and then with a cheap unit. It knows only what its own units and structures have seen: structures stay in its memory until it sees them gone, units fade after two minutes. Normal and Hard won't attack on stale news: they send a unit to look at the enemy base first.
+- **Adapts:** picks units against the army it has seen. Against armour it builds more heavy units and a second foundry; against light units its raider gets the nod.
+- **Expands** when its workers are saturated and nothing hostile is near the site, and spreads miners across its bases.
+- **Defends** any structure under attack, calling the attack force home if the base can't hold.
+- **Attacks** when it has enough units and a clear edge over the enemy army it knows about, and **retreats** to regroup when the fight in front of it turns (local strength compared with what it sees).
+- **Raids** enemy miners with fast units (Hard).
+
+| | Easy | Normal | Hard |
+| --- | --- | --- | --- |
+| Thinks every | 2.5 s | 1.2 s | 0.5 s |
+| Workers, bases | 14, 1 (2nd late) | 30, 2 | 44, 3 |
+| First attack | 7 min | 5 min | 6 min, and bigger |
+| Retreats when below | 40% of the enemy's local strength | 70% | 80% |
+| Counter-picks units | no | yes | yes, more consistently |
+| Raids, focus fire, pulls back hurt units | no | no | yes |
+| Mining rate | 80% | 100% | 100% |
+
+Hard gets no resource or vision bonus; it wins on build order, macro (more bases, workers trained ahead of a new base) and micro. In the Holdout scenario Hard plays like Normal.
+
+Every player's units see by the same rules: a computer player's units only target what its own side can see (each player has its own vision map, built with the same circles as the fog of war).
+
 ## Controls
 
 | Action | Mouse and keyboard | Touch |
@@ -113,6 +138,7 @@ To try the phone controls on your Mac, turn **Touch controls** on in the menu. T
 | `Campaign/MissionDirector.cs` | Runs a mission: objective conditions, the gate core charge, victory and defeat |
 | `Campaign/Scenarios.Missions.cs` | The three mission maps and the Gate 7 prop |
 | `UI/HUD.Campaign.cs` | Campaign select, briefing, debrief, mission hint, Save and Continue |
+| `AI/` | The AI's testable rules: difficulty profiles, strength and counter-picking, retreat, expansion, micro, enemy memory, army plans |
 | `WaveDirector.cs` | Raider waves for the holdout and the campaign |
 | `InputController.cs` | Mouse, keyboard and touch input, selection and orders |
 | `CommandCard.cs` | Which buttons the current selection offers |
@@ -165,6 +191,8 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 - `-rts-campaignshots DIR` saves screenshots of the campaign screens.
 
 The campaign hooks use a temporary save folder, never your own saves. `tools/verify.sh` runs both checks, a smoke test of mission 3, and the EditMode tests (`Assets/Game/Tests/EditMode`).
+
+- `-rts-aitest SECONDS` plays AI-vs-AI skirmishes with no one at the keyboard, up to SECONDS of game time each, and logs one `RTS aitest result:` line per match (winner, time, and per side supply, workers, bases, attacks, retreats, expansions, raids, scouting, idle-army and supply-blocked seconds). Options: `-rts-ai-p0` and `-rts-ai-p1` set each slot's difficulty (`easy|normal|hard`), `-rts-faction 0|1` picks slot 0's faction, `-rts-seed N`, `-rts-matches N` (seed+i, factions swap every other match), `-rts-step S` (game seconds per frame, default 1/30) and `-rts-trace S` (a short state line every S game seconds). For example: `-rts-aitest 1500 -rts-ai-p0 hard -rts-ai-p1 normal -rts-matches 4`. Matches are repeatable: the game runs on a fixed step as fast as the machine allows (about 40x on this Mac), gameplay randomness comes from the seed, and the same seed gives the same result line whether it runs alone or in a sequence. Development builds only.
 - `-rts-touch on` turns on touch controls.
 - `-rts-abilitytest` uses every unit ability and researches both upgrade lines for both factions at 10x speed (or `-rts-fast N`), with the computer opponent switched off. It logs `RTS ability test: passed; ...` or an error for each failed check, then quits. `tools/verify.sh` runs it.
 - `-rts-dpi N` and `-rts-safe L,R,T,B` preview a phone's UI scale and notch insets in a desktop window.
@@ -197,6 +225,6 @@ Build a development player with `-executeMethod RTS.EditorTools.BuildTools.Build
 - The alert stings were picked by name and haven't been listened to and tuned yet.
 - Unit models are 5,000 to 8,500 triangles at full detail. Unity's Mesh LOD (generated on import) draws simpler versions when units are small on screen.
 - Phone UI has only been checked in desktop windows that emulate phone sizes, DPI and notches. It hasn't run on a real device yet.
-- The computer opponent follows a script. It doesn't scout or adapt.
+- In AI-vs-AI play the Thornwild tends to win mirror-difficulty matches; Hard still beats Normal in most seeds as either faction.
 - One special ability per unit type, and the computer opponent doesn't use abilities or research upgrades yet.
 - No saving, accounts or subscriptions yet.

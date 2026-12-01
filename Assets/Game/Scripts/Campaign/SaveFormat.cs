@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace RTS
 {
-    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered; public int unitsBuilt, unitsLost, kills; }
+    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered; public int unitsBuilt, unitsLost, kills; public int[] upgrades; }
 
     [Serializable]
     public class UnitSave
