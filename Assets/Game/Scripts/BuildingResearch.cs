@@ -24,6 +24,7 @@ namespace RTS
             if (!alive || owner == null) { reason = "Dead"; return false; }
             reason = !IsResearchBuilding ? "Research happens at the " + owner.faction.Building(owner.faction.researchAt).name
                                          : UpgradeRules.CheckResearch(owner, t, complete, Researching);
+            if (reason == null && adrift) reason = "Adrift: moor it first";
             return reason == null;
         }
 

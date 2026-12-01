@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace RTS
 {
-    public enum OrderType { Idle, Move, AttackMove, Attack, Gather, ReturnCargo, Build, Hold, Ability }
+    public enum OrderType { Idle, Move, AttackMove, Attack, Gather, ReturnCargo, Build, Hold, Ability, Transit }
 
     public partial class Unit : Entity
     {
@@ -54,7 +54,7 @@ namespace RTS
                 u.model = modelT;
                 Art.AddPickCollider(go, new Vector3(def.radius * 2f, def.Height, def.radius * 2f), new Vector3(0, def.Height * 0.5f, 0));
                 // owner colour disc under the model so ownership reads at a glance
-                Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.02f, 0), new Vector3(def.radius * 1.6f, 0.01f, def.radius * 1.6f), Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.3f)), false);
+                u.ownerDisc = Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.02f, 0), new Vector3(def.radius * 1.6f, 0.01f, def.radius * 1.6f), Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.3f)), false);
                 topY = def.Height;
                 u.motion.Init(modelT, null, def.model);
             }
@@ -97,7 +97,7 @@ namespace RTS
 
         void ClearOrder()
         {
-            target = null; buildTarget = null; path = null; mineTimer = 0f; moving = false; abilityTarget = null;
+            target = null; buildTarget = null; path = null; mineTimer = 0f; moving = false; abilityTarget = null; transitAnchor = null;
         }
 
         public void Stop() { ClearOrder(); gatherNode = null; order = OrderType.Idle; }
@@ -195,13 +195,14 @@ namespace RTS
                 case OrderType.ReturnCargo: UpdateReturn(dt); break;
                 case OrderType.Build: UpdateBuild(dt); break;
                 case OrderType.Ability: UpdateAbilityApproach(dt); break;
+                case OrderType.Transit: UpdateTransit(dt); break;
             }
 
             CheckStuck(dt);
             motion.Tick(moving, target != null && World.I.IsValidTarget(this, target) ? target.Pos : (Vector3?)null, dt);
             if (carryVisual != null)
             {
-                bool show = carry > 0;
+                bool show = carry > 0 && !inGate;   // the gate hides it for the whole trip (EnterGate may run earlier in this Step)
                 if (carryVisual.activeSelf != show) carryVisual.SetActive(show);
                 if (show) carryVisual.GetComponent<Renderer>().sharedMaterial = Visuals.Lit(carryType == ResourceType.Ore ? Visuals.OreColor : Visuals.FluxColor);
             }
@@ -331,7 +332,13 @@ namespace RTS
         {
             if (carry <= 0) { order = gatherNode != null ? OrderType.Gather : OrderType.Idle; return; }
             var drop = World.I.FindNearestDropOff(owner, Pos);
-            if (drop == null) { order = OrderType.Idle; moving = false; return; }
+            if (drop == null)
+            {
+                // the base is adrift (Moorings): wait with the cargo until it moors again
+                moving = false; path = null;
+                if (!World.I.HasDropOffAdriftOrSettling(owner)) order = OrderType.Idle;
+                return;
+            }
             float d = drop.EdgeDistance(Pos) - radius;
             if (d <= 0.6f)
             {

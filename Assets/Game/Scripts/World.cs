@@ -77,9 +77,10 @@ namespace RTS
             return u;
         }
 
-        public Building SpawnBuilding(BuildingDef def, Player owner, Vector2Int cell, bool complete)
+        /// <summary><paramref name="claimCells"/> false: a hulk restored adrift (Moorings), which holds no cells.</summary>
+        public Building SpawnBuilding(BuildingDef def, Player owner, Vector2Int cell, bool complete, bool claimCells = true)
         {
-            var b = Building.Create(def, owner, cell, complete);
+            var b = Building.Create(def, owner, cell, complete, claimCells);
             if (owner != local) b.SetVisible(false);
             return b;
         }
@@ -91,7 +92,55 @@ namespace RTS
             if (!grid.IsRectFree(cell.x, cell.y, def.size, def.size)) { reason = "Can't build there"; return false; }
             if (p == local && fog != null && !fog.IsExplored(cell)) { reason = "You haven't explored there"; return false; }
             if (!string.IsNullOrEmpty(def.requires) && !HasComplete(p, def.requires)) { reason = "Requires " + p.faction.Building(def.requires).name; return false; }
+            if (def.maxCount > 0 && CountBuildings(p, def.id) >= def.maxCount) { reason = "You can have only " + def.maxCount + " " + def.name + "s"; return false; }
             return true;
+        }
+
+        /// <summary>
+        /// Whether a structure that can cast off may moor with its corner on <paramref name="site"/>: inside the map, on
+        /// open ground (its own current footprint counts as open) and, for the human, on explored ground. Units in the way
+        /// are pushed aside, as when building.
+        /// </summary>
+        public bool CanLand(Building b, Vector2Int site, out string reason)
+        {
+            reason = null;
+            int s = b.def.size;
+            if (site.x < 1 || site.y < 1 || site.x + s > width - 1 || site.y + s > height - 1) { reason = "Too close to the map edge"; return false; }
+            for (int y = site.y; y < site.y + s; y++)
+                for (int x = site.x; x < site.x + s; x++)
+                {
+                    bool own = !b.Adrift && x >= b.cell.x && x < b.cell.x + s && y >= b.cell.y && y < b.cell.y + s;
+                    if (grid.IsBlocked(x, y) && !own) { reason = "Not open ground"; return false; }
+                }
+            // ground troops must be able to get at it: not a sealed rock pocket (its own old footprint is fine: rock-free)
+            if (!grid.OnMainGround(site)) { reason = "Ground troops couldn't reach it there"; return false; }
+            if (b.owner == local && fog != null && !fog.IsExplored(site)) { reason = "You haven't explored there"; return false; }
+            return true;
+        }
+
+        /// <summary>The nearest site within <paramref name="maxR"/> cells of a point where this structure could moor, or null.</summary>
+        public Vector2Int? FindLandingSpot(Building b, Vector3 near, int maxR)
+        {
+            int s = b.def.size;
+            var c0 = new Vector2Int(Mathf.RoundToInt(near.x - s * 0.5f), Mathf.RoundToInt(near.z - s * 0.5f));
+            for (int r = 0; r <= maxR; r++)
+                for (int dy = -r; dy <= r; dy++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (Mathf.Abs(dx) != r && Mathf.Abs(dy) != r) continue;
+                        var c = new Vector2Int(c0.x + dx, c0.y + dy);
+                        if (CanLand(b, c, out _)) return c;
+                    }
+            return null;
+        }
+
+        /// <summary>The Gate Anchor linked to this one: its owner's other finished, living anchor (null if none).</summary>
+        public Building GatePartner(Building a)
+        {
+            if (a == null || !a.alive || !a.complete || !a.def.gateLink) return null;
+            foreach (var b in buildings)
+                if (b != a && b.alive && b.complete && b.owner == a.owner && b.def.gateLink) return b;
+            return null;
         }
 
         /// <summary>Spends resources, lays the foundation and sends the worker to build it.</summary>
@@ -120,7 +169,7 @@ namespace RTS
             foreach (var b in buildings)
             {
                 if (b == null) continue;
-                grid.SetRect(b.cell.x, b.cell.y, b.def.size, b.def.size, 0);
+                if (!b.Adrift) grid.SetRect(b.cell.x, b.cell.y, b.def.size, b.def.size, 0);   // a hulk holds no cells
                 b.alive = false; Kill(b.gameObject);
             }
             foreach (var r in resources)
@@ -274,11 +323,18 @@ namespace RTS
             Building best = null; float bestD = float.MaxValue;
             foreach (var b in buildings)
             {
-                if (b.owner != owner || !b.complete || !b.def.dropOff) continue;
+                if (b.owner != owner || !b.Working || !b.def.dropOff) continue;   // no cargo into a hulk adrift or settling
                 float d = Unit.Dist2D(p, b.Center);
                 if (d < bestD) { bestD = d; best = b; }
             }
             return best;
+        }
+
+        /// <summary>Whether this player has a drop-off adrift or settling (Moorings): workers wait for it rather than give up.</summary>
+        public bool HasDropOffAdriftOrSettling(Player owner)
+        {
+            foreach (var b in buildings) if (b.owner == owner && b.alive && b.complete && b.def.dropOff && !b.Working) return true;
+            return false;
         }
 
         public Building MainBase(Player p)
@@ -315,14 +371,15 @@ namespace RTS
             fog?.Tick(Time.deltaTime);
         }
 
-        void RecountSupply()
+        /// <summary>Recounts every player's supply used and cap (every frame; tests call it directly).</summary>
+        public void RecountSupply()
         {
             foreach (var p in players) { p.supplyUsed = 0; p.supplyCap = 0; }
             foreach (var u in units) if (u.alive) u.owner.supplyUsed += u.def.supply;
             foreach (var b in buildings)
             {
                 if (!b.alive) continue;
-                if (b.complete) b.owner.supplyCap += b.def.supplyProvided;
+                if (b.Working) b.owner.supplyCap += b.def.supplyProvided;   // no supply from a hulk adrift or settling
                 foreach (var q in b.queue) b.owner.supplyUsed += q.supply;
             }
         }
@@ -330,7 +387,7 @@ namespace RTS
         void Push(Unit a, Unit b, float dt)
         {
             if (!b.alive) return;
-            if (a.Phased || b.Phased) return;   // a unit in the Seam neither shoves nor is shoved
+            if (a.Phased || b.Phased || a.InGate || b.InGate) return;   // a unit in the Seam or a gate neither shoves nor is shoved
             if (a.IgnoresCrowding && b.IgnoresCrowding) return;
             if (a.IgnoresCrowding && b.owner == a.owner && b.IsWorker) return;
             if (b.IgnoresCrowding && a.owner == b.owner && a.IsWorker) return;
@@ -410,7 +467,7 @@ namespace RTS
                 p.x = Mathf.Clamp(p.x, 0.5f, width - 0.5f);
                 p.z = Mathf.Clamp(p.z, 0.5f, height - 0.5f);
                 var c = grid.WorldToCell(p);
-                if (grid.IsBlocked(c) && grid.Kind(c.x, c.y) != 3 && !u.Phased)   // the Seam passes under rocks and structures
+                if (grid.IsBlocked(c) && grid.Kind(c.x, c.y) != 3 && !u.Phased && !u.InGate)   // the Seam passes under rocks and structures
                 {
                     Vector3 free = MapGrid.CellCenter(grid.NearestFree(c, 10));
                     p = Vector3.MoveTowards(p, free, 6f * dt);

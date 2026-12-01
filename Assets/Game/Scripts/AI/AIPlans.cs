@@ -174,6 +174,13 @@ namespace RTS
             overrun && pendingBases == 0 && ore >= hq.ore && workers > 0;
 
         /// <summary>
+        /// Moorings: our only base is overrun and it can cast off, so fly it to a safer site instead of sending a worker
+        /// to build a new one. Not while it is already moving, with nowhere to go, or again within MooringTuning.RelocateGap.
+        /// </summary>
+        public static bool RelocateNow(bool canLift, bool overrun, bool relocating, bool siteFound, float now, float lastRelocation) =>
+            canLift && overrun && !relocating && siteFound && now - lastRelocation >= MooringTuning.RelocateGap;
+
+        /// <summary>
         /// Where to rebuild: the site the strict pass found, else, only with no base left at all, the relaxed pass
         /// (sites ruled out by recent failures or enemies nearby). An evacuation never walks into those.
         /// </summary>
@@ -193,6 +200,19 @@ namespace RTS
         /// <summary>Workers that could rebuild: those at work, the one walking to a site and a worker out scouting.</summary>
         public static int Builders(int workers, bool expandBuilder, bool workerScout) =>
             workers + (expandBuilder ? 1 : 0) + (workerScout ? 1 : 0);
+    }
+
+    /// <summary>When the computer sends a unit through its Gate Anchors.</summary>
+    public static class GatePlanner
+    {
+        /// <summary>A walk shorter than this is walked.</summary>
+        public const float MinWalk = 30f;
+
+        /// <summary>
+        /// Send a unit through the anchors when its walk to the fight is long (<paramref name="walk"/>) and the way through
+        /// them (to the near anchor, then from the far one to the fight: <paramref name="viaGate"/>) is under 60% of it.
+        /// </summary>
+        public static bool ShouldTransit(float walk, float viaGate) => walk >= MinWalk && viaGate < walk * 0.6f;
     }
 
     public static class ScoutLogic

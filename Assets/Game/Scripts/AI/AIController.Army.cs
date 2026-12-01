@@ -80,9 +80,38 @@ namespace RTS
                 ClearAttackers();
                 plans.Recall();
             }
+            ReinforceThroughGate();
             foreach (var u in home)
                 if (u.IsIdle || u.order == OrderType.Move || u.order == OrderType.AttackMove && u.target == null && Unit.Dist2D(u.destination, threatAt) > 10f)
                     u.AttackMoveTo(threatAt);
+        }
+
+        /// <summary>
+        /// Gate Anchors: with a linked pair and the fight near one of them, units far from it go in at the other anchor
+        /// when that saves a long walk (GatePlanner). Once out they are idle, and Defend sends them at the threat.
+        /// </summary>
+        void ReinforceThroughGate()
+        {
+            if (f.gate == null) return;
+            Building entry = null, exit = null;
+            foreach (var b in myBuildings)
+            {
+                if (!b.IsGate || !b.Working || b.GatePartner == null) continue;
+                exit = b; entry = b.GatePartner;
+                break;
+            }
+            if (exit == null) return;
+            if (Unit.Dist2D(entry.Center, threatAt) < Unit.Dist2D(exit.Center, threatAt)) (entry, exit) = (exit, entry);
+            if (Unit.Dist2D(exit.Center, threatAt) > 18f) return;   // the fight isn't at an anchor
+            foreach (var u in home)
+            {
+                // only units free to go: idle or walking. Not braced Gantries (Brace keeps them on Hold), units on Hold,
+                // fighting or using an ability, and never one already on a trip, so each trip is ordered and counted once
+                if (u.InGate || u.Anchored || u.order != OrderType.Idle && u.order != OrderType.Move) continue;
+                float walk = Unit.Dist2D(u.Pos, threatAt);
+                float via = Unit.Dist2D(u.Pos, entry.Center) + Unit.Dist2D(exit.Center, threatAt);
+                if (GatePlanner.ShouldTransit(walk, via)) { u.Transit(entry); stats.transits++; }
+            }
         }
 
         void AttackTick()
@@ -190,7 +219,8 @@ namespace RTS
             if (seenUnits.Count == 0) return;
             foreach (var u in army)
             {
-                if (pulledSet.Contains(u) || raiderSet.Contains(u) || u.order == OrderType.Move) continue;
+                // a unit on its way to (or inside) a Gate Anchor keeps its trip: gate dispatch and pull-back agree
+                if (pulledSet.Contains(u) || raiderSet.Contains(u) || u.order == OrderType.Move || u.order == OrderType.Transit || u.InGate) continue;
                 bool threatened = false;
                 Unit best = null; float bestScore = float.MaxValue;
                 float reach = u.def.range + 2.5f;

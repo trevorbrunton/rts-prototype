@@ -534,7 +534,7 @@ namespace RTS
         static int CardSignature(InputController input)
         {
             var w = World.I;
-            int h = w.selection.Count * 31 + (int)input.mode * 7 + (input.placingDef != null ? input.placingDef.GetHashCode() : 0);
+            int h = w.selection.Count * 31 + (int)input.mode * 7 + (input.placingDef != null ? input.placingDef.GetHashCode() : 0) + CommandCard.BuildPage * 977;
             for (int i = 0; i < w.selection.Count && i < 4; i++) h = h * 17 + w.selection[i].GetHashCode();
             h = h * 13 + Mathf.FloorToInt(w.local.ore) * 3 + Mathf.FloorToInt(w.local.flux) + w.local.supplyUsed * 101 + w.local.SupplyLimit * 7;
             return h;
@@ -914,7 +914,9 @@ namespace RTS
 
             // placement or attack hint, otherwise the hovered button's tooltip
             string hint = null;
-            if (input.mode == InputController.Mode.Placing && input.placingDef != null)
+            if (input.mode == InputController.Mode.Placing && input.mooring != null)
+                hint = "Mooring the " + input.mooring.def.name + (touch ? ". Drag the outline onto open ground and lift." : ". Left-click open ground.");
+            else if (input.mode == InputController.Mode.Placing && input.placingDef != null)
                 hint = "Placing " + input.placingDef.name + (touch ? ". Drag the outline and lift to build." : ". Left-click to build, Shift for more.");
             else if (input.mode == InputController.Mode.AttackTarget)
                 hint = touch ? "Tap the ground to attack-move." : "Left-click to attack-move.";
@@ -1053,7 +1055,14 @@ namespace RTS
                                           "<color=#6f7d88>   " + (touch ? "Tap" : "Click") + " the queue to cancel the last unit.</color>";
                     }
                 }
-                if (mine && b.Researching)
+                if (b.Adrift)
+                    selState.text = mine ? "Adrift: work paused. " + (touch ? "Tap the ground to move it; Moor to settle." : "Right-click to move it; Moor (" + MooringTuning.MoorHotkey + ") to settle.") : "Adrift";
+                else if (b.Settling)
+                    selState.text = "Settling: works again in " + Mathf.CeilToInt(b.SettleLeft) + "s";
+                else if (mine && b.IsGate)
+                    selState.text = b.GatePartner == null ? "Build a second Gate Anchor to link them." :
+                                    b.GateCooldownLeft > 0f ? "Linked. Recharging: " + b.GateCooldownLeft.ToString("0.0") + "s" : "Linked. " + (touch ? "Tap it with units selected to send them through." : "Right-click it with units selected to send them through.");
+                else if (mine && b.Researching)
                     selState.text = "Researching " + b.research.name + " " + b.ResearchLevel + ": " + Mathf.FloorToInt(b.ResearchFraction * 100f) + "%";
                 else if (mine && b.IsResearchBuilding && b.queue.Count == 0)
                     selState.text = "Weapons " + b.owner.WeaponLevel + "/" + b.owner.faction.weapons.MaxLevel + "   Armour " + b.owner.ArmorLevel + "/" + b.owner.faction.armor.MaxLevel + ". Research upgrades here.";
@@ -1062,8 +1071,10 @@ namespace RTS
             }
         }
 
-        static string OrderText(Unit u)
+        /// <summary>The order line of the selection panel (public for tests).</summary>
+        public static string OrderText(Unit u)
         {
+            if (u.InGate) return "In the gate";   // an order given meanwhile is kept and runs once it is out
             switch (u.order)
             {
                 case OrderType.Move: return "Moving";
@@ -1074,6 +1085,7 @@ namespace RTS
                 case OrderType.Build: return "Building " + (u.buildTarget != null ? u.buildTarget.def.name : "");
                 case OrderType.Hold: return "Holding position";
                 case OrderType.Ability: return "Moving to use " + (u.Ability != null ? u.Ability.name : "ability");
+                case OrderType.Transit: return "Heading for the Gate Anchor";
                 default: return "Idle";
             }
         }

@@ -165,7 +165,7 @@ namespace RTS
                 int pick = -1; int best = int.MaxValue;
                 for (int i = 0; i < bases.Count; i++)
                 {
-                    if (!bases[i].complete) continue;
+                    if (!bases[i].complete || bases[i].Adrift) continue;   // no mining around a base that is adrift
                     if (wantFlux && fluxAt[i] < perVent && w.FindNearestResource(bases[i].Center, ResourceType.Flux, 12f) is ResourceNode vent)
                     { node = vent; fluxAt[i]++; break; }
                     if (oreAt[i] < best && w.FindNearestResource(bases[i].Center, ResourceType.Ore, 12f) != null) { best = oreAt[i]; pick = i; }
@@ -178,11 +178,11 @@ namespace RTS
             // move miners from an oversaturated base to an undersaturated one, and keep flux vents worked
             for (int i = 0; i < bases.Count; i++)
             {
-                if (!bases[i].complete) continue;
+                if (!bases[i].complete || bases[i].Adrift) continue;   // no mining around a base that is adrift
                 int moveTo = -1;
                 if (oreAt[i] > profile.workersPerBase)
                     for (int j = 0; j < bases.Count; j++)
-                        if (j != i && bases[j].complete && oreAt[j] < profile.workersPerBase - 4 && w.FindNearestResource(bases[j].Center, ResourceType.Ore, 12f) != null) { moveTo = j; break; }
+                        if (j != i && bases[j].complete && !bases[j].Adrift && oreAt[j] < profile.workersPerBase - 4 && w.FindNearestResource(bases[j].Center, ResourceType.Ore, 12f) != null) { moveTo = j; break; }
                 ResourceNode vent = wantFlux && fluxAt[i] < perVent ? w.FindNearestResource(bases[i].Center, ResourceType.Flux, 12f) : null;
                 if (fluxAt[i] > perVent) FluxToOre(i, fluxAt[i] - perVent);
                 if (moveTo < 0 && vent == null) continue;
@@ -264,7 +264,8 @@ namespace RTS
         {
             var hqDef = f.Building(f.hq);
             bool waiting = false;
-            if (expandSite >= 0) ContinueExpansion(hqDef);
+            if (relocating != null || main.Adrift) ContinueRelocation();
+            else if (expandSite >= 0) ContinueExpansion(hqDef);
             else if (BaseRecovery.EvacuateNow(pendingBases, overrun, me.ore, hqDef, workers.Count))
             {
                 // the last base is falling: start the next one somewhere safer while we can still pay for it
@@ -283,6 +284,52 @@ namespace RTS
             }
             // keep the HQ's ore for the whole trip, not just once the builder is there
             saving = ExpansionPlanner.SavingForBase(expandSite >= 0, waiting);
+        }
+
+        // ---------- Moorings: moving the main base ----------
+
+        Building relocating;           // our main base, cast off and on its way to relocateSite
+        int relocateSite = -1;
+        float lastRelocation = -999f;
+
+        /// <summary>Game time of the last move of our base (Moorings); saved so a load can't skip MooringTuning.RelocateGap.</summary>
+        public float LastRelocation { get => lastRelocation; set => lastRelocation = value; }
+
+        /// <summary>Our only base is overrun and can cast off: fly it to the safest free site and send the workers after it.</summary>
+        bool TryRelocate()
+        {
+            int pick = PickRebuildSite(false);
+            if (!BaseRecovery.RelocateNow(main.CanLift, overrun, relocating != null, pick >= 0, now, lastRelocation)) return false;
+            if (!main.MoorAt(siteCells[pick], out _)) { siteBlockedUntil[pick] = now + 60f; return false; }
+            relocating = main; relocateSite = pick; lastRelocation = now;
+            stats.relocations++;
+            foreach (var u in workers) if (u.order != OrderType.Build) u.MoveTo(sites[pick]);
+            return true;
+        }
+
+        /// <summary>Keeps a base that is adrift heading somewhere it can moor; done once it has moored.</summary>
+        void ContinueRelocation()
+        {
+            var b = relocating ?? main;
+            if (b == null || !b.alive || !b.Adrift) { relocating = null; relocateSite = -1; return; }
+            relocating = b;
+            if (b.HasMoorSite) return;
+            // its site was taken on the way (or a loaded save left it hovering): find another, else the nearest open ground
+            Vector3? oldGoal = relocateSite >= 0 ? sites[relocateSite] : (Vector3?)null;
+            if (relocateSite >= 0) siteBlockedUntil[relocateSite] = now + 90f;
+            relocateSite = -1;
+            int pick = PickRebuildSite(true);
+            if (pick >= 0 && b.MoorAt(siteCells[pick], out _)) relocateSite = pick;
+            else
+            {
+                var spot = w.FindLandingSpot(b, b.Center, 12);
+                if (spot == null || !b.MoorAt(spot.Value, out _)) return;
+            }
+            // workers still walking to the old site follow the base; builders keep building
+            if (oldGoal == null) return;
+            var goal = b.DriftTarget;
+            foreach (var u in workers)
+                if (u.order == OrderType.Move && Unit.Dist2D(u.destination, oldGoal.Value) < 3f) u.MoveTo(goal);
         }
 
         bool StartExpansion(int site, Unit builder = null)
@@ -363,7 +410,32 @@ namespace RTS
                     if (CountNear(turret.id, b.Center, 12f) < want) { TryBuild(turret, b); return; }
                 }
             }
+            // Gate Anchors (the Compact): one at home and one at the farthest base, once there are two bases
+            if (f.gate != null && completeBases >= 2 && !threat && TryBuildGate()) return;
             if (rax < profile.maxBarracks && me.ore > profile.extraBarracksOre && rax + foundry < 2 + 2 * completeBases) TryBuild(f.Building(f.barracks), main);
+        }
+
+        /// <summary>The first anchor goes up at the main base, the second at the finished base farthest from the first.</summary>
+        bool TryBuildGate()
+        {
+            var gate = f.Building(f.gate);
+            Building first = null;
+            int have = 0;
+            foreach (var b in myBuildings) if (b.def.id == gate.id) { have++; first ??= b; }
+            if (gate.maxCount > 0 && have >= gate.maxCount) return false;
+            Building at = null;
+            if (first == null) at = main;
+            else
+            {
+                float best = 25f;   // not worth a second anchor any closer
+                foreach (var b in bases)
+                {
+                    if (!b.complete || b.Adrift) continue;
+                    float d = Unit.Dist2D(b.Center, first.Center);
+                    if (d > best) { best = d; at = b; }
+                }
+            }
+            return at != null && TryBuild(gate, at);
         }
 
         int CountNear(string id, Vector3 p, float r)

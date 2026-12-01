@@ -129,3 +129,22 @@ Vocabulary: music (notes, bells, chords) and cloth (carding, tenter frames, purl
 - **Phasing.** Kept: it is the signature mechanic from the story outline. Review of story 3b flagged two uses of the word: StarCraft II's Warp Prism has a "Phasing Mode" (it turns into a stationary power field), and Magic: The Gathering has a "phasing" keyword (a permanent briefly drops out of existence). Both are generic uses of a common word, and neither is a faction's signature, so the risk looks low. Rename only if you'd rather avoid the echo.
 - **Sounding Post is both the supply structure and the field.** The worker command card has room for five structures, so a separate field structure would have pushed one off the card. Supply growth now spreads the fields. A separate cheap field post needs a bigger card or a sub-menu.
 - **The campaign still uses the Drift** as chapter 1's raiders. The Seamkin could take that role now that they exist, but the missions were tuned against the Drift.
+
+## Signatures: Gate Anchors and Moorings (step 3c)
+
+Same checking method as above (general knowledge of the games listed at the top, Dec 2026; no new web search was run for this step, so treat "none found" as "none known").
+
+| Faction | Name | Id | What it is | Clash check |
+|---|---|---|---|---|
+| The Compact | **Gate Anchor** | `gate_anchor` | A structure; two linked anchors move units between bases | From the outline. No game unit or structure of that name known. "Anchor" alone was retired from the Gantry's ability (now Brace) for this reason; `FactionTests.RetiredNamesAreGone` still bans "Anchor" anywhere except inside "Gate Anchor". ("Gateway" was avoided: StarCraft Protoss structure. "Warp Gate", "Nydus" and "Recall" also avoided: StarCraft.) |
+| The Compact | **Transit** (command) | | Sends the selection through the nearest linked anchor | Generic word. |
+| The Drift | **Moorings** (signature) | | The Drift's structures cast off, drift and moor elsewhere | From the outline. |
+| The Drift | **Cast Off** (command) | | Lifts a structure off | Nautical term. StarCraft's Terran buildings do something similar with "Lift Off" and "Land"; those words were avoided. |
+| The Drift | **Moor** (command) | | Chooses open ground to settle on | Nautical term; ties in with the Mooring main base. |
+
+**Gate Anchor model (no new art):** Kenney `machine_generatorLarge` (the Machine Works' model), shaded pale blue (`modelTint`) and smaller. **Gap:** it needs its own model.
+
+**For Trevor to decide:**
+- **The mechanic is close to StarCraft's floating Terran buildings.** The outline asks for it, and the names differ, but a reviewer may see the likeness. What sets it apart here: every Drift structure can do it, queues pause rather than cancel, and a moored structure settles for 5 s before it works.
+- **Gate Anchors are limited to two per player** (one link). More anchors would need a way to pick the exit.
+- **Linked, enterable gates resemble StarCraft's Nydus Network** (Zerg: units walk into one Nydus structure and come out of another). The name "Nydus" and its tunnel-worm look are avoided, and the Gate Anchor differs in that it is a pair only, has a 2 s trip out of reach and a per-unit recharge, but the mechanic is close. Flagged for a decision.

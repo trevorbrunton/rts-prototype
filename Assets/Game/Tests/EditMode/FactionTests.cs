@@ -23,7 +23,7 @@ namespace RTS.Tests
         public void RosterIdsMatchTheNewNames()
         {
             CollectionAssert.AreEquivalent(new[] { "rigger", "picket", "ringrunner", "gantry" }, Factions.Compact.units.Keys);
-            CollectionAssert.AreEquivalent(new[] { "gatehouse", "bunkhouse", "muster_yard", "machine_works", "redoubt" }, Factions.Compact.buildings.Keys);
+            CollectionAssert.AreEquivalent(new[] { "gatehouse", "bunkhouse", "muster_yard", "machine_works", "redoubt", "gate_anchor" }, Factions.Compact.buildings.Keys);
             CollectionAssert.AreEquivalent(new[] { "diver", "deckhand", "scrapjack", "rambarge" }, Factions.Drift.units.Keys);
             CollectionAssert.AreEquivalent(new[] { "mooring", "berth", "slipway", "wreckyard", "gun_mast" }, Factions.Drift.buildings.Keys);
         }
@@ -55,6 +55,8 @@ namespace RTS.Tests
         static void AssertNoRetiredName(string text, string where)
         {
             if (string.IsNullOrEmpty(text)) return;
+            // "Anchor" was the Gantry's old ability; the Compact's Gate Anchor (story step 3c) is why it was renamed
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"\bGate Anchors?\b", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             foreach (var r in Retired)
                 Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(text, @"\b" + r + @"\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase),
                     where + " still says \"" + r + "\": " + text);
