@@ -58,6 +58,7 @@ namespace RTS
 
             // a player order releases a follower; Follow takes it back
             var f0 = followers.Find(u => u != null && u.alive);
+            if (f0 == null) { Expect(false, "a follower is still alive to release"); Finish(fails); yield break; }
             f0.MoveTo(f0.Pos + new Vector3(4f, 0f, 0f));
             yield return new WaitForSecondsRealtime(1f);
             Expect(!f0.followsCommander, "a move order releases a follower");

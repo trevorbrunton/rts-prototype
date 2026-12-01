@@ -9,7 +9,9 @@ namespace RTS
 {
     [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered, salvaged, oreFromDebris; public int unitsBuilt, unitsLost, kills; public int[] upgrades;
         /// <summary>Game time this player's computer opponent last moved its base (Moorings; -999: never). Version 5.</summary>
-        public float lastRelocation = -999f; }
+        public float lastRelocation = -999f;
+        /// <summary>Squad games: seconds until this player's fallen commander returns (0: not waiting). Missing in older saves.</summary>
+        public float commanderRespawn; }
 
     [Serializable]
     public class UnitSave

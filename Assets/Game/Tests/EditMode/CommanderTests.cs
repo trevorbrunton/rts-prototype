@@ -73,6 +73,19 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void ARestoredWaitCarriesOnFromTheSave()
+        {
+            var clock = new RespawnClock();
+            clock.Restore(1f);
+            Assert.AreEqual(1f, clock.Left, 0.001f);
+            Assert.IsFalse(clock.Tick(0.5f, alive: false));
+            Assert.IsTrue(clock.Tick(0.6f, alive: false), "back after the rest of the saved wait, not a fresh one");
+            var none = new RespawnClock();
+            none.Restore(0f);
+            Assert.AreEqual(0f, none.Left, "an older save: nothing pending");
+        }
+
+        [Test]
         public void SquadSlotsSitBehindTheCommanderAndNeverOverlap()
         {
             var at = new Vector3(50, 0, 50);

@@ -38,6 +38,9 @@ namespace RTS
             // the computer's last base move (Moorings), so a load doesn't let it move again at once
             foreach (var ai in new[] { gm.ai, gm.localAI })
                 if (ai != null && ai.Owner != null && ai.Owner.id < s.players.Count) s.players[ai.Owner.id].lastRelocation = ai.LastRelocation;
+            // a fallen commander's remaining wait, so a load doesn't restart it
+            if (gm.commanders != null)
+                foreach (var p in w.players) if (p.id < s.players.Count) s.players[p.id].commanderRespawn = gm.commanders.RespawnLeft(p);
             // research in progress isn't saved: give its cost back in the save so loading never loses resources
             foreach (var b in w.buildings)
             {

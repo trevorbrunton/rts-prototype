@@ -24,6 +24,9 @@ namespace RTS
         float wait = -1f;   // -1: not counting
         public float Left => wait < 0f ? 0f : wait;
 
+        /// <summary>Carries on a wait from a save (0 or less: none).</summary>
+        public void Restore(float left) => wait = left > 0f ? Mathf.Min(left, CommanderRules.RespawnTime) : -1f;
+
         public bool Tick(float dt, bool alive)
         {
             if (alive) { wait = -1f; return false; }
@@ -85,12 +88,13 @@ namespace RTS
         public float RespawnLeft(Player p) => clocks.TryGetValue(p, out var c) ? c.Left : 0f;
 
         /// <summary>Takes any commander already on the map (a loaded save) and spawns the missing ones by each main base.</summary>
-        public void Setup(bool spawnMissing)
+        public void Setup(bool spawnMissing, SaveGame restore = null)
         {
             foreach (var u in w.units) if (u != null && u.alive && u.def.isCommander) commanders[u.owner] = u;
             foreach (var p in w.players)
             {
                 clocks[p] = new RespawnClock();
+                if (restore != null && p.id < restore.players.Count && For(p) == null) clocks[p].Restore(restore.players[p.id].commanderRespawn);
                 if (spawnMissing && For(p) == null) Spawn(p);
             }
         }

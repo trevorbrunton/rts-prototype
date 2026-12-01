@@ -178,7 +178,7 @@ namespace RTS
             if (CommanderRules.HasCommanders(armySize, scenario))
             {
                 commanders = new CommanderDirector(world);
-                commanders.Setup(spawnMissing: restore == null);   // a save brings its own (or a respawn wait if it had fallen)
+                commanders.Setup(spawnMissing: restore == null, restore);   // a save brings its own (or a respawn wait if it had fallen)
                 if (restore == null)
                     foreach (var u in world.units) if (u.owner == world.local && !u.IsWorker && !u.def.isCommander) u.followsCommander = true;
             }
