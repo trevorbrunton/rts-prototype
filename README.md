@@ -39,6 +39,8 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 
 **Graphics:** the menu and pause screen have a Graphics setting: Auto, High or Low. Low turns off shadows, uses simpler meshes sooner, shows fewer particles and, on phones, renders at 70% resolution. Auto picks Low on phones with under about 4 GB of memory.
 
+**Fold-away HUD (touch):** Hide HUD (top right) folds the selection panel, command card and quick buttons into one slim bar: Army, Idle and Show HUD. Selecting something opens the controls until the selection is empty again. Pressing Hide HUD during that keeps them closed for that selection. The choice is remembered between sessions.
+
 **Performance readout:** F8 shows FPS and frame times. In development builds and the editor, F9 drops a 100-a-side battle near the middle of the map.
 
 **Audio settings:** Master, Music and Effects volume sliders are on the main menu and the pause screen. They are saved between sessions.
@@ -126,6 +128,8 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 | ![iPhone 15](docs/screenshots/phone-iphone15-skirmish.png) | ![iPhone SE](docs/screenshots/phone-iphoneSE-battle.png) |
 | **Pixel 8 menu (scrolls on short screens)** | **300-unit stress test, Low tier** |
 | ![Pixel 8](docs/screenshots/phone-pixel8-menu.png) | ![Stress](docs/screenshots/phone-stress-300-units.png) |
+| **Folded HUD, iPhone SE** | **Folded HUD, Pixel 8** |
+| ![Folded SE](docs/screenshots/phone-iphoneSE-folded.png) | ![Folded Pixel](docs/screenshots/phone-pixel8-folded.png) |
 
 ### Big-battle numbers (150 a side, this Mac: M5 Pro, 1920x1080, uncapped)
 
@@ -144,7 +148,6 @@ Build a development player with `-executeMethod RTS.EditorTools.BuildTools.Build
 - The models are stand-ins from free packs, not final art. The Directorate's trooper and mech are cartoon animal pilots.
 - The alert stings were picked by name and haven't been listened to and tuned yet.
 - Unit models are 5,000 to 8,500 triangles at full detail. Unity's Mesh LOD (generated on import) draws simpler versions when units are small on screen.
-- On small phones the touch HUD covers about 40% of the screen height. A collapsible HUD would win back room.
 - Phone UI has only been checked in desktop windows that emulate phone sizes, DPI and notches. It hasn't run on a real device yet.
 - The computer opponent follows a script. It doesn't scout or adapt.
 - Only one ability per unit type (its attack). Upgrades and special abilities come later.

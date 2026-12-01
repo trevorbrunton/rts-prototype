@@ -72,6 +72,17 @@ namespace RTS
                     InputController.I.Select(mine.ConvertAll(u => (Entity)u));
                     yield return new WaitForSecondsRealtime(1.5f);
                     Shot(shots, "3-battle");
+                    if (gm.touchMode)
+                    {
+                        // the folded touch HUD with nothing selected
+                        yield return new WaitForSecondsRealtime(0.3f);
+                        InputController.I.ClearSelection();
+                        HUD.SetFolded(true);
+                        yield return new WaitForSecondsRealtime(0.5f);
+                        Shot(shots, "6-folded");
+                        yield return new WaitForSecondsRealtime(0.3f);
+                        HUD.SetFolded(false);
+                    }
                     yield return new WaitForSecondsRealtime(0.5f);
                     gm.Pause();
                     yield return new WaitForSecondsRealtime(0.5f);

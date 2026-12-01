@@ -161,6 +161,7 @@ namespace RTS
         }
 
         bool compact;
+        string Gap => compact ? "   " : "      ";
         float ObjectiveW => compact ? 330f : 460f;
 
         // ---------- Frame ----------
@@ -365,6 +366,7 @@ namespace RTS
 
             // top bar
             var top = UIKit.Panel(g, "Top Bar");
+            topBar = top;
             if (compact)
             {
                 // between the objective panel and the Menu button, so they never overlap on a narrow screen
@@ -374,10 +376,16 @@ namespace RTS
             else top.Place(new Vector2(0.5f, 1f), new Vector2(860, 64), new Vector2(0, -10));
             resourcesText = UIKit.Label(top, "Resources", "", 28, UIKit.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
             resourcesText.rectTransform.Stretch(16, 16, 0, 0);
-            resourcesText.resizeTextForBestFit = true; resourcesText.resizeTextMinSize = 16; resourcesText.resizeTextMaxSize = 28;
+            resourcesText.resizeTextForBestFit = true; resourcesText.resizeTextMinSize = 14; resourcesText.resizeTextMaxSize = 28;
+            resourcesText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            if (compact) resourcesText.lineSpacing = 0.9f;
 
             var menuBtn = UIKit.Button(g, "Menu", "Menu", () => GameManager.I.Pause(), 28);
             menuBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10));
+
+            // touch: fold the controls away to see more of the battlefield
+            hideBtn = UIKit.Button(g, "Hide", "Hide HUD", ToggleFold, 24);
+            hideBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12 - 150 - 8, -10));
 
             objectivePanel = UIKit.Panel(g, "Objective");
             objectivePanel.Place(new Vector2(0, 1), new Vector2(ObjectiveW, 92), new Vector2(12, -10));
@@ -398,6 +406,7 @@ namespace RTS
             BuildQuickButtons(g);
             BuildCommandCard(g);
             BuildSelectionPanel(g);
+            BuildSlimBar(g);
         }
 
         void BuildQuickButtons(Transform g)
@@ -686,6 +695,70 @@ namespace RTS
 
         // ---------- Refresh: in-game ----------
 
+        // ---------- Folding (touch) ----------
+
+        RectTransform topBar, slimBar;
+        UIKit.Btn hideBtn, slimArmy, slimIdle;
+
+        /// <summary>Folded: the selection panel, command card and quick buttons give way to one slim bar. Remembered between sessions.</summary>
+        /// <summary>For automated screenshots: fold or unfold the touch HUD.</summary>
+        public static void SetFolded(bool v) { FoldPref = v; if (I != null) I.peekSuppressedCount = -1; }
+
+        static bool FoldPref
+        {
+            get => PlayerPrefs.GetInt("hud_folded", 0) == 1;
+            set { PlayerPrefs.SetInt("hud_folded", value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+
+        // while folded, selecting something opens the controls ("peek") until the selection empties again;
+        // pressing Hide during a peek closes them for that selection
+        int peekSuppressedCount = -1;
+        bool folded;
+
+        void ToggleFold()
+        {
+            var w = World.I;
+            if (folded) { FoldPref = false; peekSuppressedCount = -1; return; }
+            FoldPref = true;
+            peekSuppressedCount = w != null ? w.selection.Count : 0;
+        }
+
+        void BuildSlimBar(Transform g)
+        {
+            var input = (System.Func<InputController>)(() => InputController.I);
+            slimBar = UIKit.Panel(g, "Slim Bar");
+            slimBar.Place(new Vector2(1, 0), new Vector2(3 * 160 + 2 * 6 + 16, UIKit.MinTouch + 16), new Vector2(-12, 12));
+            slimArmy = UIKit.Button(slimBar, "Army", "Army", () => input().SelectArmy(), 26);
+            slimArmy.Rt.Place(new Vector2(0, 0.5f), new Vector2(160, UIKit.MinTouch), new Vector2(8, 0));
+            slimIdle = UIKit.Button(slimBar, "Idle", "Idle: 0", () => input().SelectIdleWorker(), 24);
+            slimIdle.Rt.Place(new Vector2(0, 0.5f), new Vector2(160, UIKit.MinTouch), new Vector2(8 + 166, 0));
+            var show = UIKit.Button(slimBar, "Show", "Show HUD", ToggleFold, 24);
+            show.Rt.Place(new Vector2(0, 0.5f), new Vector2(160, UIKit.MinTouch), new Vector2(8 + 2 * 166, 0));
+            show.SetOn(true);
+        }
+
+        void RefreshFold(World w, InputController input, bool touch, int idle)
+        {
+            int selCount = w.selection.Count;
+            if (peekSuppressedCount >= 0 && selCount != peekSuppressedCount) peekSuppressedCount = -1;
+            bool peek = (selCount > 0 || input.mode != InputController.Mode.Normal) && peekSuppressedCount < 0;
+            folded = touch && FoldPref && !peek;
+
+            bool full = !folded;
+            SetActive(selPanel.gameObject, full);
+            SetActive(cardPanel.gameObject, full);
+            SetActive(armyBtn.bg.gameObject, full);
+            SetActive(idleBtn.bg.gameObject, full);
+            foreach (var b in groupBtns) SetActive(b.bg.gameObject, full);
+            foreach (var b in new[] { setBtn, boxBtn, clearBtn, baseBtn }) SetActive(b.bg.gameObject, full && touch);
+            if (!full) { SetActive(hintPanel.gameObject, false); SetActive(tooltipPanel.gameObject, false); }
+            SetActive(slimBar.gameObject, folded);
+            SetActive(hideBtn.bg.gameObject, touch && !folded);
+            slimIdle.SetText("Idle: " + idle);
+            slimIdle.SetOn(idle > 0);
+            if (compact) topBar.offsetMax = new Vector2(-(12 + 150 + 12 + (touch ? 158 : 0)), -10);
+        }
+
         void RefreshGame(GameManager gm)
         {
             var w = World.I;
@@ -694,9 +767,9 @@ namespace RTS
 
             bool blocked = me.supplyUsed >= me.SupplyLimit && me.SupplyLimit < Player.MaxSupply;
             int mins = Mathf.FloorToInt(w.elapsed / 60f), secs = Mathf.FloorToInt(w.elapsed % 60f);
-            resourcesText.text = "<color=#80d9ff>ORE</color> " + Mathf.FloorToInt(me.ore) + "      <color=#a8ff80>FLUX</color> " + Mathf.FloorToInt(me.flux) +
-                                 "      " + (blocked ? "<color=#ff7a6b>" : "") + "SUPPLY " + me.supplyUsed + "/" + me.SupplyLimit + (blocked ? "</color>" : "") +
-                                 "      <color=#9aa8b4>" + mins + ":" + secs.ToString("00") + "</color>";
+            resourcesText.text = "<color=#80d9ff>ORE</color> " + Mathf.FloorToInt(me.ore) + Gap + "<color=#a8ff80>FLUX</color> " + Mathf.FloorToInt(me.flux) +
+                                 Gap + (blocked ? "<color=#ff7a6b>" : "") + "SUPPLY " + me.supplyUsed + "/" + me.SupplyLimit + (blocked ? "</color>" : "") +
+                                 Gap + "<color=#9aa8b4>" + mins + ":" + secs.ToString("00") + "</color>";
 
             objectiveText.text = gm.scenario == ScenarioId.Holdout && gm.waves != null
                 ? "<color=#e6eef5><b>Wave " + gm.waves.wave + " / " + gm.waves.totalWaves + "</b></color>\n" + (gm.waves.wave < gm.waves.totalWaves ? "Next wave in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s" : "Final wave") + ". Raiders left: " + gm.waves.Remaining
@@ -724,12 +797,14 @@ namespace RTS
                 groupBtns[i].SetEnabled(n > 0 || gm.touchMode && input.setGroupArmed);
             }
             bool touch = gm.touchMode;
-            foreach (var b in new[] { setBtn, boxBtn, clearBtn, baseBtn }) SetActive(b.bg.gameObject, touch);
+
             setBtn.SetOn(input.setGroupArmed);
             boxBtn.SetOn(input.boxArmed);
             armyBtn.key.text = touch ? "" : "F2";
             idleBtn.key.text = touch ? "" : "F1";
 
+            RefreshFold(w, input, touch, idle);
+            if (folded) return;
             RefreshCommandCard(input, touch);
             RefreshSelection(w, input, touch);
         }
