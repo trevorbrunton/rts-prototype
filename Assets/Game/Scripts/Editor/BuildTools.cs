@@ -11,6 +11,7 @@ namespace RTS.EditorTools
             string outPath = "Builds/Mac/RTS.app";
             var args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-rts-out") outPath = args[i + 1];
+            PlayerSettings.runInBackground = true;   // automated runs keep going when the window is behind others
             var r = BuildPipeline.BuildPlayer(new[] { "Assets/Game/Main.unity" }, outPath, BuildTarget.StandaloneOSX, BuildOptions.Development);
             Debug.Log("RTS build: " + r.summary.result + " -> " + outPath);
             if (r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);

@@ -35,13 +35,25 @@ namespace RTS
                 Shot(shots, "1-menu");
                 gm.scenario = start == "holdout" ? ScenarioId.Holdout : ScenarioId.Skirmish;
                 gm.StartGame();
+                // show a busy main base: selected, with workers queued
+                var hq = World.I.MainBase(World.I.local);
+                if (hq != null)
+                {
+                    InputController.I.Select(hq);
+                    World.I.local.ore += 100;
+                    hq.Enqueue(World.I.local.faction.WorkerDef, out _);
+                    hq.Enqueue(World.I.local.faction.WorkerDef, out _);
+                }
                 yield return new WaitForSecondsRealtime(4f);
                 Shot(shots, start == "holdout" ? "4-holdout" : "2-skirmish-early");
                 if (start != "holdout")
                 {
                     // stage a fight in view: both sides' starting army meets in the middle of the screen
                     Battle();
-                    yield return new WaitForSecondsRealtime(5f);
+                    yield return new WaitForSecondsRealtime(2.5f);
+                    var mine = World.I.units.FindAll(u => u.owner == World.I.local && !u.IsWorker);
+                    InputController.I.Select(mine.ConvertAll(u => (Entity)u));
+                    yield return new WaitForSecondsRealtime(1.5f);
                     Shot(shots, "3-battle");
                 }
                 yield return new WaitForSecondsRealtime(1f);
