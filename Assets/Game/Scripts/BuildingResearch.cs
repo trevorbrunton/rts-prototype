@@ -21,6 +21,7 @@ namespace RTS
 
         public bool CanResearch(UpgradeType t, out string reason)
         {
+            if (!alive || owner == null) { reason = "Dead"; return false; }
             reason = !IsResearchBuilding ? "Research happens at the " + owner.faction.Building(owner.faction.researchAt).name
                                          : UpgradeRules.CheckResearch(owner, t, complete, Researching);
             return reason == null;

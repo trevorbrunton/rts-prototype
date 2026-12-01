@@ -26,7 +26,21 @@ namespace RTS
         public AbilityTargeting targeting;
         public float cooldown = 10f, range, duration, amount, radius, hpCost, multiplier = 1f;
         public int flux;
+        /// <summary>Pressing the button with several of these selected uses only one of them (big area effects).</summary>
+        public bool oneCasterPerUse;
         public bool NeedsTarget => targeting == AbilityTargeting.Point || targeting == AbilityTargeting.Enemy || targeting == AbilityTargeting.Friendly;
+    }
+
+    /// <summary>Shared tuning for ability movement and research controls.</summary>
+    public static class AbilityTuning
+    {
+        /// <summary>Seconds between path re-plans while chasing a target (attacks and targeted abilities).</summary>
+        public const float RepathInterval = 0.8f;
+        /// <summary>Dash paths are checked for blocked ground at this spacing.</summary>
+        public const float DashStep = 0.25f;
+        /// <summary>A dash shorter than this is refused as "No room to dash".</summary>
+        public const float MinDashDistance = 0.5f;
+        public const string StopResearchHotkey = "V";
     }
 
     /// <summary>A two-level research line. Index 0 of each array is level 1.</summary>
@@ -193,7 +207,7 @@ namespace RTS
             f.Unit("tender").ability = new AbilityDef { kind = AbilityKind.Mend, name = "Mend", hotkey = "D", targeting = AbilityTargeting.Friendly, cooldown = 18f, flux = 25, range = 4f, amount = 80f, duration = 6f, description = "Regrows 80 health on a friendly unit or structure over 6 seconds." };
             f.Unit("spiner").ability = new AbilityDef { kind = AbilityKind.Volley, name = "Barbed Volley", hotkey = "D", targeting = AbilityTargeting.Enemy, cooldown = 15f, flux = 25, range = 7f, amount = 22f, duration = 4f, multiplier = 0.5f, description = "One heavy barb for 22 damage that halves the target's speed for 4 seconds." };
             f.Unit("ravager").ability = new AbilityDef { kind = AbilityKind.Pounce, name = "Pounce", hotkey = "F", targeting = AbilityTargeting.Enemy, cooldown = 12f, range = 6f, amount = 15f, duration = 0.35f, description = "Leaps onto an enemy up to 6 away and strikes for 15 extra damage." };
-            f.Unit("behemoth").ability = new AbilityDef { kind = AbilityKind.Stomp, name = "Quake Stomp", hotkey = "G", targeting = AbilityTargeting.Instant, cooldown = 20f, flux = 50, radius = 3.5f, amount = 20f, duration = 1.5f, description = "Shakes the ground: 20 damage to nearby enemies and stuns units for 1.5 seconds." };
+            f.Unit("behemoth").ability = new AbilityDef { kind = AbilityKind.Stomp, name = "Quake Stomp", hotkey = "G", targeting = AbilityTargeting.Instant, cooldown = 20f, flux = 50, oneCasterPerUse = true, radius = 3.5f, amount = 20f, duration = 1.5f, description = "Shakes the ground: 20 damage to nearby enemies and stuns units for 1.5 seconds." };
             foreach (var id in new[] { "spiner", "ravager" }) f.Unit(id).weaponBonus = 1f;
             f.Unit("behemoth").weaponBonus = 3f;
             f.researchAt = "sinew_den";

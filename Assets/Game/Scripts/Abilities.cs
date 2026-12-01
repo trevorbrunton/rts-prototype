@@ -7,11 +7,24 @@ namespace RTS
     /// <summary>Pure ability rules (no scene needed). Numbers come from AbilityDef in Defs.cs.</summary>
     public static class AbilityRules
     {
+        // cached texts so the command card, which refreshes every frame, doesn't build strings
+        const int CachedSeconds = 121;
+        static readonly string[] secondsText = new string[CachedSeconds], rechargeText = new string[CachedSeconds];
+        static readonly Dictionary<int, string> readyText = new Dictionary<int, string>();
+
+        static int Seconds(float t) => Mathf.Clamp(Mathf.CeilToInt(t), 0, CachedSeconds - 1);
+        static string SecondsText(float t) { int n = Seconds(t); return secondsText[n] ??= n + "s"; }
+        static string RechargeText(float t) { int n = Seconds(t); return rechargeText[n] ??= "Recharging (" + n + "s)"; }
+
+        /// <summary>Same answer as CheckUse == null, without building a reason.</summary>
+        public static bool IsReady(AbilityDef a, float cooldownLeft, float flux, float hp)
+            => a != null && cooldownLeft <= 0f && flux >= a.flux && !(a.hpCost > 0f && hp <= a.hpCost);
+
         /// <summary>Null when the ability can be used now, otherwise the reason it can't.</summary>
         public static string CheckUse(AbilityDef a, float cooldownLeft, float flux, float hp)
         {
             if (a == null) return "No ability";
-            if (cooldownLeft > 0f) return "Recharging (" + Mathf.CeilToInt(cooldownLeft) + "s)";
+            if (cooldownLeft > 0f) return RechargeText(cooldownLeft);
             if (flux < a.flux) return "Not enough flux";
             if (a.hpCost > 0f && hp <= a.hpCost) return "Not enough health";
             return null;
@@ -21,8 +34,10 @@ namespace RTS
         public static string CooldownLabel(AbilityDef a, float cooldownLeft, bool toggledOn)
         {
             if (a.targeting == AbilityTargeting.Toggle && cooldownLeft <= 0f) return toggledOn ? "On" : "Off";
-            if (cooldownLeft > 0f) return Mathf.CeilToInt(cooldownLeft) + "s";
-            return a.flux > 0 ? "Ready, " + a.flux + " flux" : "Ready";
+            if (cooldownLeft > 0f) return SecondsText(cooldownLeft);
+            if (a.flux <= 0) return "Ready";
+            if (!readyText.TryGetValue(a.flux, out var text)) readyText[a.flux] = text = "Ready, " + a.flux + " flux";
+            return text;
         }
 
         public static float AttackRange(UnitDef d, bool anchored)
@@ -43,7 +58,7 @@ namespace RTS
             float len = Mathf.Min(dir.magnitude, maxDist);
             if (len < 0.001f) return from;
             dir.Normalize();
-            const float step = 0.25f;
+            const float step = AbilityTuning.DashStep;
             Vector3 last = from;
             for (float t = step; t <= len + 1e-4f; t += step)
             {
@@ -95,18 +110,26 @@ namespace RTS
     /// <summary>Group orders for abilities, shared by the command card, input and anything else that commands several units.</summary>
     public static class AbilityOrders
     {
+        public const string NoCaster = "No unit can do that";
+
+        public static bool IsCaster(Unit u, AbilityDef a) => u != null && u.alive && a != null && u.Ability == a;
+
         /// <summary>Units in the list that have this ability.</summary>
         public static List<Unit> Casters(List<Unit> units, AbilityDef a)
         {
             var list = new List<Unit>();
-            foreach (var u in units) if (u != null && u.alive && u.Ability == a) list.Add(u);
+            foreach (var u in units) if (IsCaster(u, a)) list.Add(u);
             return list;
         }
 
-        /// <summary>Instant and toggle abilities: every ready caster uses it (a toggle switches them all the same way).</summary>
+        /// <summary>
+        /// Instant and toggle abilities: every ready caster uses it (a toggle switches them all the same way),
+        /// or only the first ready one for abilities marked oneCasterPerUse.
+        /// </summary>
         public static string UseInstant(List<Unit> units, AbilityDef a)
         {
             var casters = Casters(units, a);
+            if (casters.Count == 0) return NoCaster;
             if (a.targeting == AbilityTargeting.Toggle)
             {
                 bool turnOn = casters.Exists(u => !u.Anchored);
@@ -115,29 +138,44 @@ namespace RTS
                 return any ? null : why ?? "Nothing to switch";
             }
             string reason = null; bool used = false;
-            foreach (var u in casters) { if (u.TryUseAbility(out var r)) used = true; else reason ??= r; }
+            foreach (var u in casters)
+            {
+                if (u.TryUseAbility(out var r)) { used = true; if (a.oneCasterPerUse) break; }
+                else reason ??= r;
+            }
             return used ? null : reason;
         }
 
         /// <summary>Ground-targeted abilities: every ready caster goes for the point.</summary>
         public static string UseAtPoint(List<Unit> units, AbilityDef a, Vector3 point)
         {
-            string reason = null; bool used = false;
-            foreach (var u in Casters(units, a)) { if (u.TryUseAbility(point, out var r)) used = true; else reason ??= r; }
+            string reason = null; bool used = false, any = false;
+            foreach (var u in units)
+            {
+                if (!IsCaster(u, a)) continue;
+                any = true;
+                if (u.TryUseAbility(point, out var r)) { used = true; if (a.oneCasterPerUse) break; }
+                else reason ??= r;
+            }
+            if (!any) return NoCaster;
             return used ? null : reason;
         }
 
-        /// <summary>Unit-targeted abilities: the nearest ready caster uses it.</summary>
+        /// <summary>
+        /// Unit-targeted abilities: the nearest ready caster uses it. Casters already walking in to use theirs
+        /// (they haven't paid yet) are picked only when no other caster can.
+        /// </summary>
         public static string UseOn(List<Unit> units, AbilityDef a, Entity target)
         {
-            Unit best = null; float bestD = float.MaxValue; string reason = null;
-            foreach (var u in Casters(units, a))
+            Unit best = null; float bestScore = float.MaxValue; string reason = null;
+            foreach (var u in units)
             {
+                if (!IsCaster(u, a)) continue;
                 if (!u.CanUseAbilityOn(target, out var r)) { reason ??= r; continue; }
-                float d = Unit.Dist2D(u.Pos, target.Pos);
-                if (d < bestD) { bestD = d; best = u; }
+                float score = Unit.Dist2D(u.Pos, target.Pos) + (u.order == OrderType.Ability ? 100000f : 0f);
+                if (score < bestScore) { bestScore = score; best = u; }
             }
-            if (best == null) return reason ?? "No unit can do that";
+            if (best == null) return reason ?? NoCaster;
             return best.TryUseAbility(target, out var why) ? null : why;
         }
     }

@@ -122,5 +122,82 @@ namespace RTS.Tests
             Assert.AreEqual(0f, AbilityRules.Tick(0.5f, 1f));
             Assert.AreEqual(1.5f, AbilityRules.Tick(2f, 0.5f), 1e-4);
         }
+
+        // ---------- review fixes ----------
+
+        static Unit LooseUnit(UnitDef def, bool alive)
+        {
+            var go = new GameObject("loose " + def.name);
+            var u = go.AddComponent<Unit>();
+            u.def = def;
+            u.owner = new Player(0, "p", Factions.Directorate, Color.white, true) { flux = 1000, ore = 1000 };
+            u.hp = u.maxHp = def.hp;
+            u.alive = alive;
+            return u;
+        }
+
+        [Test]
+        public void DeadUnitCannotUseItsAbility()
+        {
+            var u = LooseUnit(Factions.Thornwild.Unit("behemoth"), false);
+            Assert.IsFalse(u.CanUseAbility(out var why));
+            Assert.AreEqual("Dead", why);
+            Assert.IsFalse(u.TryUseAbility(out why));
+            Assert.AreEqual("Dead", why);
+            Object.DestroyImmediate(u.gameObject);
+        }
+
+        [Test]
+        public void GroundTargetOnAnInstantAbilityExplainsItNeedsNoTarget()
+        {
+            var u = LooseUnit(Factions.Directorate.Unit("trooper"), true);
+            Assert.IsFalse(u.TryUseAbility(Vector3.zero, out var why));
+            Assert.AreEqual("Needs no target", why);
+            Object.DestroyImmediate(u.gameObject);
+        }
+
+        [Test]
+        public void EmptyCasterListReportsThatNoUnitCanDoIt()
+        {
+            var empty = new System.Collections.Generic.List<Unit>();
+            var a = Factions.Directorate.Unit("trooper").ability;
+            Assert.AreEqual(AbilityOrders.NoCaster, AbilityOrders.UseInstant(empty, a));
+            Assert.AreEqual(AbilityOrders.NoCaster, AbilityOrders.UseAtPoint(empty, Factions.Directorate.Unit("lancer").ability, Vector3.zero));
+            var dummy = LooseUnit(Factions.Directorate.Unit("bastion"), true);
+            Assert.AreEqual(AbilityOrders.NoCaster, AbilityOrders.UseOn(empty, Factions.Thornwild.Unit("spiner").ability, dummy));
+            Object.DestroyImmediate(dummy.gameObject);
+        }
+
+        [Test]
+        public void BigAreaAbilitiesUseOneCasterPerPress()
+        {
+            Assert.IsTrue(Factions.Thornwild.Unit("behemoth").ability.oneCasterPerUse);
+            Assert.IsFalse(Factions.Directorate.Unit("trooper").ability.oneCasterPerUse);
+        }
+
+        [Test]
+        public void ReadyCheckWithoutStringsMatchesCheckUse()
+        {
+            var a = Def(flux: 25, hpCost: 8f);
+            foreach (var (cd, flux, hp) in new[] { (0f, 30f, 20f), (2f, 30f, 20f), (0f, 10f, 20f), (0f, 30f, 8f) })
+                Assert.AreEqual(AbilityRules.CheckUse(a, cd, flux, hp) == null, AbilityRules.IsReady(a, cd, flux, hp));
+        }
+
+        [Test]
+        public void RechargeTextIsCachedNotRebuilt()
+        {
+            var a = Def();
+            Assert.AreSame(AbilityRules.CheckUse(a, 3.2f, 0f, 50f), AbilityRules.CheckUse(a, 3.7f, 0f, 50f));
+            Assert.AreSame(AbilityRules.CooldownLabel(a, 3.2f, false), AbilityRules.CooldownLabel(a, 3.9f, false));
+        }
+
+        [Test]
+        public void DashTuningLivesInDefs()
+        {
+            Assert.Greater(AbilityTuning.DashStep, 0f);
+            Assert.Greater(AbilityTuning.MinDashDistance, 0f);
+            Assert.Greater(AbilityTuning.RepathInterval, 0f);
+            Assert.AreNotEqual(KeyCode.None, CommandCard.ParseKey(AbilityTuning.StopResearchHotkey));
+        }
     }
 }

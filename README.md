@@ -25,11 +25,11 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
   | Rigger | Field Repair | D | Restores 60 health to a friendly unit or structure. 25 flux, 20 s. |
   | Trooper | Overclock | D | Fires twice as fast for 6 s. Costs 8 health, 18 s. |
   | Lancer | Surge Dash | F | Bursts up to 7 toward a point. 12 s. |
-  | Bastion | Anchor | G | Toggle: can't move, +3.5 range, shots splash half damage within 1.8. 1.2 s to deploy, 3 s. |
+  | Bastion | Anchor | G | Toggle: can't move and stays on Hold (an order to chase something out of range is dropped), +3.5 range, shots splash half damage within 1.8. 1.2 s to deploy, 3 s. |
   | Tender | Mend | D | Regrows 80 health over 6 s on a friendly unit or structure. 25 flux, 18 s. |
   | Spiner | Barbed Volley | D | One barb for 22 damage that halves the target's speed for 4 s. Range 7, 25 flux, 15 s. |
   | Ravager | Pounce | F | Leaps onto an enemy up to 6 away for 15 extra damage. 12 s. |
-  | Behemoth | Quake Stomp | G | 20 damage and a 1.5 s stun to enemies within 3.5. 50 flux, 20 s. |
+  | Behemoth | Quake Stomp | G | 20 damage and a 1.5 s stun to enemies within 3.5. 50 flux, 20 s. One Behemoth stomps per press. |
 
   Targeted abilities work like attack-move: press the button or key, then click or tap the target. A unit out of range walks in first.
 - **Upgrades:** the Foundry (Directorate) and Sinew Den (Thornwild) research two levels of weapons (Z) and armour (X), one research at a time per structure, in a slot separate from the unit queue. Level 1 costs 100 ore and 100 flux (40 s), level 2 costs 175 and 175 (55 s). Weapons add 1 damage per level (3 for Bastions and Behemoths); armour adds 1 per level. They apply to all combat units, existing and new. V stops a research with a full refund. All the numbers are in `Defs.cs`.
@@ -171,5 +171,5 @@ Build a development player with `-executeMethod RTS.EditorTools.BuildTools.Build
 - Unit models are 5,000 to 8,500 triangles at full detail. Unity's Mesh LOD (generated on import) draws simpler versions when units are small on screen.
 - Phone UI has only been checked in desktop windows that emulate phone sizes, DPI and notches. It hasn't run on a real device yet.
 - The computer opponent follows a script. It doesn't scout or adapt.
-- Only one ability per unit type (its attack). Upgrades and special abilities come later.
+- One special ability per unit type, and the computer opponent doesn't use abilities or research upgrades yet.
 - No saving, accounts or subscriptions yet.

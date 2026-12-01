@@ -80,6 +80,16 @@ namespace RTS
                 e.SetSelected(true);
             }
             if (mode == Mode.Placing && !W.selection.Exists(x => x is Unit u && u.IsWorker)) CancelMode();
+            CancelAbilityTargetIfNoCaster();
+        }
+
+        /// <summary>Ends ability targeting once no selected unit has that ability (deselected or killed).</summary>
+        void CancelAbilityTargetIfNoCaster()
+        {
+            if (mode != Mode.AbilityTarget) return;
+            foreach (var e in W.selection)
+                if (e is Unit u && u.owner == W.local && AbilityOrders.IsCaster(u, targetingAbility)) return;
+            CancelMode();
         }
 
         public void Select(Entity e) => Select(new[] { e });
@@ -102,6 +112,7 @@ namespace RTS
                 return;
             }
             PruneSelection();
+            CancelAbilityTargetIfNoCaster();
             if (Touch) HandleTouch(); else HandleMouse();
             HandleKeys();
             UpdateGhost();

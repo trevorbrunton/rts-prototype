@@ -111,5 +111,23 @@ namespace RTS.Tests
             Assert.AreEqual(up.name + " 2", UpgradeRules.Label(up, 1));
             Assert.AreEqual(up.name + " (max)", UpgradeRules.Label(up, 2));
         }
+
+        [Test]
+        public void DeadStructureCannotResearchOrCharge()
+        {
+            var f = Factions.Directorate;
+            var go = new UnityEngine.GameObject("dead foundry");
+            var b = go.AddComponent<Building>();
+            b.def = f.Building(f.researchAt);
+            b.owner = Rich(f);
+            b.complete = true;
+            b.alive = false;
+            Assert.IsFalse(b.CanResearch(UpgradeType.Weapons, out var why));
+            Assert.AreEqual("Dead", why);
+            Assert.IsFalse(b.TryResearch(UpgradeType.Weapons, out why));
+            Assert.AreEqual(10000f, b.owner.ore);
+            Assert.IsFalse(b.owner.researching[(int)UpgradeType.Weapons]);
+            UnityEngine.Object.DestroyImmediate(go);
+        }
     }
 }

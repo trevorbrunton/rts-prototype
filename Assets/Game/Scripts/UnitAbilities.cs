@@ -10,7 +10,10 @@ namespace RTS
     public partial class Unit
     {
         float abilityCd, overclockTimer, anchorLock, slowTimer, slowFactor = 1f, stunTimer;
-        bool anchored;
+        bool anchored, holdBeforeAnchor;
+        // reused by area effects so a shot or stomp doesn't allocate (effects never nest)
+        static readonly List<Unit> scratchUnits = new List<Unit>();
+        static readonly List<Entity> scratchEntities = new List<Entity>();
         // dash and pounce travel
         bool leaping;
         Vector3 leapFrom, leapTo;
@@ -39,13 +42,18 @@ namespace RTS
 
         public bool CanUseAbility(out string reason)
         {
+            if (AbilityReady) { reason = null; return true; }
+            if (!alive) { reason = "Dead"; return false; }
             reason = AbilityRules.CheckUse(Ability, abilityCd, owner.flux, hp);
             if (reason == null && stunTimer > 0f) reason = "Stunned";
             if (reason == null && leaping) reason = "Busy";
             return reason == null;
         }
 
-        public bool CanUseAbility() => CanUseAbility(out _);
+        public bool CanUseAbility() => AbilityReady;
+
+        /// <summary>Whether the ability can be used now, checked with numbers only (no reason text). Cheap enough for every frame.</summary>
+        public bool AbilityReady => alive && owner != null && AbilityRules.IsReady(Ability, abilityCd, owner.flux, hp) && stunTimer <= 0f && !leaping;
 
         public bool CanUseAbilityOn(Entity t, out string reason)
         {
@@ -84,8 +92,8 @@ namespace RTS
                     anchored = !anchored;
                     anchorLock = a.duration;
                     path = null; moving = false;
-                    if (anchored) { if (order != OrderType.Attack) order = OrderType.Hold; }
-                    else if (order == OrderType.Hold) { order = OrderType.Idle; target = null; }
+                    if (anchored) { holdBeforeAnchor = order == OrderType.Hold; EnforceAnchorHold(); }
+                    else if (order == OrderType.Hold && !holdBeforeAnchor) { order = OrderType.Idle; target = null; }
                     Fx.Play(FxType.Dust, Pos, Color.white, def.radius * 2f, 10);
                     Audio.Play(Sfx.Construct, Pos);
                     return true;
@@ -103,10 +111,10 @@ namespace RTS
         {
             if (!CanUseAbility(out reason)) return false;
             var a = Ability;
-            if (a.targeting != AbilityTargeting.Point) { reason = "Needs a unit target"; return false; }
+            if (a.targeting != AbilityTargeting.Point) { reason = a.NeedsTarget ? "Needs a unit target" : "Needs no target"; return false; }
             var grid = World.I.grid;
             Vector3 end = AbilityRules.DashEnd(Pos, point, a.range, p => grid.IsBlocked(grid.WorldToCell(p)));
-            if (Dist2D(end, Pos) < 0.5f) { reason = "No room to dash"; return false; }
+            if (Dist2D(end, Pos) < AbilityTuning.MinDashDistance) { reason = "No room to dash"; return false; }
             Pay(a);
             Stop();
             StartLeap(end, a.duration, null);
@@ -183,7 +191,8 @@ namespace RTS
             Fx.Play(FxType.Dust, Pos, Color.white, a.radius, 16);
             Audio.Play(Sfx.ExplodeBig, Pos);
             motion.Fire();
-            var hits = new List<Entity>();
+            var hits = scratchEntities;
+            hits.Clear();
             foreach (var u in World.I.units)
                 if (u.alive && u.owner != owner && Dist2D(u.Pos, Pos) - u.radius <= a.radius) hits.Add(u);
             foreach (var b in World.I.buildings)
@@ -193,6 +202,7 @@ namespace RTS
                 if (e is Unit u) u.ApplyStun(a.duration);
                 e.TakeDamage(ComputeDamage(a.amount, false, 0f, ArmorType.Light, e), this);
             }
+            hits.Clear();
         }
 
         // ---------- Status effects ----------
@@ -225,6 +235,8 @@ namespace RTS
             slowTimer = AbilityRules.Tick(slowTimer, dt);
             armor = UpgradeRules.Armor(def, owner.faction.armor, owner.ArmorLevel);
 
+            // a stun lands even mid-leap: the leap stops where it is, without the pounce hit
+            if (leaping && stunTimer > 0f) { leaping = false; leapTarget = null; moving = false; }
             if (leaping)
             {
                 leapT += dt;
@@ -252,8 +264,19 @@ namespace RTS
                 moving = false;
                 return true;
             }
-            if (anchored && (order == OrderType.Move || order == OrderType.AttackMove)) { order = OrderType.Hold; path = null; moving = false; }
+            if (anchored) EnforceAnchorHold();
             return false;
+        }
+
+        /// <summary>An anchored unit is always on Hold. It keeps its target only while that is in range.</summary>
+        void EnforceAnchorHold()
+        {
+            if (order == OrderType.Hold) return;
+            var keep = target != null && World.I.IsValidTarget(this, target) && target.EdgeDistance(Pos) - radius <= Range ? target : null;
+            ClearOrder();
+            gatherNode = null;
+            order = OrderType.Hold;
+            target = keep;
         }
 
         void UpdateAbilityApproach(float dt)
@@ -268,9 +291,7 @@ namespace RTS
             }
             float dist = t.EdgeDistance(Pos) - radius;
             if (dist <= Ability.range) { ExecuteOn(t); return; }
-            Vector3 goal = t.ClosestPoint(Pos);
-            if (path == null || repathTimer <= 0f || (pathGoal - goal).sqrMagnitude > 2.25f) { SetPath(goal); repathTimer = 0.8f; }
-            MoveAlongPath(dt, 0.05f);
+            ChaseTo(t, dt);
         }
 
         /// <summary>Anchored shots also hit other enemy units near the target.</summary>
@@ -279,11 +300,13 @@ namespace RTS
             var a = Ability;
             if (!anchored || a == null || a.kind != AbilityKind.Anchor) return;
             Vector3 c = mainTarget.Pos;
-            var hits = new List<Unit>();
+            var hits = scratchUnits;
+            hits.Clear();
             foreach (var u in World.I.units)
                 if (u != mainTarget && u.alive && u.owner != owner && Dist2D(u.Pos, c) - u.radius <= a.radius) hits.Add(u);
             if (hits.Count > 0) Fx.Play(FxType.Explosion, c + Vector3.up * 0.4f, owner.color, a.radius * 0.5f, 6);
             foreach (var u in hits) u.TakeDamage(ComputeDamage(baseDamage * a.amount, def.hasBonus, def.bonusDamage * a.amount, def.bonusVs, u), this);
+            hits.Clear();
         }
     }
 }

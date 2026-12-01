@@ -225,16 +225,19 @@ namespace RTS
                 Face(target.Pos);
                 if (cooldown <= 0f && anchorLock <= 0f) Fire();
             }
-            else if (chase)
+            else if (chase) ChaseTo(target, dt);
+        }
+
+        /// <summary>Walks toward an entity, re-planning the path every so often or when it moves away.</summary>
+        void ChaseTo(Entity e, float dt)
+        {
+            Vector3 goal = e.ClosestPoint(Pos);
+            if (path == null || repathTimer <= 0f || (pathGoal - goal).sqrMagnitude > 2.25f)
             {
-                Vector3 goal = target.ClosestPoint(Pos);
-                if (path == null || repathTimer <= 0f || (pathGoal - goal).sqrMagnitude > 2.25f)
-                {
-                    SetPath(goal);
-                    repathTimer = 0.8f;
-                }
-                MoveAlongPath(dt, 0.05f);
+                SetPath(goal);
+                repathTimer = AbilityTuning.RepathInterval;
             }
+            MoveAlongPath(dt, 0.05f);
         }
 
         void Fire()

@@ -264,6 +264,27 @@ namespace RTS
                     Expect(Unit.Dist2D(pos0, u.Pos) < 0.3f, tag + ": stayed put while anchored");
                     yield return new WaitForSeconds(a.cooldown);
                     Expect(u.TryUseAbility(out why) && !u.Anchored, tag + ": unanchor (" + why + ")");
+                    if (t.alive) t.Die();
+
+                    // anchored with an Attack order on something far away: holds, fires at what is in range, isn't shoved
+                    yield return new WaitForSeconds(a.cooldown + 0.1f);
+                    Expect(u.TryUseAbility(out why) && u.Anchored, tag + ": re-anchor (" + why + ")");
+                    var far = TestUnit(enemyHeavy, other, u.Pos + new Vector3(0f, 0f, 14f));
+                    far.HoldPosition();
+                    var near = TestUnit(enemyHeavy, other, u.Pos + new Vector3(-(def.range + 2f + u.radius), 0f, 0f));
+                    near.HoldPosition();
+                    var walker = TestUnit(p.faction.Unit(p.faction.Building(p.faction.barracks).trains[0]), p, u.Pos + new Vector3(0f, 0f, -3f));
+                    walker.MoveTo(u.Pos + new Vector3(0f, 0f, 3f));
+                    float nearHp = near.hp;
+                    Vector3 pos1 = u.Pos;
+                    u.Attack(far);
+                    yield return new WaitForSeconds(a.duration + def.cooldown * a.multiplier * 2f + 0.5f);
+                    Expect(u.order == OrderType.Hold, tag + ": far Attack order became Hold (" + u.order + ")");
+                    Expect(near.hp < nearHp || !near.alive, tag + ": fired at the enemy in range instead");
+                    Expect(Unit.Dist2D(pos1, u.Pos) < 0.3f, tag + ": not moved or shoved (" + Unit.Dist2D(pos1, u.Pos).ToString("0.00") + ")");
+                    u.Stop();
+                    yield return new WaitForSeconds(0.5f);
+                    Expect(u.order == OrderType.Hold && u.Anchored && Unit.Dist2D(pos1, u.Pos) < 0.3f, tag + ": Stop leaves it anchored on Hold");
                     break;
                 }
                 case AbilityKind.Volley:
@@ -300,6 +321,11 @@ namespace RTS
                     Expect(t1.hp < h1 && (!t2.alive || t2.hp < h2), tag + ": nearby enemies hurt");
                     yield return new WaitForSeconds(a.duration + 0.3f);
                     Expect(!t1.alive || !t1.Stunned, tag + ": stun wears off");
+                    // pressing it with several selected uses one of them, not all
+                    var s1 = TestUnit(def, p, c + new Vector3(-8f, 0f, -6f));
+                    var s2 = TestUnit(def, p, c + new Vector3(-5f, 0f, -6f));
+                    Expect(AbilityOrders.UseInstant(new System.Collections.Generic.List<Unit> { s1, s2 }, a) == null, tag + ": group press");
+                    Expect(s1.abilityUses + s2.abilityUses == 1, tag + ": one caster per press (" + (s1.abilityUses + s2.abilityUses) + ")");
                     break;
                 }
                 case AbilityKind.Repair:
@@ -314,6 +340,21 @@ namespace RTS
                     yield return new WaitForSeconds(Mathf.Max(a.duration, 0.5f) + 1f);
                     Expect(u.abilityUses == 1, tag + ": used once");
                     Expect(f.hp >= hp0 + a.amount * 0.9f, tag + ": healed " + (f.hp - hp0).ToString("0"));
+
+                    // two healers, two allies out of range: the second order goes to the healer that isn't already walking
+                    var heavy = p.faction.Unit(p.faction.Building(p.faction.foundry).trains[0]);
+                    var h1 = TestUnit(def, p, c + new Vector3(0f, 0f, -6f));
+                    var h2 = TestUnit(def, p, c + new Vector3(0f, 0f, -9f));
+                    var g1 = TestUnit(heavy, p, c + new Vector3(-6f, 0f, 4f));
+                    var g2 = TestUnit(heavy, p, c + new Vector3(6f, 0f, 4f));
+                    g1.HoldPosition(); g2.HoldPosition();
+                    g1.hp = g1.maxHp * 0.4f; g2.hp = g2.maxHp * 0.4f;
+                    var healers = new System.Collections.Generic.List<Unit> { h1, h2 };
+                    Expect(AbilityOrders.UseOn(healers, a, g1) == null, tag + ": first group order");
+                    Expect(AbilityOrders.UseOn(healers, a, g2) == null, tag + ": second group order");
+                    float until2 = Time.time + 10f;
+                    while (h1.abilityUses + h2.abilityUses < 2 && Time.time < until2) yield return null;
+                    Expect(h1.abilityUses == 1 && h2.abilityUses == 1, tag + ": each healer took one ally (" + h1.abilityUses + ", " + h2.abilityUses + ")");
                     break;
                 }
             }

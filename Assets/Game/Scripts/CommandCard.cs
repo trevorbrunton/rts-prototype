@@ -93,7 +93,7 @@ namespace RTS
                     foreach (var t in new[] { UpgradeType.Weapons, UpgradeType.Armor })
                         list.Add(ResearchButton(t, buildings, me));
                     if (buildings.Exists(b => b.Researching))
-                        list.Add(new CommandButton { label = "Stop research", sub = "full refund", key = KeyCode.V, tooltip = "Cancel the research in progress", action = () => { var b = InputController.OwnSelectedBuildings().Find(x => x.Researching); b?.CancelResearch(); } });
+                        list.Add(new CommandButton { label = "Stop research", sub = "full refund", key = ParseKey(AbilityTuning.StopResearchHotkey), tooltip = "Cancel the research in progress", action = () => { var b = InputController.OwnSelectedBuildings().Find(x => x.Researching); b?.CancelResearch(); } });
                 }
                 bool anyQueue = buildings.Exists(b => b.queue.Count > 0);
                 if (anyQueue)
@@ -102,36 +102,53 @@ namespace RTS
             return list;
         }
 
-        static CommandButton AbilityButton(AbilityDef a, List<Unit> units, InputController input)
+        // per-ability text, key and click action, built once: the card is rebuilt every frame
+        static readonly Dictionary<AbilityDef, (string tooltip, KeyCode key, System.Action action)> abilityCache = new Dictionary<AbilityDef, (string, KeyCode, System.Action)>();
+
+        static (string tooltip, KeyCode key, System.Action action) AbilityStatic(AbilityDef a)
         {
-            var casters = AbilityOrders.Casters(units, a);
-            bool ready = false, toggledOn = false;
-            float bestCd = float.MaxValue;
-            string why = null;
-            foreach (var c in casters)
-            {
-                if (c.Anchored) toggledOn = true;
-                if (c.CanUseAbility(out var r)) { ready = true; bestCd = 0f; }
-                else if (!ready && c.AbilityCooldownLeft < bestCd) { bestCd = c.AbilityCooldownLeft; why = r; }
-            }
-            string cost = (a.flux > 0 ? "  Costs " + a.flux + " flux." : "") + (a.hpCost > 0 ? "  Costs " + a.hpCost + " health." : "") + "  Recharge " + a.cooldown + "s.";
-            var btn = new CommandButton
-            {
-                label = a.name,
-                sub = AbilityRules.CooldownLabel(a, ready ? 0f : bestCd, toggledOn),
-                key = ParseKey(a.hotkey),
-                tooltip = a.description + cost,
-                enabled = ready,
-                disabledReason = ready ? null : why,
-                active = (input.mode == InputController.Mode.AbilityTarget && input.targetingAbility == a) || (a.targeting == AbilityTargeting.Toggle && toggledOn),
-            };
-            if (a.NeedsTarget) btn.action = () => input.BeginAbilityTarget(a);
-            else btn.action = () =>
+            if (abilityCache.TryGetValue(a, out var c)) return c;
+            string tooltip = a.description + (a.flux > 0 ? "  Costs " + a.flux + " flux." : "") + (a.hpCost > 0 ? "  Costs " + a.hpCost + " health." : "") + "  Recharge " + a.cooldown + "s.";
+            System.Action action;
+            if (a.NeedsTarget) action = () => InputController.I.BeginAbilityTarget(a);
+            else action = () =>
             {
                 var r = AbilityOrders.UseInstant(InputController.OwnSelectedUnits(), a);
                 if (r != null) HUD.Message(a.name + ": " + r);
             };
-            return btn;
+            c = (tooltip, ParseKey(a.hotkey), action);
+            abilityCache[a] = c;
+            return c;
+        }
+
+        static CommandButton AbilityButton(AbilityDef a, List<Unit> units, InputController input)
+        {
+            // numbers only per caster; a reason string is made once, for the caster closest to ready
+            bool ready = false, toggledOn = false;
+            float bestCd = float.MaxValue;
+            Unit closest = null;
+            foreach (var c in units)
+            {
+                if (!AbilityOrders.IsCaster(c, a)) continue;
+                if (c.Anchored) toggledOn = true;
+                if (ready) continue;
+                if (c.AbilityReady) { ready = true; continue; }
+                if (closest == null || c.AbilityCooldownLeft < bestCd) { bestCd = c.AbilityCooldownLeft; closest = c; }
+            }
+            string why = null;
+            if (!ready && closest != null) closest.CanUseAbility(out why);
+            var st = AbilityStatic(a);
+            return new CommandButton
+            {
+                label = a.name,
+                sub = AbilityRules.CooldownLabel(a, ready || closest == null ? 0f : bestCd, toggledOn),
+                key = st.key,
+                tooltip = st.tooltip,
+                enabled = ready,
+                disabledReason = ready ? null : why,
+                active = (input.mode == InputController.Mode.AbilityTarget && input.targetingAbility == a) || (a.targeting == AbilityTargeting.Toggle && toggledOn),
+                action = st.action,
+            };
         }
 
         static CommandButton ResearchButton(UpgradeType t, List<Building> buildings, Player me)
