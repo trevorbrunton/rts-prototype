@@ -65,6 +65,8 @@ namespace RTS
         /// </summary>
         /// <summary>Called for every unit that enters the match (weekly mutations scale them).</summary>
         public System.Action<Unit> unitSpawned;
+        /// <summary>Called for every structure placed or spawned (the opening doctrine scales the player's).</summary>
+        public System.Action<Building> buildingSpawned;
 
         public Unit SpawnUnit(UnitDef def, Player owner, Vector3 pos, bool trained = false)
         {
@@ -86,6 +88,7 @@ namespace RTS
         {
             var b = Building.Create(def, owner, cell, complete, claimCells);
             if (owner != local) b.SetVisible(false);
+            buildingSpawned?.Invoke(b);
             return b;
         }
 

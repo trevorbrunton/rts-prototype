@@ -57,6 +57,12 @@ namespace RTS
         public bool HasCheckpoint => checkpoint != null && (scenario == ScenarioId.Campaign || scenario == ScenarioId.Holdout);
         /// <summary>The weekly mutation being played (a holdout with two mutators), or null.</summary>
         public MutationDef mutation;
+        /// <summary>The opening doctrine card the player picked for this match (Doctrine.None until picked, or when skipped).</summary>
+        public Doctrine doctrine;
+        /// <summary>Waiting for the player to pick a doctrine: the match is held until then.</summary>
+        public bool doctrinePending;
+        /// <summary>Offer the doctrine pick (automated runs turn it off).</summary>
+        public bool askDoctrine = true;
         public string mutationWeek = "";
         CampaignProgress progress;
         /// <summary>Campaign progress, loaded from disk the first time it's needed.</summary>
@@ -156,7 +162,42 @@ namespace RTS
         public FactionDef PlayerFaction => Factions.All[SelfPlaySetup.ClampFaction(factionIndex)];
         public FactionDef EnemyFaction => Factions.All[SelfPlaySetup.ClampFaction(enemyFactionIndex)];
 
-        public void StartGame() { mutation = null; BeginMatch(null); }
+        public void StartGame() { mutation = null; BeginMatch(null); OfferDoctrine(); }
+
+        /// <summary>A new match (not a load, not the gathering tutorial, not self-play) opens on the doctrine pick.</summary>
+        void OfferDoctrine()
+        {
+            if (!askDoctrine || World.I == null || World.I.local == null || !World.I.local.isHuman) return;
+            if (scenario == ScenarioId.Campaign && missionIndex == 0) return;   // Landfall teaches the basics first
+            doctrinePending = true;
+            Time.timeScale = 0f;
+        }
+
+        /// <summary>The player's pick (Doctrine.None to skip): applies it and lets the match run.</summary>
+        public void PickDoctrine(Doctrine d)
+        {
+            if (!doctrinePending || World.I == null) return;
+            doctrinePending = false;
+            doctrine = d;
+            ApplyDoctrine(World.I);
+            Time.timeScale = speed.Scale;
+            if (d != Doctrine.None) HUD.Message("Doctrine: " + Doctrines.Name(d));
+            PlaytestLog.Write("doctrine", ("doctrine", d.ToString()));
+        }
+
+        void ApplyDoctrine(World world)
+        {
+            if (doctrine == Doctrine.None || world.local == null) return;
+            var me = world.local;
+            me.gatherMultiplier *= Doctrines.GatherScale(doctrine);
+            float sight = Doctrines.VisionScale(doctrine), hp = Doctrines.StructureHealthScale(doctrine);
+            System.Action<Unit> unit = u => { if (u.owner == me) u.vision *= sight; };
+            System.Action<Building> building = b => { if (b.owner == me) { float f = b.hp / b.maxHp; b.maxHp *= hp; b.hp = b.maxHp * f; } };
+            foreach (var u in world.units) unit(u);
+            foreach (var b in world.buildings) building(b);
+            world.unitSpawned += unit;
+            world.buildingSpawned += building;
+        }
 
         /// <summary>Starts this week's mutation: the holdout with its two mutators and factions, at Normal.</summary>
         public void StartWeeklyMutation() => StartMutation(WeeklyMutations.ForDate(System.DateTime.UtcNow), WeeklyMutations.WeekId(System.DateTime.UtcNow));   // UTC: the same week everywhere
@@ -169,6 +210,7 @@ namespace RTS
             difficulty = Difficulty.Normal;
             mutation = def; mutationWeek = week;
             BeginMatch(null);
+            OfferDoctrine();
         }
 
         void ApplyMutation(World world)
@@ -223,6 +265,7 @@ namespace RTS
             mutation = null;
             missionIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1);
             BeginMatch(null);
+            OfferDoctrine();
             return true;
         }
 
@@ -241,6 +284,9 @@ namespace RTS
             else Scenarios.BuildMission(this, world, missionIndex, restore);
             foreach (var p in world.players) p.armyCap = ArmyRules.CapFor(armySize);
             ApplyMutation(world);
+            doctrinePending = false;
+            if (restore != null) { doctrine = Doctrines.Parse(restore.doctrine); ApplyDoctrine(world); }   // before the saved units and structures come back
+            else doctrine = Doctrine.None;
             Scenarios.Decorate(world);
             Scenarios.BatchScenery();
             var owners = new System.Collections.Generic.List<(FactionDef, Color)>();
@@ -321,6 +367,7 @@ namespace RTS
         public bool SaveCurrentGame(out string message)
         {
             if (World.I == null || (state != GameState.Playing && state != GameState.Paused)) { message = "Nothing to save."; return false; }
+            if (doctrinePending) { message = "Pick a doctrine first."; return false; }
             if (heldActions.Count > 0) { message = "Resume time first: " + heldActions.Count + " held " + (heldActions.Count == 1 ? "ability is" : "abilities are") + " waiting."; return false; }
             var save = MatchSnapshot.Capture(this, World.I);
             if (SaveStore.WriteSave(save, out var error)) { message = "Game saved."; return true; }
@@ -401,7 +448,7 @@ namespace RTS
         {
             if (state != GameState.Paused) return;
             state = GameState.Playing;
-            Time.timeScale = speed.Scale;   // back to a tactical pause or slow motion if one was on
+            Time.timeScale = doctrinePending ? 0f : speed.Scale;   // back to a tactical pause or slow motion if one was on (or the opening pick)
         }
 
         /// <summary>Holds or releases time without leaving the battlefield (P, or the Pause button). Releasing runs the held abilities.</summary>
@@ -452,10 +499,11 @@ namespace RTS
             if (!speed.Held) HUD.Message(speed.StepName);
         }
 
-        void ApplySpeed() => Time.timeScale = speed.Scale;
+        void ApplySpeed() => Time.timeScale = doctrinePending ? 0f : speed.Scale;
 
         public void QuitToMenu()
         {
+            doctrinePending = false;
             if ((state == GameState.Playing || state == GameState.Paused) && World.I != null) PlaytestLog.Write("match_quit", MatchFields());
             speed.Reset();
             heldActions.Clear();
@@ -521,6 +569,7 @@ namespace RTS
                 PlaytestLog.Write("session_start", ("build", Application.version), ("local", System.DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
             }
             if (state == GameState.Paused && Input.GetKeyDown(KeyCode.Escape)) { Resume(); return; }
+            if (doctrinePending) { Time.timeScale = 0f; return; }   // the opening pick holds the match
             if (state != GameState.Playing || World.I == null) return;
             float dt = Time.deltaTime;
             if (dt <= 0f) return;   // tactical pause: the match is frozen, only the player's input runs

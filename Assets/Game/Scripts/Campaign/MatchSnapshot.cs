@@ -29,6 +29,7 @@ namespace RTS
                 factionIndex = gm.scenario == ScenarioId.Campaign ? FactionIndex(w.local?.faction, gm.factionIndex) : gm.factionIndex,
                 enemyFactionIndex = gm.scenario == ScenarioId.Campaign ? FactionIndex(gm.enemy?.faction, gm.enemyFactionIndex) : gm.enemyFactionIndex,
                 difficulty = (int)gm.difficulty,
+                doctrine = gm.doctrine.ToString(),
                 mutation = gm.mutation != null ? gm.mutation.id : null, mutationWeek = gm.mutation != null ? gm.mutationWeek : null,
                 armySize = (int)gm.armySize,
                 fog = gm.fogEnabled,
