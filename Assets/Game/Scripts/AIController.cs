@@ -28,6 +28,7 @@ namespace RTS
     public class AIController
     {
         enum Plan { Build, Attack, Retreat, Defend }
+        static readonly string[] PlanNames = { "build", "attack", "retreat", "defend" };
 
         readonly World w;
         readonly Player me;
@@ -128,7 +129,7 @@ namespace RTS
             ManageArmy();
             if (profile.harass) ManageRaid();
             if (profile.focusFire || profile.pullBackHurt) Micro();
-            stats.plan = plan == Plan.Build ? (saving ? "expand" : "build") : plan.ToString().ToLowerInvariant();
+            stats.plan = plan == Plan.Build && saving ? "expand" : PlanNames[(int)plan];
         }
 
         // ---------- Seeing ----------
@@ -317,7 +318,7 @@ namespace RTS
                 if (!b.complete && b.def.supplyProvided > 0) pending++;
                 if (b.complete && b.def.trains.Count > 0) producers++;
             }
-            int want = 2 + 2 * producers;
+            int want = 2 + 2 * producers * profile.queueDepth;   // deeper queues use supply faster
             if (free <= want && pending < profile.maxPendingSupply) TryBuild(f.Building(f.supply), main);
         }
 
