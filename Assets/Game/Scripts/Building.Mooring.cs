@@ -78,13 +78,16 @@ namespace RTS
         /// centre on open ground (not rock, not another structure) joined to the rest of the map. Returns
         /// <paramref name="p"/> (kept on the map) if that holds, else the nearest cell centre that does.
         /// </summary>
+        /// <summary>Open now, with room around it, and on the main ground (not a sealed rock pocket, however large).</summary>
+        static bool CanStopAt(MapGrid grid, Vector2Int c) => !grid.IsBlocked(c) && grid.HasWayOut(c, ReachRoom) && grid.OnMainGround(c);
+
         Vector3 Reachable(Vector3 p)
         {
             var w = World.I;
             var grid = w.grid;
             p = ClampToMap(p);
             var c0 = grid.WorldToCell(p);
-            if (!grid.IsBlocked(c0) && grid.HasWayOut(c0, ReachRoom)) return p;
+            if (CanStopAt(grid, c0)) return p;
             Vector3 best = p; float bestD = float.MaxValue;
             for (int r = 1; r <= 24; r++)
             {
@@ -94,7 +97,7 @@ namespace RTS
                         if (Mathf.Abs(dx) != r && Mathf.Abs(dy) != r) continue;
                         var c = new Vector2Int(c0.x + dx, c0.y + dy);
                         var at = ClampToMap(MapGrid.CellCenter(c));
-                        if (grid.WorldToCell(at) != c || grid.IsBlocked(c) || !grid.HasWayOut(c, ReachRoom)) continue;
+                        if (grid.WorldToCell(at) != c || !CanStopAt(grid, c)) continue;
                         float d = (at - p).sqrMagnitude;
                         if (d < bestD) { bestD = d; best = at; }
                     }
@@ -168,7 +171,7 @@ namespace RTS
             var c = ClampToMap(pos);
             transform.position = c;
             cell = CellUnder(c);
-            driftTo = Reachable(to);
+            driftTo = ClampToMap(to);   // as saved: it was checked when the order was given
             hasMoorSite = hasSite;
             moorSite = site;
             if (hasSite) driftTo = SiteCenter(site);

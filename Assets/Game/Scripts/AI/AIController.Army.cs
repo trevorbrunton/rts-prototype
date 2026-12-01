@@ -219,7 +219,8 @@ namespace RTS
             if (seenUnits.Count == 0) return;
             foreach (var u in army)
             {
-                if (pulledSet.Contains(u) || raiderSet.Contains(u) || u.order == OrderType.Move) continue;
+                // a unit on its way to (or inside) a Gate Anchor keeps its trip: gate dispatch and pull-back agree
+                if (pulledSet.Contains(u) || raiderSet.Contains(u) || u.order == OrderType.Move || u.order == OrderType.Transit || u.InGate) continue;
                 bool threatened = false;
                 Unit best = null; float bestScore = float.MaxValue;
                 float reach = u.def.range + 2.5f;

@@ -33,7 +33,12 @@ namespace RTS
         {
             for (int y = y0; y < y0 + sy; y++)
                 for (int x = x0; x < x0 + sx; x++)
-                    if (InBounds(x, y)) blocked[y * w + x] = value;
+                    if (InBounds(x, y))
+                    {
+                        int i = y * w + x;
+                        if ((blocked[i] == 1) != (value == 1)) regionsDirty = true;   // rock added or removed
+                        blocked[i] = value;
+                    }
         }
 
         public bool IsRectFree(int x0, int y0, int sx, int sy)
@@ -92,6 +97,52 @@ namespace RTS
                 }
             }
             return wayOutSeen.Count >= room;
+        }
+        // terrain regions: cells joined through anything but rock (structures and ore can go away, rock can't)
+        int[] region;
+        int mainRegion = -1;
+        bool regionsDirty = true;
+
+        /// <summary>
+        /// Whether a cell is on the main ground: not rock, and joined to the largest stretch of non-rock ground. A
+        /// sealed rock pocket fails however roomy it is. Structures don't cut the ground (they can be destroyed), so a
+        /// structure's own footprint counts. Recomputed lazily after rock is added or removed (SetRect).
+        /// </summary>
+        public bool OnMainGround(Vector2Int c)
+        {
+            if (!InBounds(c.x, c.y) || blocked[c.y * w + c.x] == 1) return false;
+            if (regionsDirty) LabelRegions();
+            return region[c.y * w + c.x] == mainRegion;
+        }
+
+        void LabelRegions()
+        {
+            region ??= new int[w * h];
+            for (int i = 0; i < region.Length; i++) region[i] = -1;
+            var queue = new Queue<int>();
+            int next = 0, bestSize = -1;
+            mainRegion = -1;
+            for (int start = 0; start < region.Length; start++)
+            {
+                if (region[start] >= 0 || blocked[start] == 1) continue;
+                int id = next++, size = 0;
+                region[start] = id; queue.Enqueue(start);
+                while (queue.Count > 0)
+                {
+                    int cur = queue.Dequeue(); size++;
+                    int cx = cur % w, cy = cur / w;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int nx = cx + DX[k], ny = cy + DY[k];
+                        if (!InBounds(nx, ny)) continue;
+                        int ni = ny * w + nx;
+                        if (region[ni] >= 0 || blocked[ni] == 1) continue;
+                        region[ni] = id; queue.Enqueue(ni);
+                    }
+                }
+                if (size > bestSize) { bestSize = size; mainRegion = id; }
+            }
+            regionsDirty = false;
         }
         readonly HashSet<int> wayOutSeen = new HashSet<int>();
         readonly Queue<int> wayOutQueue = new Queue<int>();

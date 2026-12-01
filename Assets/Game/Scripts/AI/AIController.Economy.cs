@@ -315,12 +315,21 @@ namespace RTS
             relocating = b;
             if (b.HasMoorSite) return;
             // its site was taken on the way (or a loaded save left it hovering): find another, else the nearest open ground
+            Vector3? oldGoal = relocateSite >= 0 ? sites[relocateSite] : (Vector3?)null;
             if (relocateSite >= 0) siteBlockedUntil[relocateSite] = now + 90f;
             relocateSite = -1;
             int pick = PickRebuildSite(true);
-            if (pick >= 0 && b.MoorAt(siteCells[pick], out _)) { relocateSite = pick; return; }
-            var spot = w.FindLandingSpot(b, b.Center, 12);
-            if (spot != null) b.MoorAt(spot.Value, out _);
+            if (pick >= 0 && b.MoorAt(siteCells[pick], out _)) relocateSite = pick;
+            else
+            {
+                var spot = w.FindLandingSpot(b, b.Center, 12);
+                if (spot == null || !b.MoorAt(spot.Value, out _)) return;
+            }
+            // workers still walking to the old site follow the base; builders keep building
+            if (oldGoal == null) return;
+            var goal = b.DriftTarget;
+            foreach (var u in workers)
+                if (u.order == OrderType.Move && Unit.Dist2D(u.destination, oldGoal.Value) < 3f) u.MoveTo(goal);
         }
 
         bool StartExpansion(int site, Unit builder = null)
