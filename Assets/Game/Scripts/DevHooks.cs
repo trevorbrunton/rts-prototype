@@ -34,6 +34,7 @@ namespace RTS
     ///     -rts-step S                   game seconds per frame (fixed step, for repeatable runs); default 1/30
     ///   -rts-army full|squad          army size for the matches this run starts (squad: the phone army cap)
     ///     -rts-trace S                  also log a short "RTS aitest trace:" state line every S game seconds
+    ///     -rts-mirror-starts            swap the two start positions (slot 0 in the far corner); factions and slots stay put
     ///     -rts-perturb off|eval|train|LIST  self-play perturbations drawn from each match's seed (MatchVariation):
     ///                                   map, starts, resources, noise, builds, personality, jitter, events; default off
     ///     -rts-events KIND@S,...        force these events in every match (mutators): windfall, depletion, reinforcements
@@ -219,6 +220,8 @@ namespace RTS
                 yield break;
             }
             int matches = Arg("-rts-matches") != null ? Mathf.Max(1, int.Parse(Arg("-rts-matches"))) : 1;
+            Scenarios.MirrorStarts = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-mirror-starts") >= 0;
+            if (Scenarios.MirrorStarts) Debug.Log("RTS aitest: mirrored starts (slot 0 in the far corner)");
             Application.logMessageReceived += CountExceptions;
             for (int i = 0; i < matches; i++)
             {
@@ -228,6 +231,7 @@ namespace RTS
                 yield return RunAIMatch(mi);
             }
             Application.logMessageReceived -= CountExceptions;
+            Scenarios.MirrorStarts = false;
             tuningUndo?.Restore();
             Application.Quit();
         }

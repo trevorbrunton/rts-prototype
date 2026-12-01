@@ -26,7 +26,7 @@ The later fixes (the 3d review, and the PR #7 follow-ups on Land, the drift orde
 | Compact vs Seamkin (mirror difficulties) | 30-30 |
 | Normal mirrors only | Drift 37 of 40 (92%), Compact 30%, Seamkin 28% |
 | Difficulty order (cross matches) | higher difficulty won 166 of 180 |
-| Slot bias (mirror difficulties) | p1 wins 103-77 (57%); Easy 22-38 |
+| Slot bias (mirror difficulties) | p1 wins 103-77 (57%); Easy 38-22 |
 
 **The Drift are the problem.** In mirror-difficulty matches they beat the Compact 80% of the time and the Seamkin 72%. Across all difficulty pairings, which mixes in cross-difficulty games, those are 74% (89 of 120) and 62% (75 of 120). By difficulty, the Drift's mirror-difficulty win rate against both opponents combined is:
 - Easy: 68%.
