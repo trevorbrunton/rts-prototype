@@ -6,6 +6,53 @@ using UnityEngine;
 namespace RTS
 {
     /// <summary>
+    /// The campaign and save tests' save folders, one per process ("rts-devhooks-saves-PID" in temporaryCachePath).
+    /// Each run deletes its own on exit and, at start, any left behind by runs that crashed or were killed.
+    /// </summary>
+    public static class TempSaveFolders
+    {
+        public const string Prefix = "rts-devhooks-saves-";
+        /// <summary>A folder this old is removed even if a process with its PID is running (PIDs get reused).</summary>
+        public const double MaxAgeHours = 1.0;
+
+        /// <summary>One of our test folders, not ours, whose process has gone or that is over an hour old.</summary>
+        public static bool IsStale(string folderName, int myPid, System.Func<int, bool> isRunning, double ageHours)
+        {
+            if (!folderName.StartsWith(Prefix, System.StringComparison.Ordinal)) return false;
+            bool hasPid = int.TryParse(folderName.Substring(Prefix.Length), out int pid);
+            if (hasPid && pid == myPid) return false;
+            return ageHours > MaxAgeHours || hasPid && !isRunning(pid);
+        }
+
+        /// <summary>Deletes the stale test folders under root; returns how many went.</summary>
+        public static int Prune(string root, int myPid, System.Func<int, bool> isRunning)
+        {
+            if (!Directory.Exists(root)) return 0;
+            int removed = 0;
+            foreach (var dir in Directory.GetDirectories(root, Prefix + "*"))
+            {
+                double age = (System.DateTime.UtcNow - Directory.GetLastWriteTimeUtc(dir)).TotalHours;
+                if (!IsStale(Path.GetFileName(dir), myPid, isRunning, age)) continue;
+                if (Delete(dir)) removed++;
+            }
+            return removed;
+        }
+
+        public static bool Delete(string dir)
+        {
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); return true; }
+            catch (System.Exception e) { Debug.LogWarning("RTS: could not remove " + dir + ": " + e.Message); return false; }
+        }
+
+        public static bool IsRunning(int pid)
+        {
+            try { using (System.Diagnostics.Process.GetProcessById(pid)) return true; }
+            catch (System.ArgumentException) { return false; }   // no such process
+            catch (System.Exception) { return true; }             // can't tell: leave it to the age rule
+        }
+    }
+
+    /// <summary>
     /// Headless checks for the campaign and saving (see the flags in DevHooks.cs). Each logs one
     /// "RTS campaign test: PASS" / "RTS save test: PASS" line, or Debug.LogError lines starting with FAIL, then quits.
     /// </summary>
@@ -20,9 +67,11 @@ namespace RTS
         {
             // one folder per process: every build of the game shares temporaryCachePath, and test runs from other checkouts
             // (or parallel runs) must never see or delete each other's saves
-            string dir = Path.Combine(Application.temporaryCachePath, "rts-devhooks-saves-" + System.Diagnostics.Process.GetCurrentProcess().Id);
-            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
-            catch (System.Exception e) { Debug.LogWarning("RTS: could not clear " + dir + ": " + e.Message); }
+            int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+            TempSaveFolders.Prune(Application.temporaryCachePath, pid, TempSaveFolders.IsRunning);
+            string dir = Path.Combine(Application.temporaryCachePath, TempSaveFolders.Prefix + pid);
+            TempSaveFolders.Delete(dir);
+            Application.quitting += () => TempSaveFolders.Delete(dir);
             SaveStore.Directory = dir;
             GameManager.I.ReloadProgress();
         }

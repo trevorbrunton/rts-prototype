@@ -74,8 +74,11 @@ namespace RTS
         Building main;
         Vector3 homePos;
         int completeBases, pendingBases, queuedWorkers;
-        bool threat; Vector3 threatAt; float threatPower;
-        bool keepRebuildFunds;   // our only base is being overrun: keep a new main base's price in the bank
+        bool threat; Vector3 threatAt; float threatPower; int threatSupply;
+        float mainThreatPower; int mainThreatSupply;   // the part of the threat near the main base
+        readonly ArmyTally tallyMain = new ArmyTally();
+        bool overrun;            // our only base is being overrun (BaseRecovery.Overrun)
+        bool keepRebuildFunds;   // ...and no new base placed yet: keep a new main base's price in the bank
         float armySeenAt = -999f, enemyBaseSeenAt = -999f;   // last time we saw enemy fighters, and looked at their base
 
         // map knowledge: every base site is public, what is on it is not
@@ -135,6 +138,7 @@ namespace RTS
                 if (!BaseRecovery.Placed(startBases >= 0, workers.Count + army.Count + (scout != null ? 1 : 0) + (expandBuilder != null ? 1 : 0), myBuildings.Count)) return;
                 if (startBases < 0 && workers.Count > 0) homePos = Centroid(workers);
                 ScoutHome();
+                ReleaseAnchors();   // nothing left to hold: anchored units must be free to rebuild or go all-in
                 HandleNoBase();
                 return;
             }
@@ -144,7 +148,9 @@ namespace RTS
             rally = homePos + Toward(homePos, MapCenter()) * 9f;
             FindThreat();
             Bookkeep(step);
-            keepRebuildFunds = BaseRecovery.KeepRebuildFunds(completeBases, threat, main.hp / Mathf.Max(1f, main.maxHp), threatPower, PowerNear(threatAt, profile.threatRadius + 6f));
+            // judged at the main base itself: a fight at an outlying turret or a raid elsewhere is not the main base falling
+            overrun = BaseRecovery.Overrun(completeBases, threat, main.hp / Mathf.Max(1f, main.maxHp), mainThreatPower, mainThreatSupply, DefenceNear(main.Center, profile.threatRadius + 6f));
+            keepRebuildFunds = BaseRecovery.KeepRebuildFunds(overrun, pendingBases);
 
             ManageWorkers();
             if (!keepRebuildFunds) { TrainWorkers(); ManageSupply(); }
@@ -231,16 +237,19 @@ namespace RTS
 
         void FindThreat()
         {
-            tallyA.Clear();
+            tallyA.Clear(); tallyMain.Clear();
             Vector3 sum = Vector3.zero; int n = 0;
             foreach (var e in seenUnits)
             {
                 if (e.IsWorker) continue;
+                if (main != null && Unit.Dist2D(e.Pos, main.Center) < profile.threatRadius) tallyMain.Add(e.def, e.hp);
                 foreach (var b in myBuildings)
                     if (Unit.Dist2D(e.Pos, b.Center) < profile.threatRadius) { tallyA.Add(e.def, e.hp); sum += e.Pos; n++; break; }
             }
             threat = n > 0;
             threatPower = tallyA.power;
+            threatSupply = tallyA.supply;
+            mainThreatPower = tallyMain.power; mainThreatSupply = tallyMain.supply;
             if (threat) threatAt = sum / n;
         }
 
@@ -262,6 +271,15 @@ namespace RTS
         {
             float sum = 0f;
             foreach (var u in army) if (Unit.Dist2D(u.Pos, p) < r) sum += CombatMath.Power(u.def, u.hp);
+            return sum;
+        }
+
+        /// <summary>What defends a point: our army within r of it plus our finished turrets there.</summary>
+        float DefenceNear(Vector3 p, float r)
+        {
+            float sum = PowerNear(p, r);
+            foreach (var b in myBuildings)
+                if (b.complete && b.def.IsTurret && Unit.Dist2D(b.Center, p) < r) sum += CombatMath.TurretPower(b.def, b.hp, f.turretRangeBonus);
             return sum;
         }
 

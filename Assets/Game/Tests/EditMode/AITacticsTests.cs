@@ -106,6 +106,15 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void AWorkerScoutDoesNotKeepABastionAnchored()
+        {
+            // PR #4 review: a lone worker scout near home counted as an enemy in reach and held Bastions anchored
+            Assert.IsTrue(AbilityAI.InAnchorReach(false, 5f, 6.5f));
+            Assert.IsFalse(AbilityAI.InAnchorReach(true, 5f, 6.5f), "a worker");
+            Assert.IsFalse(AbilityAI.InAnchorReach(false, 7f, 6.5f), "out of reach");
+        }
+
+        [Test]
         public void DashesOnlyToCloseAGapItCanCross()
         {
             Assert.IsTrue(AbilityAI.ShouldDash(8f, 3f, 7f));
@@ -188,13 +197,33 @@ namespace RTS.Tests
         public void PushesOnAfterWinningADefence()
         {
             var m = new ArmyPlanMachine(100f);
-            m.SetThreat(true);
+            m.SetThreat(true, 290f, ThreatLogic.RealSupply);
             m.SetThreat(false, 300f);
             Assert.AreEqual(300f, m.DefenceEndedAt, 1e-4);
             Assert.IsTrue(MoveOutLogic.PushOn(310f, m.DefenceEndedAt, 20f, 12, 8, 300f, 200f));
             Assert.IsFalse(MoveOutLogic.PushOn(330f, m.DefenceEndedAt, 20f, 12, 8, 300f, 200f), "the window has closed");
             Assert.IsFalse(MoveOutLogic.PushOn(310f, m.DefenceEndedAt, 20f, 4, 8, 300f, 200f), "too few left");
             Assert.IsFalse(MoveOutLogic.PushOn(310f, m.DefenceEndedAt, 20f, 12, 8, 100f, 200f), "they're still stronger");
+        }
+
+        [Test]
+        public void APassingFighterIsNoDefenceToPushOnFrom()
+        {
+            // PR #4 review: any threat ending opened the cooldown-free push window, even one passing fighter
+            var m = new ArmyPlanMachine(100f);
+            m.SetThreat(true, 290f, 1);
+            m.SetThreat(false, 300f);
+            Assert.AreEqual(-1f, m.DefenceEndedAt, 1e-4, "one fighter: no push window");
+            Assert.AreEqual(1, m.Defences, "still counted as a defence");
+            // a real attack counts by its peak, even after it thinned out
+            m.SetThreat(true, 400f, ThreatLogic.RealSupply + 2);
+            m.SetThreat(true, 405f, 1);
+            m.SetThreat(false, 410f);
+            Assert.AreEqual(410f, m.DefenceEndedAt, 1e-4);
+            // the peak starts again with each defence: a later small scare doesn't reopen the window
+            m.SetThreat(true, 500f, 1);
+            m.SetThreat(false, 505f);
+            Assert.AreEqual(410f, m.DefenceEndedAt, 1e-4);
         }
 
         [Test]
@@ -208,6 +237,48 @@ namespace RTS.Tests
             Assert.IsFalse(m.TryLaunch(270f, true, 60f, true), "retreat lock holds");
             Assert.IsFalse(m.TryLaunch(285f, true, 60f), "the normal cooldown still runs to 310");
             Assert.IsTrue(m.TryLaunch(285f, true, 60f, true), "a push skips it");
+        }
+
+        // Launch(locked, ready, cooldownOver, moveOut, push, needLook)
+
+        [Test]
+        public void APushAfterARealDefenceSkipsTheCooldownEvenWhenAlreadyReady()
+        {
+            // CodeRabbit 4755209566: push was only checked when not ready, so a ready army waited out the cooldown
+            Assert.AreEqual(LaunchKind.Push, MoveOutLogic.Launch(false, false, false, false, true, false));
+            Assert.AreEqual(LaunchKind.Push, MoveOutLogic.Launch(false, true, false, false, true, false), "ready, cooldown running, push window open");
+            Assert.AreEqual(LaunchKind.None, MoveOutLogic.Launch(false, true, false, false, false, false), "ready but the cooldown runs");
+            Assert.AreEqual(LaunchKind.Attack, MoveOutLogic.Launch(false, true, true, true, true, false), "an ordinary attack when allowed anyway");
+            Assert.AreEqual(LaunchKind.MoveOut, MoveOutLogic.Launch(false, false, false, true, false, false));
+            Assert.AreEqual(LaunchKind.None, MoveOutLogic.Launch(true, true, true, true, true, false), "locked: first attack time, retreat lock or defending");
+        }
+
+        [Test]
+        public void EveryKindOfLaunchWaitsForALookOnStaleNews()
+        {
+            // CodeRabbit 4755209555: moving out skipped the intel check that ordinary attacks make
+            Assert.AreEqual(LaunchKind.HoldForLook, MoveOutLogic.Launch(false, false, false, true, false, true), "move-out on old news");
+            Assert.AreEqual(LaunchKind.HoldForLook, MoveOutLogic.Launch(false, true, true, false, false, true));
+            Assert.AreEqual(LaunchKind.HoldForLook, MoveOutLogic.Launch(false, true, false, false, true, true));
+            Assert.AreEqual(LaunchKind.None, MoveOutLogic.Launch(false, false, false, false, false, true), "nothing to launch: no look either");
+            Assert.AreEqual(LaunchKind.None, MoveOutLogic.Launch(true, false, false, true, false, true), "locked: no look either");
+        }
+
+        [Test]
+        public void LaunchesAreLockedBeforeTheFirstAttackDuringARetreatLockAndWhileDefending()
+        {
+            var m = new ArmyPlanMachine(200f);
+            Assert.IsTrue(m.Locked(150f), "before the first attack time");
+            Assert.IsFalse(m.Locked(250f));
+            m.SetThreat(true, 250f, 8);
+            Assert.IsTrue(m.Locked(251f), "defending");
+            m.SetThreat(false, 252f);
+            Assert.IsTrue(m.TryLaunch(260f, true, 60f));
+            Assert.IsTrue(m.Locked(261f), "already attacking");
+            m.StartRetreat(270f, 20f);
+            m.FinishRetreat(275f, true, 25f);
+            Assert.IsTrue(m.Locked(280f), "retreat lock to 290");
+            Assert.IsFalse(m.Locked(291f));
         }
 
         // ---------- Scouting ----------
@@ -224,27 +295,72 @@ namespace RTS.Tests
         // ---------- Keeping a way back ----------
 
         [Test]
-        public void KeepsTheRebuildMoneyWhileTheLastBaseIsOverrun()
+        public void TheLastBaseIsOverrunWhenBadlyHurtOrFarOutnumbered()
         {
-            Assert.IsTrue(BaseRecovery.KeepRebuildFunds(1, true, 0.5f, 100f, 100f), "badly hurt");
-            Assert.IsTrue(BaseRecovery.KeepRebuildFunds(1, true, 0.9f, 500f, 100f), "far outnumbered");
-            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(1, true, 0.9f, 100f, 100f), "a fight we can hold");
-            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(2, true, 0.3f, 500f, 100f), "another base to fall back on");
-            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(1, false, 0.3f, 0f, 100f), "no threat");
+            int real = ThreatLogic.RealSupply;
+            Assert.IsTrue(BaseRecovery.Overrun(1, true, 0.5f, 100f, real, 100f), "badly hurt");
+            Assert.IsTrue(BaseRecovery.Overrun(1, true, 0.9f, 500f, real, 100f), "far outnumbered");
+            Assert.IsFalse(BaseRecovery.Overrun(1, true, 0.9f, 100f, real, 100f), "a fight we can hold");
+            Assert.IsFalse(BaseRecovery.Overrun(2, true, 0.3f, 500f, real, 100f), "another base to fall back on");
+            Assert.IsFalse(BaseRecovery.Overrun(1, false, 0.3f, 0f, 0, 100f), "no threat");
+        }
+
+        [Test]
+        public void ALoneFighterIsNoOverrunWhileTheArmyIsAway()
+        {
+            // PR #4 review: with the army out attacking, home power was 0, so one fighter near any building tripped
+            // "overrun", froze production and sent a worker off to build a second main base
+            Assert.IsFalse(BaseRecovery.Overrun(1, true, 0.9f, 40f, 1, 0f), "one fighter, nobody home");
+            Assert.IsFalse(BaseRecovery.Overrun(1, true, 0.5f, 40f, 1, 0f), "one fighter at a base hurt in an earlier fight");
+            Assert.IsTrue(BaseRecovery.Overrun(1, true, 0.9f, 400f, ThreatLogic.RealSupply, 0f), "a real attack with nobody home");
+        }
+
+        [Test]
+        public void TurretsCountAmongTheDefenders()
+        {
+            var sentry = Dir.Building("redoubt"); var ravager = Thorn.Unit("scrapjack");
+            var attack = new ArmyTally();
+            for (int i = 0; i < 4; i++) attack.Add(ravager, ravager.hp);
+            var defence = new ArmyTally();
+            Assert.IsTrue(BaseRecovery.Overrun(1, true, 0.9f, attack.power, attack.supply, defence.power), "no army, no turrets");
+            defence.AddTurret(sentry, sentry.hp, 0f); defence.AddTurret(sentry, sentry.hp, 0f);
+            Assert.IsFalse(BaseRecovery.Overrun(1, true, 0.9f, attack.power, attack.supply, defence.power), "two Redoubts hold four Scrapjacks");
+        }
+
+        [Test]
+        public void KeepsTheRebuildMoneyUntilTheNewFoundationIsDown()
+        {
+            Assert.IsTrue(BaseRecovery.KeepRebuildFunds(true, 0));
+            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(false, 0), "not overrun");
+            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(true, 1), "the evacuation's foundation is down: spend again");
+            // while the worker walks, the trip's own saving doesn't hold the ore: under attack production may spend it,
+            // so the hoard has to last until the foundation is placed (round 1b re-run: with it lifted, 0 rebuilds)
+            Assert.IsTrue(ExpansionPlanner.MaySpend(true, true, 450f, 100f, 400f), "saving gives way under attack");
         }
 
         [Test]
         public void StartsANewBaseElsewhereOnceTheLastOneIsOverrun()
         {
-            // "overrun" is KeepRebuildFunds: the only base badly hurt or facing more than twice its defenders
+            // "overrun" is BaseRecovery.Overrun: the only base badly hurt or facing more than twice its defenders
             // (round 1b tuning: waiting for the base to drop below 60% left too few workers alive to get away)
             var hq = Dir.Building("gatehouse");
-            Assert.IsTrue(BaseRecovery.EvacuateNow(0, false, true, 450f, hq, 5));
-            Assert.IsFalse(BaseRecovery.EvacuateNow(0, false, false, 450f, hq, 5), "not overrun");
-            Assert.IsFalse(BaseRecovery.EvacuateNow(0, false, true, 300f, hq, 5), "can't pay");
-            Assert.IsFalse(BaseRecovery.EvacuateNow(1, false, true, 450f, hq, 5), "one going up already");
-            Assert.IsFalse(BaseRecovery.EvacuateNow(0, true, true, 450f, hq, 5), "a worker is already walking to a site");
-            Assert.IsFalse(BaseRecovery.EvacuateNow(0, false, true, 450f, hq, 0), "nobody to build it");
+            Assert.IsTrue(BaseRecovery.EvacuateNow(0, true, 450f, hq, 5));
+            Assert.IsFalse(BaseRecovery.EvacuateNow(0, false, 450f, hq, 5), "not overrun");
+            Assert.IsFalse(BaseRecovery.EvacuateNow(0, true, 300f, hq, 5), "can't pay");
+            Assert.IsFalse(BaseRecovery.EvacuateNow(1, true, 450f, hq, 5), "one going up already");
+            Assert.IsFalse(BaseRecovery.EvacuateNow(0, true, 450f, hq, 0), "nobody to build it");
+        }
+
+        [Test]
+        public void OnlyALostBaseFallsBackToRuledOutSites()
+        {
+            // PR #4 review: the evacuation used the relaxed pass too, feeding workers to blocked or occupied sites
+            int relaxedCalls = 0;
+            System.Func<int> relaxed = () => { relaxedCalls++; return 3; };
+            Assert.AreEqual(2, BaseRecovery.RebuildSite(2, true, relaxed));
+            Assert.AreEqual(0, relaxedCalls, "a good site needs no fallback");
+            Assert.AreEqual(3, BaseRecovery.RebuildSite(-1, true, relaxed), "no base left: any site with ore");
+            Assert.AreEqual(-1, BaseRecovery.RebuildSite(-1, false, relaxed), "evacuating: never a ruled-out site");
         }
 
         [Test]
@@ -253,6 +369,19 @@ namespace RTS.Tests
             var hq = Dir.Building("gatehouse");
             Assert.IsTrue(BaseRecovery.CanRaise(250f, 200f, hq), "250 banked + 200 queued >= 400");
             Assert.IsFalse(BaseRecovery.CanRaise(100f, 200f, hq));
+        }
+
+        [Test]
+        public void CancelsTheQueueOnlyWhenThereIsSomewhereToRebuild()
+        {
+            // PR #4 review: units and research were cancelled before anyone checked a site existed
+            var hq = Dir.Building("gatehouse");
+            Assert.IsTrue(BaseRecovery.ShouldRaiseFunds(3, false, 250f, 200f, hq, true));
+            Assert.IsFalse(BaseRecovery.ShouldRaiseFunds(3, false, 250f, 200f, hq, false), "nowhere to build: keep the queue");
+            Assert.IsFalse(BaseRecovery.ShouldRaiseFunds(0, false, 250f, 200f, hq, true), "nobody to build it");
+            Assert.IsFalse(BaseRecovery.ShouldRaiseFunds(3, true, 250f, 200f, hq, true), "a new base is already underway");
+            Assert.IsFalse(BaseRecovery.ShouldRaiseFunds(3, false, 450f, 200f, hq, true), "already paid for");
+            Assert.IsFalse(BaseRecovery.ShouldRaiseFunds(3, false, 100f, 200f, hq, true), "cancelling wouldn't cover it");
         }
     }
 }
