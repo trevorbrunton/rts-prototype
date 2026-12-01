@@ -32,6 +32,7 @@ namespace RTS
     ///     -rts-seed N                   seed for the AIs and Unity's random numbers; default 1
     ///     -rts-matches N                play N matches in a row, seed+i, swapping factions every other match
     ///     -rts-step S                   game seconds per frame (fixed step, for repeatable runs); default 1/30
+    ///   -rts-army full|squad          army size for the matches this run starts (squad: the phone army cap)
     ///     -rts-trace S                  also log a short "RTS aitest trace:" state line every S game seconds
     ///     -rts-perturb off|eval|train|LIST  self-play perturbations drawn from each match's seed (MatchVariation):
     ///                                   map, starts, resources, noise, builds, personality, jitter, events; default off
@@ -60,9 +61,10 @@ namespace RTS
             var gm = GameManager.I;
             string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
             if (WriteTuningCatalog()) yield break;
+            if (Arg("-rts-army") != null) gm.armySize = Arg("-rts-army") == "squad" ? ArmySize.Squad : ArmySize.Full;
             if (Arg("-rts-aitest") != null) { yield return AITest(); yield break; }
             bool abilityTest = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-abilitytest") >= 0;
-            if (start == null && shots == null && quit == null && stress == null && !abilityTest && Arg("-rts-touch") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null && !CampaignHooksRequested()) { Destroy(this); yield break; }
+            if (start == null && shots == null && quit == null && stress == null && !abilityTest && Arg("-rts-touch") == null && Arg("-rts-army") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null && !CampaignHooksRequested()) { Destroy(this); yield break; }
             if (Arg("-rts-touch") != null) gm.touchMode = Arg("-rts-touch") == "on";
             var insets = Arg("-rts-safe");
             if (insets != null)
@@ -287,8 +289,10 @@ namespace RTS
             float nextTrace = m.trace > 0f ? m.trace : float.MaxValue;
             // snapshots at 5 and 10 minutes, for the self-play report (how fast each side builds up)
             string at5 = "", at10 = "";
+            int peak0 = 0, peak1 = 0;   // most combat units each side had alive or queued (the phone army cap)
             while (gm.state == GameState.Playing && w.elapsed < m.timeLimit)
             {
+                peak0 = Mathf.Max(peak0, w.local.armyCount); peak1 = Mathf.Max(peak1, gm.enemy.armyCount);
                 if (at5.Length == 0 && w.elapsed >= 300f) at5 = " | at5 p0 " + Snap(w, w.local) + " p1 " + Snap(w, gm.enemy);
                 if (at10.Length == 0 && w.elapsed >= 600f) at10 = " | at10 p0 " + Snap(w, w.local) + " p1 " + Snap(w, gm.enemy);
                 while (nextEvent < v.events.Count && w.elapsed >= v.events[nextEvent].time) MatchEvents.Fire(w, v.events[nextEvent++], w.local, gm.enemy);
@@ -311,6 +315,9 @@ namespace RTS
             Debug.Log("RTS aitest result: seed=" + m.seed + " winner=" + winner + " reason=" + reason + " time=" + w.elapsed.ToString("0.0") +
                       " exceptions=" + exceptions + " | p0 " + Side(w, gm.localAI, m.p0) + " | p1 " + Side(w, gm.ai, m.p1) + at5 + at10 +
                       (m.perturb != PerturbKind.None || m.events != null || m.personality0.HasValue || m.personality1.HasValue ? " | var " + v.Describe() : ""));
+            Debug.Log("RTS aitest army: seed=" + m.seed + " size=" + gm.armySize.ToString().ToLowerInvariant() + " cap=" + w.local.armyCap + " peak0=" + peak0 + " peak1=" + peak1);
+            if (w.local.armyCap > 0 && (peak0 > w.local.armyCap || peak1 > gm.enemy.armyCap))
+                Debug.LogError("RTS aitest army: a side went over the army cap (" + peak0 + ", " + peak1 + " > " + w.local.armyCap + ")");
             Debug.Log("RTS aitest timing: seed=" + m.seed + " real=" + (Time.realtimeSinceStartup - realStart).ToString("0.0") + "s");
             gm.QuitToMenu();
             jitterUndo?.Restore();

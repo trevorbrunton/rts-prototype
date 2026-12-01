@@ -40,7 +40,7 @@ namespace RTS
             int supply = 0, idle = 0;
             foreach (var u in home) { tallyB.Add(u.def, u.hp); supply += u.def.supply; if (u.IsIdle || u.order == OrderType.Hold) idle++; }
             float idleFor = homeIdle.Update(now, plans.Plan == ArmyPlan.Build && home.Count > 0 && idle * 2 >= home.Count);
-            bool maxed = me.supplyUsed >= Player.MaxSupply - 4;
+            bool maxed = me.supplyUsed >= Player.MaxSupply - 4 || me.ArmyCapped;
             // known turrets count too, at part weight: the attack may meet them or may hit an outlying base
             float enemyKnown = enemyArmy.power + enemyDefences.power * profile.defenceWeight;
             bool ready = maxed && supply >= 10 || RetreatLogic.ReadyToAttack(tallyB.power, enemyKnown, supply, attackSupply, profile.attackPowerRatio);

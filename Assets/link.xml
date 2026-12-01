@@ -1,0 +1,12 @@
+<!--
+  Engine-code stripping (iOS) removes component classes no script names. CreatePrimitive adds these colliders
+  natively (Capsule/Cylinder: CapsuleCollider, Sphere: SphereCollider, Quad/Plane: MeshCollider), so keep them.
+  BoxCollider is named in code and kept anyway. Checked by StrippingTests.
+-->
+<linker>
+  <assembly fullname="UnityEngine.PhysicsModule">
+    <type fullname="UnityEngine.CapsuleCollider" preserve="all" />
+    <type fullname="UnityEngine.SphereCollider" preserve="all" />
+    <type fullname="UnityEngine.MeshCollider" preserve="all" />
+  </assembly>
+</linker>

@@ -11,6 +11,10 @@ namespace RTS
         public bool isHuman;
         public float ore, flux;
         public int supplyUsed, supplyCap;
+        /// <summary>Most combat units this player may field and queue (0: no cap). See ArmyRules.</summary>
+        public int armyCap;
+        /// <summary>Combat units alive plus those queued; recounted with supply every frame.</summary>
+        public int armyCount;
         public float gatherMultiplier = 1f;
 
         // research, indexed by UpgradeType
@@ -42,6 +46,9 @@ namespace RTS
         public void Refund(int o, int f) { ore += o; flux += f; }
         public int SupplyLimit => Mathf.Min(supplyCap, MaxSupply);
         public bool HasSupplyFor(int s) => supplyUsed + s <= SupplyLimit;
+        public bool HasArmyRoomFor(UnitDef u) => armyCap <= 0 || !ArmyRules.Counts(u) || armyCount < armyCap;
+        /// <summary>True when the army cap is on and full (the computer then stops saving up and attacks).</summary>
+        public bool ArmyCapped => armyCap > 0 && armyCount >= armyCap;
         public bool IsEnemy(Player other) => other != null && other != this;
 
         FactionDef fieldsFor;
