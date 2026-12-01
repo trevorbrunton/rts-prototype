@@ -63,6 +63,9 @@ namespace RTS
         /// Puts a unit on the map. <paramref name="trained"/>: it came out of production, so it counts in units built
         /// and gives salvage when killed (scenario spawns such as the starting workers, waves and restored saves don't).
         /// </summary>
+        /// <summary>Called for every unit that enters the match (weekly mutations scale them).</summary>
+        public System.Action<Unit> unitSpawned;
+
         public Unit SpawnUnit(UnitDef def, Player owner, Vector3 pos, bool trained = false)
         {
             var u = Unit.Create(def, owner, pos);
@@ -74,6 +77,7 @@ namespace RTS
                 owner.builtByType[def.id] = n + 1;
             }
             if (owner != local) u.SetVisible(false);
+            unitSpawned?.Invoke(u);
             return u;
         }
 

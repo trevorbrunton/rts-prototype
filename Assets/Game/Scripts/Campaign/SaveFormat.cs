@@ -9,7 +9,9 @@ namespace RTS
 {
     [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered, salvaged, oreFromDebris; public int unitsBuilt, unitsLost, kills; public int[] upgrades;
         /// <summary>Game time this player's computer opponent last moved its base (Moorings; -999: never). Version 5.</summary>
-        public float lastRelocation = -999f; }
+        public float lastRelocation = -999f;
+        /// <summary>Squad games: seconds until this player's fallen commander returns (0: not waiting). Missing in older saves.</summary>
+        public float commanderRespawn; }
 
     [Serializable]
     public class UnitSave
@@ -24,6 +26,8 @@ namespace RTS
         public int nodeX = -1, nodeY = -1;     // gather node cell
         public int buildX = -1, buildY = -1;   // structure being built
         public bool wave;                       // part of a raider wave
+        /// <summary>Squad games: follows its side's commander. Missing in older saves (false).</summary>
+        public bool follows;
         /// <summary>Seconds left in the Seam (0: not phased) and where the unit re-emerges. Version 4.</summary>
         public float phaseLeft, phaseX, phaseZ;
         /// <summary>Where a phased unit went into the Seam, the far end of its way back to open ground. Version 4; saves
@@ -87,6 +91,8 @@ namespace RTS
         /// <summary>The computer opponent's faction (index into Factions.All). Version 4; older saves get the other of the first two.</summary>
         public int enemyFactionIndex = 1;
         public bool fog = true;
+        /// <summary>The weekly mutation (MutationDef id) and its week, for a holdout played as one. Missing: a plain holdout.</summary>
+        public string mutation, mutationWeek;
         /// <summary>ArmySize (0 Full, 1 Squad: the phone army cap). Saves without it load as Full.</summary>
         public int armySize;
         public float elapsed;

@@ -17,6 +17,8 @@ namespace RTS
         public int carry;
         public ResourceType carryType;
         public bool moving;
+        /// <summary>Squad games: keeps a slot behind the commander and fights near it (CommanderDirector).</summary>
+        public bool followsCommander;
 
         List<Vector3> path;
         int pathIdx;
@@ -95,8 +97,14 @@ namespace RTS
 
         // ---------- Orders ----------
 
+        /// <summary>Counts every new order, so automation can tell a unit that stayed idle from one given a quick order meanwhile.</summary>
+        public int orderVersion;
+        /// <summary>A worker the player moved or stopped on purpose: automation waits much longer before taking it back.</summary>
+        public bool parkedByPlayer;
+
         void ClearOrder()
         {
+            orderVersion++;
             target = null; buildTarget = null; path = null; mineTimer = 0f; moving = false; abilityTarget = null; transitAnchor = null;
         }
 
@@ -125,6 +133,7 @@ namespace RTS
 
         public void Gather(ResourceNode node)
         {
+            parkedByPlayer = false;
             if (!IsWorker) { MoveTo(node.Pos); return; }
             ClearOrder();
             gatherNode = node; lastGatherType = node.type;
