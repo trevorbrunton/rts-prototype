@@ -11,19 +11,21 @@ namespace RTS.Tests
         {
             var s = new SaveGame
             {
-                scenario = "Campaign", missionIndex = 1, factionIndex = 0, difficulty = 1, fog = true, elapsed = 123.5f, savedAt = "2026-12-01 10:00",
+                scenario = "Campaign", missionId = "hold_the_line", factionIndex = 0, difficulty = 1, fog = true, elapsed = 123.5f, savedAt = "2026-12-01 10:00",
                 fogExplored = FogCodec.Encode(new byte[] { 0, 0, 1, 1, 1, 0 }),
             };
             s.players.Add(new PlayerSave { ore = 250.5f, flux = 40f, unitsBuilt = 9, unitsLost = 2, kills = 3, oreGathered = 500f, fluxGathered = 60f });
             s.players.Add(new PlayerSave { ore = 10f });
-            s.units.Add(new UnitSave { def = "trooper", owner = 0, x = 10.5f, z = 20.25f, hp = 33f, order = (int)OrderType.AttackMove, destX = 40f, destZ = 41f });
-            s.units.Add(new UnitSave { def = "rigger", owner = 0, x = 3f, z = 4f, hp = 40f, order = (int)OrderType.Gather, carry = 5, carryType = (int)ResourceType.Ore, nodeX = 7, nodeY = 8 });
+            s.units.Add(new UnitSave { def = "trooper", owner = 0, x = 10.5f, z = 20.25f, hp = 33f, order = nameof(OrderType.AttackMove), destX = 40f, destZ = 41f });
+            s.units.Add(new UnitSave { def = "rigger", owner = 0, x = 3f, z = 4f, hp = 40f, order = nameof(OrderType.Gather), carry = 5, carryType = (int)ResourceType.Ore, nodeX = 7, nodeY = 8 });
             var b = new BuildingSave { def = "barracks", owner = 0, cellX = 30, cellY = 31, hp = 700f, complete = true, progress = 1f, prodTimer = 3.5f, seen = true, hasRally = true, rallyX = 33f, rallyZ = 36f };
             b.queue.Add("trooper"); b.queue.Add("lancer");
             s.buildings.Add(b);
             s.resources.Add(new ResourceSave { type = (int)ResourceType.Flux, cellX = 12, cellY = 13, amount = 1500, seen = true });
             s.waves = new WaveSave { present = true, wave = 2, nextWaveAt = 180f };
-            s.mission = new MissionSave { objectives = new List<int> { 2, 1, 0 }, counter = 42.5f };
+            s.mission = new MissionSave { counter = 42.5f };
+            s.mission.objectives.Add(new ObjectiveSave { id = "group", state = "Done" });
+            s.mission.objectives.Add(new ObjectiveSave { id = "sentry", state = "Active" });
             return s;
         }
 
@@ -34,21 +36,23 @@ namespace RTS.Tests
             Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
             Assert.AreEqual(SaveCodec.CurrentVersion, back.version);
             Assert.AreEqual("Campaign", back.scenario);
-            Assert.AreEqual(1, back.missionIndex);
+            Assert.AreEqual("hold_the_line", back.missionId);
             Assert.AreEqual(123.5f, back.elapsed, 1e-4);
             Assert.AreEqual(2, back.players.Count);
             Assert.AreEqual(250.5f, back.players[0].ore, 1e-4);
             Assert.AreEqual(9, back.players[0].unitsBuilt);
             Assert.AreEqual(2, back.units.Count);
             Assert.AreEqual("rigger", back.units[1].def);
-            Assert.AreEqual((int)OrderType.Gather, back.units[1].order);
+            Assert.AreEqual("Gather", back.units[1].order);
             Assert.AreEqual(5, back.units[1].carry);
             Assert.AreEqual(1, back.buildings.Count);
             CollectionAssert.AreEqual(new[] { "trooper", "lancer" }, back.buildings[0].queue);
             Assert.IsTrue(back.buildings[0].hasRally);
             Assert.AreEqual(1500, back.resources[0].amount);
             Assert.AreEqual(2, back.waves.wave);
-            CollectionAssert.AreEqual(new[] { 2, 1, 0 }, back.mission.objectives);
+            Assert.AreEqual(2, back.mission.objectives.Count);
+            Assert.AreEqual("sentry", back.mission.objectives[1].id);
+            Assert.AreEqual("Active", back.mission.objectives[1].state);
             Assert.AreEqual(42.5f, back.mission.counter, 1e-4);
             CollectionAssert.AreEqual(new byte[] { 0, 0, 1, 1, 1, 0 }, FogCodec.Decode(back.fogExplored, 6));
         }
@@ -99,8 +103,9 @@ namespace RTS.Tests
             s.units[0].owner = 5;
             Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _));
             s = Sample();
-            s.missionIndex = 17;
-            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _));
+            s.missionId = "chapter9_unknown";
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out var error));
+            StringAssert.Contains("mission", error);
         }
 
         [Test]
@@ -164,6 +169,40 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void SavingTwiceReplacesTheSlot()
+        {
+            var s = Sample();
+            Assert.IsTrue(SaveStore.WriteSave(s, out _));
+            s.elapsed = 999f;
+            Assert.IsTrue(SaveStore.WriteSave(s, out var err), err);
+            Assert.IsTrue(SaveStore.TryReadSave(out var back, out _));
+            Assert.AreEqual(999f, back.elapsed, 1e-3);
+            Assert.IsFalse(File.Exists(SaveStore.SavePath + ".tmp"), "no temporary file left behind");
+        }
+
+        [Test]
+        public void InterruptedWriteIsRecoveredFromTheTemporaryFile()
+        {
+            // a crash after the temporary file was written but before it replaced the slot
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(SaveStore.SavePath + ".tmp", SaveCodec.ToJson(Sample()));
+            Assert.IsTrue(SaveStore.HasSave);
+            Assert.IsTrue(SaveStore.TryReadSave(out var back, out var error), error);
+            Assert.AreEqual(2, back.units.Count);
+            Assert.IsTrue(File.Exists(SaveStore.SavePath));
+        }
+
+        [Test]
+        public void HasSaveIsCachedAndUpdatedOnWriteAndDelete()
+        {
+            Assert.IsFalse(SaveStore.HasSave);
+            SaveStore.WriteSave(Sample(), out _);
+            Assert.IsTrue(SaveStore.HasSave);
+            SaveStore.DeleteSave();
+            Assert.IsFalse(SaveStore.HasSave);
+        }
+
+        [Test]
         public void ProgressFilePersists()
         {
             var p = SaveStore.LoadProgress(out var err0);
@@ -185,6 +224,10 @@ namespace RTS.Tests
             var p = SaveStore.LoadProgress(out var error);
             Assert.IsNotNull(error);
             Assert.IsTrue(p.IsUnlocked(0));
+            Assert.IsTrue(File.Exists(SaveStore.BadProgressPath), "the unreadable file is kept aside");
+            Assert.AreEqual("garbage", File.ReadAllText(SaveStore.BadProgressPath));
+            Assert.IsTrue(SaveStore.SaveProgress(p));
+            Assert.AreEqual("garbage", File.ReadAllText(SaveStore.BadProgressPath), "saving fresh progress leaves the copy alone");
         }
     }
 }

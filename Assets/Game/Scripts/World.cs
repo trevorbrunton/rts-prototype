@@ -88,19 +88,20 @@ namespace RTS
         /// </summary>
         public void ClearEntities()
         {
+            static void Kill(GameObject go) { go.SetActive(false); if (Application.isPlaying) Destroy(go); else DestroyImmediate(go); }
             selection.Clear();
-            foreach (var u in units) { if (u == null) continue; u.alive = false; u.gameObject.SetActive(false); Destroy(u.gameObject); }
+            foreach (var u in units) { if (u == null) continue; u.alive = false; Kill(u.gameObject); }
             foreach (var b in buildings)
             {
                 if (b == null) continue;
                 grid.SetRect(b.cell.x, b.cell.y, b.def.size, b.def.size, 0);
-                b.alive = false; b.gameObject.SetActive(false); Destroy(b.gameObject);
+                b.alive = false; Kill(b.gameObject);
             }
             foreach (var r in resources)
             {
                 if (r == null) continue;
                 grid.SetRect(r.cell.x, r.cell.y, 1, 1, 0);
-                r.gameObject.SetActive(false); Destroy(r.gameObject);
+                Kill(r.gameObject);
             }
             units.Clear(); buildings.Clear(); resources.Clear();
         }

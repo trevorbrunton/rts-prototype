@@ -124,13 +124,64 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void RestoreRejectsMismatchedSnapshots()
+        public void SnapshotIsKeyedByIdAndStateName()
         {
             var t = new ObjectiveTracker(Defs());
-            Assert.IsFalse(t.Restore(new List<int> { 2, 2 }));
+            t.Complete("a");
+            var snap = t.Snapshot();
+            Assert.AreEqual(4, snap.Count);
+            Assert.AreEqual("a", snap[0].id);
+            Assert.AreEqual("Done", snap[0].state);
+            Assert.AreEqual("Active", snap.Find(s => s.id == "b").state);
+        }
+
+        [Test]
+        public void RestoreRejectsUnknownStateNames()
+        {
+            var t = new ObjectiveTracker(Defs());
             Assert.IsFalse(t.Restore(null));
-            Assert.IsFalse(t.Restore(new List<int> { 2, 1, 0, 77 }), "unknown state value");
+            Assert.IsFalse(t.Restore(new List<ObjectiveSave> { new ObjectiveSave { id = "a", state = "Exploded" } }));
+            Assert.IsFalse(t.Restore(new List<ObjectiveSave> { new ObjectiveSave { id = "a", state = "2" } }), "numbers are not state names");
             Assert.AreEqual(ObjectiveState.Active, t.StateOf("a"), "unchanged after a bad restore");
+        }
+
+        [Test]
+        public void RestoreIgnoresUnknownIdsAndKeepsMissingOnes()
+        {
+            // a save from a build whose mission had other objectives: known ids load, the rest keep their defaults
+            var t = new ObjectiveTracker(Defs());
+            Assert.IsTrue(t.Restore(new List<ObjectiveSave>
+            {
+                new ObjectiveSave { id = "a", state = "Done" },
+                new ObjectiveSave { id = "removed", state = "Done" },
+            }));
+            Assert.AreEqual(ObjectiveState.Done, t.StateOf("a"));
+            Assert.AreEqual(ObjectiveState.Active, t.StateOf("b"), "next primary becomes the current one");
+            Assert.AreEqual(ObjectiveState.Locked, t.StateOf("c"));
+            Assert.AreEqual(ObjectiveState.Active, t.StateOf("x"));
+        }
+
+        [Test]
+        public void RestoreKeepsExactlyOneActivePrimary()
+        {
+            var t = new ObjectiveTracker(Defs());
+            Assert.IsTrue(t.Restore(new List<ObjectiveSave>
+            {
+                new ObjectiveSave { id = "a", state = "Locked" },
+                new ObjectiveSave { id = "b", state = "Done" },
+                new ObjectiveSave { id = "c", state = "Active" },
+            }));
+            Assert.AreEqual(ObjectiveState.Active, t.StateOf("a"));
+            Assert.AreEqual(ObjectiveState.Done, t.StateOf("b"));
+            Assert.AreEqual(ObjectiveState.Locked, t.StateOf("c"));
+            Assert.AreEqual("a", t.Current.id);
+        }
+
+        [Test]
+        public void TargetIsCarriedOnTheDefinition()
+        {
+            var d = new ObjectiveDef { id = "ore", text = "Gather ore", target = 100 };
+            Assert.AreEqual(100, d.target);
         }
     }
 }

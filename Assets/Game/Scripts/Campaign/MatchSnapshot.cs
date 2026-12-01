@@ -17,7 +17,7 @@ namespace RTS
                 gameVersion = Application.version,
                 savedAt = System.DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
                 scenario = gm.scenario.ToString(),
-                missionIndex = gm.missionIndex,
+                missionId = gm.scenario == ScenarioId.Campaign && gm.missionIndex >= 0 && gm.missionIndex < CampaignDefs.Missions.Count ? CampaignDefs.Missions[gm.missionIndex].id : "",
                 factionIndex = gm.factionIndex,
                 difficulty = (int)gm.difficulty,
                 fog = gm.fogEnabled,
@@ -32,14 +32,14 @@ namespace RTS
                 var us = new UnitSave
                 {
                     def = u.def.id, owner = u.owner.id, x = u.Pos.x, z = u.Pos.z, rotY = u.transform.eulerAngles.y, hp = u.hp,
-                    order = (int)u.order, destX = u.destination.x, destZ = u.destination.z,
+                    order = u.order.ToString(), destX = u.destination.x, destZ = u.destination.z,
                     carry = u.carry, carryType = (int)u.carryType, gatherType = (int)u.lastGatherType,
                     wave = gm.waves != null && gm.waves.IsWaveUnit(u),
                 };
                 if (u.order == OrderType.Attack)
                 {
                     var t = u.target != null && u.target.alive ? u.target.Pos : u.Pos;
-                    us.order = (int)OrderType.AttackMove; us.destX = t.x; us.destZ = t.z;
+                    us.order = nameof(OrderType.AttackMove); us.destX = t.x; us.destZ = t.z;
                 }
                 if (u.gatherNode != null && !u.gatherNode.depleted) { us.nodeX = u.gatherNode.cell.x; us.nodeY = u.gatherNode.cell.y; }
                 if (u.buildTarget != null && u.buildTarget.alive) { us.buildX = u.buildTarget.cell.x; us.buildY = u.buildTarget.cell.y; }
@@ -92,6 +92,7 @@ namespace RTS
             var byCell = new Dictionary<Vector2Int, Building>();
             foreach (var bs in s.buildings)
             {
+                if (bs.owner < 0 || bs.owner >= w.players.Count) { skipped++; continue; }
                 var owner = w.players[bs.owner];
                 if (!owner.faction.buildings.TryGetValue(bs.def, out var def) || !InMap(w, bs.cellX, bs.cellY)) { skipped++; continue; }
                 var cell = new Vector2Int(bs.cellX, bs.cellY);
@@ -109,6 +110,7 @@ namespace RTS
             var restored = new List<(Unit u, UnitSave us)>();
             foreach (var us in s.units)
             {
+                if (us.owner < 0 || us.owner >= w.players.Count) { skipped++; continue; }
                 var owner = w.players[us.owner];
                 if (!owner.faction.units.TryGetValue(us.def, out var def)) { skipped++; continue; }
                 var pos = new Vector3(Mathf.Clamp(us.x, 0.5f, w.width - 0.5f), 0f, Mathf.Clamp(us.z, 0.5f, w.height - 0.5f));
@@ -126,7 +128,8 @@ namespace RTS
             {
                 var dest = new Vector3(us.destX, 0f, us.destZ);
                 var node = Node(nodes, us.nodeX, us.nodeY);
-                switch ((OrderType)us.order)
+                var order = ParseOrder(us.order);
+                switch (order)
                 {
                     case OrderType.Move: u.MoveTo(dest); break;
                     case OrderType.AttackMove: case OrderType.Attack: u.AttackMoveTo(dest); break;
@@ -135,7 +138,7 @@ namespace RTS
                     case OrderType.ReturnCargo:
                         if (node == null) node = w.FindNearestResource(u.Pos, u.lastGatherType, 16f);
                         if (node != null) u.Gather(node);
-                        if ((OrderType)us.order == OrderType.ReturnCargo || node == null) u.ReturnCargo();
+                        if (order == OrderType.ReturnCargo || node == null) u.ReturnCargo();
                         break;
                     case OrderType.Build:
                         if (byCell.TryGetValue(new Vector2Int(us.buildX, us.buildY), out var site) && !site.complete)
@@ -176,9 +179,16 @@ namespace RTS
             if (gm.ai != null) gm.ai = Scenarios.CreateAI(gm, w, gm.enemy, w.local);
 
             var hq = w.MainBase(w.local);
-            if (hq != null) CameraRig.I.JumpTo(hq.Center);
+            if (hq != null && CameraRig.I != null) CameraRig.I.JumpTo(hq.Center);
             if (skipped > 0) warning = (warning == null ? "" : warning + " ") + skipped + " saved item(s) were not recognised and were left out.";
             return warning;
+        }
+
+        /// <summary>Order by name; numbers and names this build doesn't know (another branch's orders) load as Idle.</summary>
+        static OrderType ParseOrder(string name)
+        {
+            if (string.IsNullOrEmpty(name) || int.TryParse(name, out _)) return OrderType.Idle;
+            return System.Enum.TryParse(name, false, out OrderType o) && System.Enum.IsDefined(typeof(OrderType), o) ? o : OrderType.Idle;
         }
 
         static bool InMap(World w, int x, int y) => x >= 0 && y >= 0 && x < w.width && y < w.height;

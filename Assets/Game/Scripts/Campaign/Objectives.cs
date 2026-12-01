@@ -13,6 +13,15 @@ namespace RTS
         public bool bonus;
         /// <summary>Bonus deadline in seconds of game time (0 = none).</summary>
         public float timeLimit;
+        /// <summary>Amount the condition counts to, for objectives that count (ore gathered, units trained...).</summary>
+        public int target;
+    }
+
+    /// <summary>One objective's saved state, by id and state name so saves survive objectives being added or reordered.</summary>
+    [Serializable]
+    public class ObjectiveSave
+    {
+        public string id, state;
     }
 
     /// <summary>
@@ -115,19 +124,38 @@ namespace RTS
                 if (defs[i].bonus && states[i] == ObjectiveState.Active) Set(i, ObjectiveState.Failed);
         }
 
-        public List<int> Snapshot()
+        public List<ObjectiveSave> Snapshot()
         {
-            var l = new List<int>(states.Length);
-            foreach (var s in states) l.Add((int)s);
+            var l = new List<ObjectiveSave>(states.Length);
+            for (int i = 0; i < defs.Count; i++) l.Add(new ObjectiveSave { id = defs[i].id, state = states[i].ToString() });
             return l;
         }
 
-        /// <summary>Restores states from a snapshot of the same mission. Leaves everything unchanged and returns false if it doesn't fit.</summary>
-        public bool Restore(List<int> snapshot)
+        /// <summary>
+        /// Restores states by objective id. Unknown ids are ignored and missing ones keep their defaults, then the
+        /// primaries are tidied so exactly the first unfinished one is active. Returns false, changing nothing,
+        /// for a null snapshot or an unknown state name.
+        /// </summary>
+        public bool Restore(List<ObjectiveSave> snapshot)
         {
-            if (snapshot == null || snapshot.Count != states.Length) return false;
-            foreach (var v in snapshot) if (v < 0 || v > (int)ObjectiveState.Failed) return false;
-            for (int i = 0; i < states.Length; i++) states[i] = (ObjectiveState)snapshot[i];
+            if (snapshot == null) return false;
+            var next = (ObjectiveState[])states.Clone();
+            foreach (var s in snapshot)
+            {
+                if (s == null || string.IsNullOrEmpty(s.state)) return false;
+                if (int.TryParse(s.state, out _) || !Enum.TryParse(s.state, false, out ObjectiveState st) || !Enum.IsDefined(typeof(ObjectiveState), st)) return false;
+                int i = IndexOf(s.id);
+                if (i >= 0) next[i] = st;
+            }
+            bool activeGiven = false;
+            for (int i = 0; i < defs.Count; i++)
+            {
+                if (defs[i].bonus) continue;
+                if (next[i] == ObjectiveState.Done) continue;
+                next[i] = activeGiven ? ObjectiveState.Locked : ObjectiveState.Active;
+                activeGiven = true;
+            }
+            Array.Copy(next, states, states.Length);
             return true;
         }
     }
