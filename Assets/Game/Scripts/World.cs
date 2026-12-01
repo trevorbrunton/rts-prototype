@@ -192,6 +192,9 @@ namespace RTS
             return e is Building b ? v.SeesRect(b.cell, b.def.size) : v.IsVisible(e.Pos);
         }
 
+        /// <summary>Recomputes every player's vision now (it otherwise refreshes every 0.2 s). Used after spawning test units.</summary>
+        public void RefreshVisionNow() { RefreshVision(); visionTimer = 0.2f; }
+
         void RefreshVision()
         {
             foreach (var v in visions) v.Clear();

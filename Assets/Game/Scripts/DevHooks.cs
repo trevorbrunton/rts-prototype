@@ -320,6 +320,7 @@ namespace RTS
             var u = w.SpawnUnit(def, p, pos);
             u.SetVisible(true);
             testSpawns.Add(u);
+            w.RefreshVisionNow();   // computer players see by their own vision; let them see the new unit at once
             return u;
         }
 
@@ -450,6 +451,8 @@ namespace RTS
                 {
                     // starts out of range so the unit has to walk in first
                     var t = TestUnit(enemyHeavy, other, u.Pos + new Vector3(a.range + 3f, 0f, 0f));
+                    // the target is out of the caster's own sight: a friendly spotter beside it lets computer-side casters see it
+                    TestUnit(p.faction.WorkerDef, p, t.Pos + new Vector3(0f, 0f, 2f));
                     t.HoldPosition();
                     float hp0 = t.hp;
                     Expect(u.TryUseAbility(t, out why), tag + ": order (" + why + ")");
