@@ -15,6 +15,7 @@ namespace RTS
     ///   -rts-touch on|off             touch controls on or off
     ///   -rts-safe L,R,T,B             pretend safe-area insets in pixels, to preview a phone notch
     ///   -rts-dpi N                    pretend screen DPI, to preview phone UI scaling
+    ///   -rts-abilitytest              use every unit ability and research every upgrade for both factions, log a summary and quit
     /// </summary>
     public class DevHooks : MonoBehaviour
     {
@@ -29,7 +30,8 @@ namespace RTS
         {
             var gm = GameManager.I;
             string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
-            if (start == null && shots == null && quit == null && stress == null && Arg("-rts-touch") == null) { Destroy(this); yield break; }
+            bool abilityTest = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-abilitytest") >= 0;
+            if (start == null && shots == null && quit == null && stress == null && !abilityTest && Arg("-rts-touch") == null) { Destroy(this); yield break; }
             if (Arg("-rts-touch") != null) gm.touchMode = Arg("-rts-touch") == "on";
             var insets = Arg("-rts-safe");
             if (insets != null)
@@ -41,6 +43,7 @@ namespace RTS
             var quality = Arg("-rts-quality");
             if (quality != null) QualityTier.Force(quality == "low" ? Tier.Low : Tier.High);
             if (stress != null) { yield return StressTest(int.Parse(stress), Arg("-rts-stress-shot")); yield break; }
+            if (abilityTest) { yield return AbilityTest(fast != null ? float.Parse(fast, System.Globalization.CultureInfo.InvariantCulture) : 10f); yield break; }
             if (fac != null) gm.factionIndex = Mathf.Clamp(int.Parse(fac), 0, 1);
             if (quit != null) StartCoroutine(QuitAfter(float.Parse(quit, System.Globalization.CultureInfo.InvariantCulture)));
 
@@ -134,6 +137,235 @@ namespace RTS
             Debug.Log("RTS stress test (" + perSide + " per side, " + Screen.width + "x" + Screen.height + ", " + QualityTier.Current + "): " + PerfMonitor.I.StopRecording() +
                       "; units alive " + World.I.units.Count + "\nRTS stress counters: " + PerfMonitor.I.CounterSummary());
             Application.Quit();
+        }
+
+        // ---------- Ability and research check ----------
+
+        readonly System.Collections.Generic.List<string> abilityFailures = new System.Collections.Generic.List<string>();
+        readonly System.Collections.Generic.List<Entity> testSpawns = new System.Collections.Generic.List<Entity>();
+        int abilityChecks;
+
+        void Expect(bool ok, string what)
+        {
+            abilityChecks++;
+            if (ok) return;
+            abilityFailures.Add(what);
+            Debug.LogError("RTS ability test FAILED: " + what);
+        }
+
+        Unit TestUnit(UnitDef def, Player p, Vector3 pos)
+        {
+            var w = World.I;
+            var cell = w.grid.WorldToCell(pos);
+            if (w.grid.IsBlocked(cell)) pos = MapGrid.CellCenter(w.grid.NearestFree(cell, 8));
+            var u = w.SpawnUnit(def, p, pos);
+            u.SetVisible(true);
+            testSpawns.Add(u);
+            return u;
+        }
+
+        void ClearTestSpawns()
+        {
+            foreach (var e in testSpawns)
+            {
+                if (e == null || !e.alive) continue;
+                if (e is Building b) b.CancelResearch();
+                e.alive = false;
+                World.I.Remove(e);
+                Destroy(e.gameObject);
+            }
+            testSpawns.Clear();
+        }
+
+        /// <summary>
+        /// Headless check of every ability and both research lines for both factions. The computer opponent is switched off
+        /// so it doesn't re-order the test units. Logs "RTS ability test: passed ..." or errors, then quits.
+        /// </summary>
+        IEnumerator AbilityTest(float speed)
+        {
+            var gm = GameManager.I;
+            gm.fogEnabled = false;
+            gm.scenario = ScenarioId.Skirmish;
+            gm.StartGame();
+            yield return new WaitForSecondsRealtime(0.5f);
+            gm.ai = null;
+            Time.timeScale = speed;
+            var w = World.I;
+            var sides = new[] { w.local, gm.enemy };
+            Vector3 c = new Vector3(w.width * 0.5f, 0f, w.height * 0.28f);
+            CameraRig.I.JumpTo(c);
+            int abilitiesOk = 0;
+            foreach (var p in sides)
+            {
+                var other = p == w.local ? gm.enemy : w.local;
+                foreach (var def in p.faction.units.Values)
+                {
+                    p.ore += 1000; p.flux += 1000;
+                    int before = abilityFailures.Count;
+                    yield return TestAbility(def, p, other, c);
+                    ClearTestSpawns();
+                    if (abilityFailures.Count == before) abilitiesOk++;
+                    yield return new WaitForSeconds(0.2f);
+                }
+                yield return TestResearch(p, c);
+                ClearTestSpawns();
+            }
+            Time.timeScale = 1f;
+            string summary = abilitiesOk + " abilities ok, " + abilityChecks + " checks, " + abilityFailures.Count + " failed; research: " +
+                             sides[0].faction.name + " weapons " + sides[0].WeaponLevel + " armour " + sides[0].ArmorLevel + ", " +
+                             sides[1].faction.name + " weapons " + sides[1].WeaponLevel + " armour " + sides[1].ArmorLevel;
+            if (abilityFailures.Count == 0) Debug.Log("RTS ability test: passed; " + summary);
+            else Debug.LogError("RTS ability test: FAILED; " + summary + "\n  " + string.Join("\n  ", abilityFailures));
+            Application.Quit();
+        }
+
+        IEnumerator TestAbility(UnitDef def, Player p, Player other, Vector3 c)
+        {
+            var a = def.ability;
+            string tag = p.faction.name + " " + def.name + " " + (a != null ? a.name : "(none)");
+            Expect(a != null, tag + ": has an ability");
+            if (a == null) yield break;
+            var u = TestUnit(def, p, c);
+            var enemyHeavy = other.faction.Unit(other.faction.Building(other.faction.foundry).trains[0]);
+            string why;
+            switch (a.kind)
+            {
+                case AbilityKind.Overclock:
+                {
+                    float hp0 = u.hp;
+                    Expect(u.TryUseAbility(out why), tag + ": use (" + why + ")");
+                    Expect(u.Overclocked && u.hp < hp0, tag + ": overclocked and paid health");
+                    Expect(!u.TryUseAbility(out why) && why != null && why.StartsWith("Recharging"), tag + ": second use blocked by recharge (" + why + ")");
+                    yield return new WaitForSeconds(a.duration + 0.5f);
+                    Expect(!u.Overclocked, tag + ": wears off");
+                    break;
+                }
+                case AbilityKind.Dash:
+                {
+                    Vector3 from = u.Pos;
+                    Expect(u.TryUseAbility(u.Pos + new Vector3(a.range + 3f, 0f, 0f), out why), tag + ": use (" + why + ")");
+                    yield return new WaitForSeconds(a.duration + 0.3f);
+                    Expect(Unit.Dist2D(from, u.Pos) >= 2f, tag + ": travelled " + Unit.Dist2D(from, u.Pos).ToString("0.0"));
+                    Expect(u.AbilityCooldownLeft > 0f, tag + ": recharging after use");
+                    break;
+                }
+                case AbilityKind.Anchor:
+                {
+                    Expect(u.TryUseAbility(out why), tag + ": anchor (" + why + ")");
+                    Expect(u.Anchored && u.Range > def.range, tag + ": anchored with range " + u.Range);
+                    // an enemy beyond normal range but inside anchored range gets shot
+                    var t = TestUnit(enemyHeavy, other, u.Pos + new Vector3(def.range + 2f + u.radius, 0f, 0f));
+                    t.HoldPosition();
+                    float hp0 = t.hp;
+                    Vector3 pos0 = u.Pos;
+                    u.MoveTo(u.Pos + new Vector3(-6f, 0f, 0f));
+                    yield return new WaitForSeconds(a.duration + def.cooldown * a.multiplier * 2f + 0.5f);
+                    Expect(t.hp < hp0 || !t.alive, tag + ": hit a target beyond normal range");
+                    Expect(Unit.Dist2D(pos0, u.Pos) < 0.3f, tag + ": stayed put while anchored");
+                    yield return new WaitForSeconds(a.cooldown);
+                    Expect(u.TryUseAbility(out why) && !u.Anchored, tag + ": unanchor (" + why + ")");
+                    break;
+                }
+                case AbilityKind.Volley:
+                {
+                    // starts out of range so the unit has to walk in first
+                    var t = TestUnit(enemyHeavy, other, u.Pos + new Vector3(a.range + 3f, 0f, 0f));
+                    t.HoldPosition();
+                    float hp0 = t.hp;
+                    Expect(u.TryUseAbility(t, out why), tag + ": order (" + why + ")");
+                    float until = Time.time + 6f;
+                    while (u.abilityUses == 0 && Time.time < until) yield return null;
+                    Expect(u.abilityUses == 1, tag + ": fired after walking into range");
+                    Expect(t.Slowed && t.hp < hp0, tag + ": target slowed and hurt");
+                    break;
+                }
+                case AbilityKind.Pounce:
+                {
+                    var t = TestUnit(enemyHeavy, other, u.Pos + new Vector3(a.range - 1f, 0f, 0f));
+                    t.HoldPosition();
+                    float hp0 = t.hp;
+                    Expect(u.TryUseAbility(t, out why), tag + ": use (" + why + ")");
+                    yield return new WaitForSeconds(a.duration + 0.3f);
+                    Expect(t.EdgeDistance(u.Pos) - u.radius < 1.5f, tag + ": landed next to the target");
+                    Expect(t.hp < hp0, tag + ": target hurt");
+                    break;
+                }
+                case AbilityKind.Stomp:
+                {
+                    var t1 = TestUnit(enemyHeavy, other, u.Pos + new Vector3(u.radius + 1f, 0f, 0f));
+                    var t2 = TestUnit(other.faction.WorkerDef, other, u.Pos + new Vector3(-u.radius - 1f, 0f, 0.5f));
+                    float h1 = t1.hp, h2 = t2.hp;
+                    Expect(u.TryUseAbility(out why), tag + ": use (" + why + ")");
+                    Expect(t1.Stunned && (t2.Stunned || !t2.alive), tag + ": nearby enemies stunned");
+                    Expect(t1.hp < h1 && (!t2.alive || t2.hp < h2), tag + ": nearby enemies hurt");
+                    yield return new WaitForSeconds(a.duration + 0.3f);
+                    Expect(!t1.alive || !t1.Stunned, tag + ": stun wears off");
+                    break;
+                }
+                case AbilityKind.Repair:
+                case AbilityKind.Mend:
+                {
+                    var f = TestUnit(p.faction.Unit(p.faction.Building(p.faction.foundry).trains[0]), p, u.Pos + new Vector3(3f, 0f, 0f));
+                    f.HoldPosition();
+                    f.hp = f.maxHp * 0.4f;
+                    float hp0 = f.hp;
+                    Expect(!u.TryUseAbility(u, out why), tag + ": can't target itself");
+                    Expect(u.TryUseAbility(f, out why), tag + ": use (" + why + ")");
+                    yield return new WaitForSeconds(Mathf.Max(a.duration, 0.5f) + 1f);
+                    Expect(u.abilityUses == 1, tag + ": used once");
+                    Expect(f.hp >= hp0 + a.amount * 0.9f, tag + ": healed " + (f.hp - hp0).ToString("0"));
+                    break;
+                }
+            }
+        }
+
+        IEnumerator TestResearch(Player p, Vector3 c)
+        {
+            var w = World.I;
+            string tag = p.faction.name + " research";
+            var bdef = p.faction.Building(p.faction.researchAt);
+            Building b = null;
+            var c0 = w.grid.WorldToCell(c + new Vector3(0f, 0f, -12f));
+            for (int r = 0; r < 12 && b == null; r++)
+                for (int dx = -r; dx <= r && b == null; dx++)
+                    for (int dz = -r; dz <= r && b == null; dz++)
+                    {
+                        var cell = new Vector2Int(c0.x + dx, c0.y + dz);
+                        if (w.grid.IsRectFree(cell.x, cell.y, bdef.size, bdef.size)) b = w.SpawnBuilding(bdef, p, cell, true);
+                    }
+            Expect(b != null, tag + ": placed a " + bdef.name);
+            if (b == null) yield break;
+            testSpawns.Add(b);
+            var unitDef = p.faction.Unit(p.faction.Building(p.faction.barracks).trains[0]);
+            var u = TestUnit(unitDef, p, c);
+            p.ore += 5000; p.flux += 5000;
+            string why;
+
+            var steps = new[] { UpgradeType.Weapons, UpgradeType.Armor, UpgradeType.Weapons };
+            foreach (var t in steps)
+            {
+                int level = p.Level(t);
+                float ore0 = p.ore;
+                Expect(b.TryResearch(t, out why), tag + ": start " + t + " " + (level + 1) + " (" + why + ")");
+                Expect(p.ore < ore0, tag + ": paid for " + t);
+                var otherLine = t == UpgradeType.Weapons ? UpgradeType.Armor : UpgradeType.Weapons;
+                Expect(!b.CanResearch(otherLine, out why) && why == "Already researching here", tag + ": one research at a time (" + why + ")");
+                float until = Time.time + 120f;
+                while (b.Researching && Time.time < until) yield return null;
+                Expect(p.Level(t) == level + 1, tag + ": " + t + " reached " + p.Level(t));
+            }
+            yield return null;
+            Expect(Mathf.Approximately(u.Damage, unitDef.damage + 2 * unitDef.weaponBonus), tag + ": " + unitDef.name + " damage " + u.Damage);
+            Expect(Mathf.Approximately(u.armor, unitDef.armor + p.faction.armor.perLevel), tag + ": " + unitDef.name + " armour " + u.armor);
+            Expect(!b.CanResearch(UpgradeType.Weapons, out why) && why == "Fully upgraded", tag + ": weapons capped (" + why + ")");
+            // a new unit gets the upgrades too
+            var fresh = TestUnit(unitDef, p, c + new Vector3(1.5f, 0f, 0f));
+            Expect(Mathf.Approximately(fresh.armor, unitDef.armor + p.faction.armor.perLevel), tag + ": new unit armour " + fresh.armor);
+            // cancelling refunds in full
+            float oreBefore = p.ore, fluxBefore = p.flux;
+            Expect(b.TryResearch(UpgradeType.Armor, out why), tag + ": start armour 2 (" + why + ")");
+            b.CancelResearch();
+            Expect(Mathf.Approximately(p.ore, oreBefore) && Mathf.Approximately(p.flux, fluxBefore) && !b.Researching && !p.researching[(int)UpgradeType.Armor], tag + ": cancel refunds");
         }
 
         /// <summary>Spawns two armies facing each other in open ground and sends them at each other. Also used by the F9 debug key.</summary>

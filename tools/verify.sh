@@ -4,6 +4,7 @@
 # 2. EditMode unit tests (Assets/Game/Tests/EditMode)
 # 3. development macOS player build
 # 4. headless smoke test of both scenarios (20 s each, 4x speed, staged battle, pause/resume): fails on any exception
+# 4b. headless ability and research test (-rts-abilitytest): fails on any exception or failed check
 # 5. with --bench: 150-a-side stress benchmark in a 1920x1080 window, High and Low tiers
 # Unity must not have this project open. Output goes to Logs/ and Builds/verify/.
 set -u
@@ -46,6 +47,17 @@ for sc in skirmish holdout; do
   echo "$sc: $ex exception lines | ${done_line:-NO COMPLETION LINE}"
   [ "$ex" = 0 ] && [ -n "$done_line" ] || { fail=1; grep -B2 -A8 "Exception" "$ROOT/Logs/verify-$sc.log" | head -30; }
 done
+
+echo "== ability and research test"
+perl -e 'alarm 180; exec @ARGV' "$PLAYER" -batchmode -nographics -logFile "$ROOT/Logs/verify-abilities.log" -rts-abilitytest > /dev/null 2>&1
+ex=$(grep -c "Exception" "$ROOT/Logs/verify-abilities.log")
+ab_line=$(grep "RTS ability test: " "$ROOT/Logs/verify-abilities.log" | tail -1)
+echo "abilities: $ex exception lines | ${ab_line:-NO COMPLETION LINE}"
+if [ "$ex" != 0 ] || ! echo "$ab_line" | grep -q "passed"; then
+  fail=1
+  grep "RTS ability test FAILED" "$ROOT/Logs/verify-abilities.log" | head -20
+  grep -B2 -A8 "Exception" "$ROOT/Logs/verify-abilities.log" | head -30
+fi
 
 if [ "${1:-}" = "--bench" ]; then
   echo "== benchmark (150 a side)"
