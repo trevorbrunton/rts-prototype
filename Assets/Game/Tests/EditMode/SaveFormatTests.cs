@@ -129,6 +129,15 @@ namespace RTS.Tests
             Assert.IsNull(FogCodec.Decode(null, 10));
         }
 
+        [Test]
+        public void FogCodecRejectsRunsThatWouldOverflowWithoutThrowing()
+        {
+            Assert.IsNull(FogCodec.Decode("1,2147483647", 14400), "pos + run overflows int");
+            Assert.IsNull(FogCodec.Decode("2147483647,1", 14400));
+            Assert.IsNull(FogCodec.Decode("100,2147483600,0", 14400));
+            Assert.IsNull(FogCodec.Decode("-1,14401", 14400), "negative run");
+        }
+
         string dir;
 
         [SetUp]
@@ -190,6 +199,75 @@ namespace RTS.Tests
             Assert.IsTrue(SaveStore.TryReadSave(out var back, out var error), error);
             Assert.AreEqual(2, back.units.Count);
             Assert.IsTrue(File.Exists(SaveStore.SavePath));
+        }
+
+        [Test]
+        public void PartialTemporaryFileIsNotOfferedOrPromoted()
+        {
+            // a write that died half way: the temporary file holds the start of a save
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(SaveStore.SavePath + ".tmp", SaveCodec.ToJson(Sample()).Substring(0, 40));
+            Assert.IsFalse(SaveStore.HasSave, "Continue is not offered for half a save");
+            Assert.IsFalse(SaveStore.TryReadSave(out _, out _));
+            Assert.IsFalse(File.Exists(SaveStore.SavePath), "the partial file is not promoted to the slot");
+            Assert.IsFalse(File.Exists(SaveStore.SavePath + ".tmp"), "the partial file is cleared");
+        }
+
+        [Test]
+        public void PartialTemporaryProgressFileIsIgnored()
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(SaveStore.ProgressPath + ".tmp", "{\"version\":1,\"miss");
+            var p = SaveStore.LoadProgress(out var error);
+            Assert.IsNull(error, "never-finished progress is not an unreadable progress file");
+            Assert.IsNull(SaveStore.ProgressNotice);
+            Assert.IsTrue(p.IsUnlocked(0));
+            Assert.IsFalse(File.Exists(SaveStore.ProgressPath));
+            Assert.IsFalse(File.Exists(SaveStore.ProgressPath + ".tmp"));
+        }
+
+        [Test]
+        public void FailedWriteLeavesNoTemporaryFile()
+        {
+            // a folder where the save file should go makes the final move fail after the temporary file is written
+            Directory.CreateDirectory(SaveStore.SavePath);
+            Assert.IsFalse(SaveStore.WriteSave(Sample(), out var error));
+            Assert.IsNotNull(error);
+            Assert.IsFalse(File.Exists(SaveStore.SavePath + ".tmp"), "the temporary file is removed");
+            Assert.IsFalse(SaveStore.HasSave);
+        }
+
+        [Test]
+        public void MissionWinKeepsTheSaveWhenProgressCantBeWritten()
+        {
+            Assert.IsTrue(SaveStore.WriteSave(Sample(), out _));   // a save of Hold the Line
+            Directory.CreateDirectory(SaveStore.ProgressPath);      // progress can't be written
+            var p = CampaignProgress.New();
+            p.RecordVictory(0, 100f, false);
+            Assert.IsFalse(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 300f, false, out var notice));
+            Assert.IsNotNull(notice, "the player is told");
+            Assert.IsTrue(SaveStore.HasSave, "the mission save is kept");
+            Assert.IsTrue(SaveStore.TryReadSave(out var back, out _));
+            Assert.AreEqual("hold_the_line", back.missionId);
+            Assert.IsTrue(p.IsCompleted(1), "the win still counts for this session");
+        }
+
+        [Test]
+        public void MissionWinClearsOnlyThatMissionsSaveOnceProgressIsWritten()
+        {
+            Assert.IsTrue(SaveStore.WriteSave(Sample(), out _));
+            var p = CampaignProgress.New();
+            p.RecordVictory(0, 100f, false);
+            Assert.IsTrue(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 300f, false, out var notice));
+            Assert.IsNull(notice);
+            Assert.IsFalse(SaveStore.HasSave, "the save of the mission just won is cleared");
+            Assert.IsTrue(SaveStore.LoadProgress(out _).IsCompleted(1));
+
+            // a save of something else stays
+            var other = Sample(); other.scenario = "Skirmish"; other.missionId = "";
+            Assert.IsTrue(SaveStore.WriteSave(other, out _));
+            Assert.IsTrue(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 250f, false, out _));
+            Assert.IsTrue(SaveStore.HasSave);
         }
 
         [Test]

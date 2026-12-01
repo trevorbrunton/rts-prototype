@@ -11,14 +11,23 @@ namespace RTS
         int scoutStep;
         float nextRescout;
         readonly List<Vector3> scoutRoute = new List<Vector3>();
+        // the last point a scout could not reach, and until when we leave it alone
+        Vector3 failedLookAt;
+        float failedLookUntil = -1f;
+
+        bool LookFailed(Vector3? p) => p.HasValue && now < failedLookUntil && Unit.Dist2D(p.Value, failedLookAt) < 6f;
 
         void Scouting()
         {
             if (scout != null)
             {
                 if (!scout.alive) scout = null;
-                else if (scoutStep < scoutRoute.Count && Unit.Dist2D(scout.Pos, scoutRoute[scoutStep]) < 5f || scout.IsIdle)
+                else if (scoutStep >= scoutRoute.Count) ReleaseScout();
+                else if (ScoutLogic.Check(Unit.Dist2D(scout.Pos, scoutRoute[scoutStep]), scout.IsIdle, 5f) is var progress && progress != ScoutProgress.Travelling)
                 {
+                    // stopped short: the point can't be reached. Remember that, so we neither send the same look
+                    // again at once nor hold the attack for it; the route goes on to its next point.
+                    if (progress == ScoutProgress.Failed) { failedLookAt = scoutRoute[scoutStep]; failedLookUntil = now + ScoutLogic.FailedLookSeconds; }
                     scoutStep++;
                     bool enough = scoutStep >= scoutRoute.Count || scoutIsSoldier || intel.baseFoundAt >= 0f && scoutStep >= 2;
                     if (enough) ReleaseScout();
@@ -55,6 +64,7 @@ namespace RTS
                 for (int i = 0; i < sites.Count; i++)
                 {
                     if (enemy.HasValue && Unit.Dist2D(sites[i], enemy.Value) > Unit.Dist2D(sites[i], homePos)) continue;
+                    if (LookFailed(sites[i])) continue;   // try another point
                     if (siteSeenAt[i] < oldest) { oldest = siteSeenAt[i]; pick = i; }
                 }
                 if (pick < 0) return;
@@ -73,7 +83,7 @@ namespace RTS
         {
             if (scout != null) return;
             var target = EnemyHome();
-            if (!target.HasValue) return;
+            if (!target.HasValue || LookFailed(target)) return;
             Unit cheapest = null;
             foreach (var u in home)
                 if (cheapest == null || u.def.ore + u.def.flux < cheapest.def.ore + cheapest.def.flux) cheapest = u;
@@ -89,6 +99,17 @@ namespace RTS
             workers.Remove(u); army.Remove(u); home.Remove(u);
             u.MoveTo(scoutRoute[0]);
             stats.scoutsSent++;
+        }
+
+        /// <summary>With no base left: forget a dead scout, and bring a worker scout back so it counts (and can build) as a worker.</summary>
+        void ScoutHome()
+        {
+            if (scout == null) return;
+            if (!scout.alive) { scout = null; return; }
+            if (scoutIsSoldier) { scout = null; return; }   // finishes its look; the all-in picks it up once idle
+            var u = scout;
+            ReleaseScout();
+            workers.Add(u);
         }
 
         void ReleaseScout()

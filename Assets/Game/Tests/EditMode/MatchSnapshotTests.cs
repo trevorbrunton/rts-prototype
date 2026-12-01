@@ -133,7 +133,9 @@ namespace RTS.Tests
             var w = BuildMatch();
             var save = RoundTrip(w);
             var trooper = save.units.Find(u => u.def == "trooper");
-            trooper.order = "Ability";                 // an order this build doesn't have
+            const string unknownOrder = "FutureOrderForCompatibilityTest";
+            Assert.IsFalse(System.Enum.IsDefined(typeof(OrderType), unknownOrder), "the test order must not exist");
+            trooper.order = unknownOrder;              // an order this build doesn't have
             save.units.Find(u => u.def == "spiner").def = "mystery_beast";
             save.buildings[0].queue.Add("mystery_beast");
             save.units.Add(new UnitSave { def = "trooper", owner = 7, x = 3, z = 3, hp = 10, order = "Idle" });

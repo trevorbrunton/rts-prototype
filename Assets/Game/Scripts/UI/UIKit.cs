@@ -120,6 +120,16 @@ namespace RTS.UI
             return rt;
         }
 
+        /// <summary>A row across the full width of its parent (less left and right insets), at a fixed height and offset from the top.</summary>
+        public static RectTransform TopRow(this RectTransform rt, float y, float height, float left = 30, float right = 30)
+        {
+            rt.anchorMin = new Vector2(0, 1); rt.anchorMax = new Vector2(1, 1);
+            rt.pivot = new Vector2(0.5f, 1);
+            rt.sizeDelta = new Vector2(-(left + right), height);
+            rt.anchoredPosition = new Vector2((left - right) * 0.5f, y);
+            return rt;
+        }
+
         public static RectTransform Stretch(this RectTransform rt, float left = 0, float right = 0, float top = 0, float bottom = 0)
         {
             rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
@@ -328,6 +338,36 @@ namespace RTS.UI
             bool fits = vh >= height;
             sr.vertical = !fits;
             if (fits) content.anchoredPosition = new Vector2(0, -(vh - height) * 0.5f);
+        }
+    }
+
+    /// <summary>
+    /// Keeps a panel's width at its design width on big screens but never wider than its parent (the safe area)
+    /// less a margin each side, so narrow touch layouts don't cut it off. Children laid out with TopRow reflow with it.
+    /// </summary>
+    public class FitWidth : MonoBehaviour
+    {
+        float max, margin;
+        RectTransform rt, parent;
+
+        public static float Width(float max, float available, float margin) => Mathf.Max(0f, Mathf.Min(max, available - 2f * margin));
+
+        public FitWidth Init(float maxWidth, float sideMargin)
+        {
+            max = maxWidth; margin = sideMargin;
+            rt = (RectTransform)transform; parent = (RectTransform)transform.parent;
+            Apply();
+            return this;
+        }
+
+        void OnEnable() => Apply();
+        void LateUpdate() => Apply();
+
+        void Apply()
+        {
+            if (rt == null || parent == null) return;
+            float w = Width(max, parent.rect.width, margin);
+            if (w > 0f && !Mathf.Approximately(rt.sizeDelta.x, w)) rt.sizeDelta = new Vector2(w, rt.sizeDelta.y);
         }
     }
 

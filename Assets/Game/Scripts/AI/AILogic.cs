@@ -137,6 +137,16 @@ namespace RTS
             return workers >= bases * p.workersPerBase * 0.85f || ore >= p.expandOreBank;
         }
 
+        /// <summary>
+        /// Keeping ore back for a new base: while waiting to set off, and for the whole trip until the HQ is placed,
+        /// whether or not it is affordable right now (spending would make it unaffordable on arrival).
+        /// </summary>
+        public static bool SavingForBase(bool tripActive, bool waitingToSetOff) => tripActive || waitingToSetOff;
+
+        /// <summary>While saving, production spends only what is over the HQ's price, unless the base is under attack.</summary>
+        public static bool MaySpend(bool saving, bool threat, float ore, float cost, float hqOre) =>
+            !saving || threat || ore - cost >= hqOre;
+
         /// <summary>Index of the nearest free site that is closer to home than to the enemy, or -1.</summary>
         public static int ChooseSite(IReadOnlyList<Vector3> sites, IReadOnlyList<bool> free, Vector3 home, Vector3? enemy)
         {

@@ -138,7 +138,8 @@ namespace RTS
             int pos = 0; byte cur = 0;
             foreach (var part in data.Split(','))
             {
-                if (!int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out int run) || run < 0 || pos + run > length) return null;
+                // run > length - pos, not pos + run > length: the sum can overflow and pass the check
+                if (!int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out int run) || run < 0 || run > length - pos) return null;
                 if (cur == 1) for (int i = 0; i < run; i++) mask[pos + i] = 1;
                 pos += run;
                 cur ^= 1;
@@ -170,33 +171,69 @@ namespace RTS
         /// <summary>One-line notice for the player when progress had to be reset (null otherwise).</summary>
         public static string ProgressNotice { get; private set; }
 
-        /// <summary>Whether the slot holds a save (or a finished temporary write to recover). Cached; updated on write, read and delete.</summary>
-        public static bool HasSave => hasSave ??= File.Exists(SavePath) || File.Exists(SavePath + ".tmp");
+        /// <summary>
+        /// Whether the slot holds a save (or a finished temporary write, which is promoted). Cached; updated on write,
+        /// read and delete.
+        /// </summary>
+        public static bool HasSave
+        {
+            get
+            {
+                if (hasSave == null)
+                {
+                    try { RecoverTemporary(SavePath, IsCompleteSave); }
+                    catch (Exception e) { Debug.LogWarning("RTS: could not recover the temporary save: " + e.Message); }
+                    hasSave = File.Exists(SavePath);
+                }
+                return hasSave.Value;
+            }
+        }
+
+        static bool IsCompleteSave(string text) => SaveCodec.TryParse(text, out _, out _);
+        static bool IsCompleteProgress(string text) { CampaignProgress.FromJson(text, out var error); return error == null; }
 
         /// <summary>
         /// Writes a temporary file, then swaps it in with File.Replace (or a move when there is no old file),
-        /// so a crash mid-write leaves the old file or the new one, never half of one.
+        /// so a crash mid-write leaves the old file or the new one, never half of one. A write that fails
+        /// here removes its temporary file, so nothing half-written is left to be recovered later.
         /// </summary>
         static bool WriteAtomically(string path, string text, out string error)
         {
             error = null;
+            string tmp = path + ".tmp";
             try
             {
                 System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path));
-                string tmp = path + ".tmp";
                 File.WriteAllText(tmp, text);
                 if (File.Exists(path)) File.Replace(tmp, path, null);
                 else File.Move(tmp, path);
                 return true;
             }
-            catch (Exception e) { error = e.Message; return false; }
+            catch (Exception e)
+            {
+                error = e.Message;
+                try { if (File.Exists(tmp)) File.Delete(tmp); }
+                catch (Exception e2) { Debug.LogWarning("RTS: could not remove the temporary file " + tmp + ": " + e2.Message); }
+                return false;
+            }
         }
 
-        /// <summary>Reads a file, first promoting a finished temporary file left by an interrupted write. Null if neither exists.</summary>
-        static string ReadRecovering(string path)
+        /// <summary>
+        /// When only a temporary file is left (a crash between writing it and swapping it in), promotes it if it is a
+        /// complete file by <paramref name="isComplete"/>, otherwise deletes it: it is the remains of a write that never finished.
+        /// </summary>
+        static void RecoverTemporary(string path, Func<string, bool> isComplete)
         {
             string tmp = path + ".tmp";
-            if (!File.Exists(path) && File.Exists(tmp)) File.Move(tmp, path);
+            if (File.Exists(path) || !File.Exists(tmp)) return;
+            if (isComplete(File.ReadAllText(tmp))) File.Move(tmp, path);
+            else File.Delete(tmp);
+        }
+
+        /// <summary>Reads a file, first recovering a temporary file left by an interrupted write. Null if there is none.</summary>
+        static string ReadRecovering(string path, Func<string, bool> isComplete)
+        {
+            RecoverTemporary(path, isComplete);
             return File.Exists(path) ? File.ReadAllText(path) : null;
         }
 
@@ -211,7 +248,7 @@ namespace RTS
         {
             s = null;
             string text;
-            try { text = ReadRecovering(SavePath); }
+            try { text = ReadRecovering(SavePath, IsCompleteSave); }
             catch (Exception e) { error = "The saved game could not be opened (" + e.Message + ")."; return false; }
             hasSave = text != null;
             if (text == null) { error = "There is no saved game."; return false; }
@@ -242,7 +279,7 @@ namespace RTS
             error = null;
             ProgressNotice = null;
             string text = null;
-            try { text = ReadRecovering(ProgressPath); }
+            try { text = ReadRecovering(ProgressPath, IsCompleteProgress); }
             catch (Exception e) { error = e.Message; }
             if (text == null && error == null) return CampaignProgress.New();
             var p = error == null ? CampaignProgress.FromJson(text, out error) : CampaignProgress.New();
@@ -260,6 +297,25 @@ namespace RTS
             if (WriteAtomically(ProgressPath, p.ToJson(), out var error)) return true;
             Debug.LogWarning("RTS: could not save campaign progress: " + error);
             return false;
+        }
+
+        /// <summary>
+        /// Records a mission win and writes progress. Only once progress is on disk is a save of that mission
+        /// cleared; if progress can't be written the save is kept (so the win isn't lost twice) and
+        /// <paramref name="notice"/> tells the player. Returns whether progress was written.
+        /// </summary>
+        public static bool CommitMissionWin(CampaignProgress p, int index, string missionId, float time, bool bonus, out string notice)
+        {
+            notice = null;
+            p.RecordVictory(index, time, bonus);
+            if (!SaveProgress(p))
+            {
+                notice = "Campaign progress couldn't be saved, so your mission save was kept. Continue it and win again to record the victory.";
+                return false;
+            }
+            // a save of the mission just won has served its purpose; a save of anything else stays
+            if (TryReadSave(out var slot, out _) && slot.scenario == nameof(ScenarioId.Campaign) && slot.missionId == missionId) DeleteSave();
+            return true;
         }
     }
 }

@@ -253,17 +253,15 @@ namespace RTS
         void FinishMission()
         {
             var w = World.I;
+            string detail = mission.Detail;
             if (mission.Won)
             {
                 float best = Progress.BestTime(mission.index);
                 mission.newBest = best < 0f || w.elapsed < best;
-                Progress.RecordVictory(mission.index, w.elapsed, mission.BonusEarned);
-                SaveStore.SaveProgress(Progress);
-                // a save of the mission just won has served its purpose; a save of anything else stays
-                if (SaveStore.TryReadSave(out var slot, out _) && slot.scenario == nameof(ScenarioId.Campaign) && slot.missionId == mission.def.id)
-                    SaveStore.DeleteSave();
+                if (!SaveStore.CommitMissionWin(Progress, mission.index, mission.def.id, w.elapsed, mission.BonusEarned, out var notice))
+                    detail += "\n<color=#ff8a80>" + notice + "</color>";
             }
-            End(mission.Won, mission.Detail);
+            End(mission.Won, detail);
         }
 
         void Update()
