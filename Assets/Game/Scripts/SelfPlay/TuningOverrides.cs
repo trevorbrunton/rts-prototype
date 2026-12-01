@@ -15,6 +15,9 @@ namespace RTS
     /// Only numbers and switches (0/1) can be changed. Unknown keys are refused, never ignored.
     /// Accepted tweaks are written back into Defs.cs and AIProfile.cs by hand; this is for trying them.
     /// </summary>
+    /// <summary>Which profile lines ApplyToProfile takes: ai.* (Shared), slotN.* (Slot) or both, in file order (All).</summary>
+    public enum TuningScope { All, Shared, Slot }
+
     public static class TuningOverrides
     {
         public struct Override
@@ -68,14 +71,15 @@ namespace RTS
         }
 
         /// <summary>Changes one computer player's profile: ai.&lt;its difficulty&gt;, ai.all and slot&lt;n&gt; keys, in file order.</summary>
-        public static void ApplyToProfile(AIProfile p, int slot, List<Override> list)
+        public static void ApplyToProfile(AIProfile p, int slot, List<Override> list, TuningScope scope = TuningScope.All)
         {
             string diff = "ai." + p.difficulty.ToString().ToLowerInvariant() + ".", slotKey = "slot" + slot + ".";
             foreach (var o in list)
             {
-                string field = o.key.StartsWith(diff) ? o.key.Substring(diff.Length)
-                             : o.key.StartsWith("ai.all.") ? o.key.Substring(7)
-                             : o.key.StartsWith(slotKey) ? o.key.Substring(slotKey.Length) : null;
+                bool shared = scope != TuningScope.Slot, slotted = scope != TuningScope.Shared;
+                string field = shared && o.key.StartsWith(diff) ? o.key.Substring(diff.Length)
+                             : shared && o.key.StartsWith("ai.all.") ? o.key.Substring(7)
+                             : slotted && o.key.StartsWith(slotKey) ? o.key.Substring(slotKey.Length) : null;
                 if (field == null) continue;
                 Set(p, ProfileField(field, o.key), o, null);
             }

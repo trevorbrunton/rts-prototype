@@ -148,8 +148,6 @@ def _check_change(key, value, cat, phase):
         base = "ai.normal." + key[6:]
         if base not in cat:
             return f"{key}: unknown key"
-        if value < 0:
-            return f"{key}: out of range (negative)"
         t = cat.types.get(base)
         if t == "bool" and value not in (0, 1):
             return f"{key}: a switch takes 0 or 1"

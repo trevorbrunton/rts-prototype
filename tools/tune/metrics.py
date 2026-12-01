@@ -50,6 +50,15 @@ def order_holds(order, threshold=MIN_ORDER_RATE):
     return all(v >= threshold for v in order.values())
 
 
+ORDER_TOLERANCE = 0.05     # a tweak may leave a cross-difficulty rate at most this much below min(60%, baseline)
+
+
+def order_kept(order, base_order, tolerance=ORDER_TOLERANCE):
+    """The difficulty order is no worse than the baseline's: each pairing at least min(60%, baseline) - tolerance.
+    (order_holds is the absolute stop criterion; a tweak is judged against where the game already is.)"""
+    return bool(order) and all(v >= min(MIN_ORDER_RATE, base_order.get(k, MIN_ORDER_RATE)) - tolerance for k, v in order.items())
+
+
 def slot_rate(matches, side="p1"):
     ms = [m for m in matches if m.d0 == m.d1]
     return sum(score_for(m, side) for m in ms) / len(ms) if ms else None

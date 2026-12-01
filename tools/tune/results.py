@@ -22,6 +22,7 @@ class Match:
     f1: str
     var: dict = field(default_factory=dict)
     sides: dict = field(default_factory=dict)
+    exceptions: int = 0   # exceptions logged during the match (a tweak that breaks the game must not count)
 
     @property
     def key(self):
@@ -39,7 +40,8 @@ def parse(line):
     return Match(seed=int(head["seed"]), winner=head["winner"], reason=head.get("reason", ""),
                  time=selfplay_report.num(head.get("time")),
                  d0=sides["p0"]["difficulty"], d1=sides["p1"]["difficulty"],
-                 f0=sides["p0"]["faction"], f1=sides["p1"]["faction"], var=var, sides=sides)
+                 f0=sides["p0"]["faction"], f1=sides["p1"]["faction"], var=var, sides=sides,
+                 exceptions=int(selfplay_report.num(head.get("exceptions"))))
 
 
 def read_lines(lines):

@@ -329,13 +329,17 @@ namespace RTS
             yield return null;
         }
 
-        /// <summary>One slot's profile for a self-play match: difficulty, then tuning, then the opening and the personality.</summary>
+        /// <summary>
+        /// One slot's profile for a self-play match: difficulty, shared tuning (ai.*), the opening and the personality,
+        /// then this slot's own lines (slotN.*) last, so an exploit build or a head-to-head tweak plays as written.
+        /// </summary>
         static AIProfile MatchProfile(Difficulty d, int slot, AIMatch m, MatchVariation v)
         {
             var p = AIProfile.For(d);
-            if (m.tuning != null) TuningOverrides.ApplyToProfile(p, slot, m.tuning);
+            if (m.tuning != null) TuningOverrides.ApplyToProfile(p, slot, m.tuning, TuningScope.Shared);
             BuildOrderPool.Apply(p, v.buildOrder[slot]);
             v.personality[slot].Apply(p);
+            if (m.tuning != null) TuningOverrides.ApplyToProfile(p, slot, m.tuning, TuningScope.Slot);
             return p;
         }
 

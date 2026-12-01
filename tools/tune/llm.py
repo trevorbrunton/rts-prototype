@@ -82,9 +82,14 @@ class ClaudeCLIProvider(Provider):
     def __init__(self, model="opus", binary="claude"):
         self.model, self.binary = model, binary
 
-    def command(self, schema, max_usd=None):
+    def command(self, schema, max_usd=None, system=None):
+        # isolated: no tools that run commands, no MCP servers, skills or slash commands, no project or user
+        # settings, nothing saved; the system text goes in as the system prompt
         cmd = [self.binary, "-p", "--output-format", "json", "--json-schema", json.dumps(schema),
-               "--model", self.model, "--restricted"]
+               "--model", self.model, "--restricted", "--strict-mcp-config", "--setting-sources", "project",
+               "--disable-slash-commands", "--no-session-persistence"]
+        if system:
+            cmd += ["--system-prompt", system]
         if max_usd is not None:
             cmd += ["--max-budget-usd", f"{max_usd:.2f}"]
         return cmd
@@ -104,10 +109,11 @@ class ClaudeCLIProvider(Provider):
     def _call(self, system, user, schema, limit=None):
         # run from an empty folder so no project instructions are picked up
         with tempfile.TemporaryDirectory() as d:
-            r = subprocess.run(self.command(schema, limit), input=system + "\n\n" + user, capture_output=True, text=True, cwd=d, timeout=1800)
-        if r.returncode != 0 and not r.stdout.strip():
-            raise RuntimeError(f"claude -p exited {r.returncode}: {r.stderr[:500]}")
-        return self.read_reply(r.stdout)
+            r = subprocess.run(self.command(schema, limit, system), input=user, capture_output=True, text=True, cwd=d, timeout=1800)
+        try:
+            return self.read_reply(r.stdout)
+        except (json.JSONDecodeError, ValueError):
+            raise CallFailed(f"claude -p exited {r.returncode} without a readable reply: {(r.stderr or r.stdout)[:500]}")
 
 
 class AnthropicProvider(Provider):

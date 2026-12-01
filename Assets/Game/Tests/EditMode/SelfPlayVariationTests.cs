@@ -339,6 +339,19 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void SlotOverridesCanBeAppliedApartFromSharedOnes()
+        {
+            // self-play applies shared ai.* lines, then the opening and personality, then slot lines last, so an
+            // exploit build is played as written
+            var t = TuningOverrides.Parse("ai.normal.firstAttackTime=200\nslot0.firstAttackTime=90\nslot0.harass=1");
+            var shared = AIProfile.For(Difficulty.Normal); TuningOverrides.ApplyToProfile(shared, 0, t, TuningScope.Shared);
+            Assert.AreEqual(200f, shared.firstAttackTime); Assert.IsFalse(shared.harass);
+            BuildOrderPool.Apply(shared, System.Array.IndexOf(BuildOrderPool.Names, "turtle"));
+            TuningOverrides.ApplyToProfile(shared, 0, t, TuningScope.Slot);
+            Assert.AreEqual(90f, shared.firstAttackTime); Assert.IsTrue(shared.harass);
+        }
+
+        [Test]
         public void CatalogListsEveryTunableNumberOnce()
         {
             var lines = TuningOverrides.Catalog();

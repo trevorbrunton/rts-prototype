@@ -349,12 +349,103 @@ class LoopTest(unittest.TestCase):
             cfg = loop.RoundConfig(round=1, phase="balance", proposals=2, screen_matches=40, confirm=2, confirm_matches=20, out_dir=d)
             res = loop.run_round(cfg, FakeProvider(reply), runner, CATALOG, accepted_text="", log=lambda *_: None)
         self.assertEqual([p["id"] for p in res["accepted"]], ["good"])
-        self.assertIn("boom", json.dumps(res["rejected"]))
+        self.assertIn("boom", json.dumps(res["failed"]))
+
+    def h2h_runner(self, slot0_wins=0.8, key="slot0.", order_normal_easy=1.0, exceptions_for=None):
+        """A fake game for head-to-head rounds: slot 0 wins slot0_wins of its matches when its tuning contains key."""
+        def run(jobs, tuning_text, perturb):
+            self.runs += 1
+            out = []
+            # only a slot-0 line favours slot 0; the same change for everyone leaves the fake game as it was
+            tweaked = bool(tuning_text) and any(l.startswith("slot0.") and key in l for l in tuning_text.splitlines())
+            names = ["compact", "drift", "seamkin"]
+            for j in jobs:
+                for i in range(j.count):
+                    seed = j.seed + i
+                    f0, f1 = (j.f1, j.f0) if (j.seed - 1000 + i) % 2 else (j.f0, j.f1)
+                    if j.d0 != j.d1:
+                        rank = {"easy": 0, "normal": 1, "hard": 2}
+                        hi = "p0" if rank[j.d0] > rank[j.d1] else "p1"
+                        upset = {j.d0, j.d1} == {"normal", "easy"} and (seed % 100) / 100 >= order_normal_easy
+                        winner = ("p1" if hi == "p0" else "p0") if upset else hi
+                    else:
+                        winner = "p0" if (tweaked and (seed % 10) < slot0_wins * 10) or (not tweaked and seed % 2) else "p1"
+                    m = match(seed, winner, j.d0, names[f0], j.d1, names[f1])
+                    if exceptions_for and tuning_text and exceptions_for in tuning_text:
+                        m.exceptions = 1
+                    out.append(m)
+            return out
+        return run
+
+    def test_a_failed_model_call_still_writes_the_baseline_report(self):
+        self.runs = 0
+
+        class Broken(llm.Provider):
+            name = "broken"
+
+            def _call(self, system, user, schema):
+                raise llm.CallFailed("budget hit", cost=0.7)
+        with tempfile.TemporaryDirectory() as d:
+            cfg = loop.RoundConfig(round=2, phase="balance", proposals=3, screen_matches=40, confirm=1, confirm_matches=20, out_dir=d)
+            res = loop.run_round(cfg, Broken(), self.fake_runner, CATALOG, log=lambda *_: None)
+            self.assertIn("budget hit", res["error"])
+            self.assertAlmostEqual(res["llm_cost"], 0.7)
+            self.assertIn("budget hit", read(os.path.join(d, "round-2.md")))
+            self.assertIn("compact", read(os.path.join(d, "round-2.md")))
+
+    def test_exploit_round_records_real_exploits_and_tells_the_next_prompt(self):
+        self.runs = 0
+        reply = {"proposals": [{"id": "rush", "rationale": "", "changes": [{"key": "slot0.firstAttackTime", "value": 90}]}]}
+        cat = CATALOG + "ai.normal.firstAttackTime=260.0  # float\n"
+        with tempfile.TemporaryDirectory() as d:
+            cfg = loop.RoundConfig(round=5, phase="exploit", proposals=1, screen_matches=40, confirm=1, confirm_matches=20, out_dir=d)
+            res = loop.run_round(cfg, FakeProvider(reply), self.h2h_runner(0.8, "slot0.firstAttackTime"), cat, log=lambda *_: None)
+            self.assertEqual(res["accepted"], [])
+            ex = loop.load_exploits(d)
+            self.assertEqual(list(ex), ["r5-rush"])
+            self.assertGreater(ex["r5-rush"]["rate"], 0.7)
+            self.assertFalse(res["stop"]["exploits"])
+            h = loop.history_from(d)
+            self.assertIn("exploit", h[0]["verdict"])
+            self.assertNotIn("not significant", h[0]["verdict"])
+
+    def test_known_exploits_are_measured_again_each_round(self):
+        self.runs = 0
+        with tempfile.TemporaryDirectory() as d:
+            loop.save_exploits(d, {"r5-rush": {"rate": 0.9, "round": 5, "changes": [{"key": "slot0.firstAttackTime", "value": 90}]}})
+            reply = {"proposals": []}
+            cfg = loop.RoundConfig(round=6, phase="balance", proposals=1, screen_matches=40, confirm=1, confirm_matches=20, out_dir=d)
+            # the exploit no longer works: slot0 tuning makes no difference in this fake game
+            loop.run_round(cfg, FakeProvider(reply), self.h2h_runner(0.8, "no-such-key"), CATALOG, log=lambda *_: None)
+            ex = loop.load_exploits(d)
+            self.assertLess(ex["r5-rush"]["rate"], 0.7)
+            self.assertEqual(ex["r5-rush"]["round"], 6)
+
+    def test_ai_round_accepts_a_better_ai_even_if_the_order_was_already_borderline(self):
+        self.runs = 0
+        reply = {"proposals": [{"id": "sharper", "rationale": "", "changes": [{"key": "ai.normal.attackPowerRatio", "value": 1.1}]}]}
+        with tempfile.TemporaryDirectory() as d:
+            cfg = loop.RoundConfig(round=3, phase="ai", proposals=1, screen_matches=40, confirm=1, confirm_matches=20, out_dir=d)
+            # Normal beats Easy only 55%: below the 60% stop line, but the tweak doesn't make it worse
+            res = loop.run_round(cfg, FakeProvider(reply), self.h2h_runner(0.8, "attackPowerRatio", order_normal_easy=0.55), CATALOG, log=lambda *_: None)
+            self.assertEqual([p["id"] for p in res["accepted"]], ["sharper"], res["confirms"])
+            self.assertIn("ai.normal.attackPowerRatio = 1.1", read(os.path.join(d, "accepted.tuning")))
+
+    def test_a_tweak_that_throws_exceptions_is_not_accepted(self):
+        self.runs = 0
+        reply = {"proposals": [{"id": "sharper", "rationale": "", "changes": [{"key": "ai.normal.attackPowerRatio", "value": 1.1}]}]}
+        with tempfile.TemporaryDirectory() as d:
+            cfg = loop.RoundConfig(round=3, phase="ai", proposals=1, screen_matches=40, confirm=1, confirm_matches=20, out_dir=d)
+            res = loop.run_round(cfg, FakeProvider(reply), self.h2h_runner(0.8, "attackPowerRatio", exceptions_for="attackPowerRatio"), CATALOG, log=lambda *_: None)
+            self.assertEqual(res["accepted"], [])
+            self.assertIn("exceptions", json.dumps(res))
 
     def test_dry_run_estimates_without_running(self):
         cfg = loop.RoundConfig(round=1, phase="balance", proposals=20, screen_matches=40, confirm=3, confirm_matches=20, out_dir="/tmp", perturb="eval", budget=6.0)
         est = loop.estimate(cfg, seconds_per_match=4.8, parallel=8)
         self.assertEqual(est["matches"], 360 + 42 + 20 * 42 + 3 * 360 + 360)
+        ai = loop.estimate(loop.RoundConfig(round=3, phase="ai", proposals=20, screen_matches=40, confirm=3, confirm_matches=20))
+        self.assertEqual(ai["matches"], 360 + 3 * 42 + 20 * 42 + 3 * 120 + 3 * 120 + 3 * 360 + 360)
         self.assertGreater(est["hours"], 1.0)
 
 

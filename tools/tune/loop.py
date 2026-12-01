@@ -33,6 +33,7 @@ class GameRunner:
     def __init__(self, player, log_root, parallel=6, timeout=1800):
         self.player, self.log_root, self.parallel, self.timeout = player, log_root, parallel, timeout
         self.runs = 0
+        self.shortfalls = []   # "runNNN job: got of planned", for the round report
         self.stamp = time.strftime("%Y%m%d-%H%M%S")
 
     def __call__(self, jobs, tuning_text, perturb):
@@ -73,11 +74,17 @@ class GameRunner:
         if short:
             with open(os.path.join(d, "incomplete.txt"), "w") as f:
                 f.write("\n".join(short) + "\n")
+            self.shortfalls += [f"run{self.runs:03d} {x}" for x in short]
         return out
 
 
 def catalog(player, out_path):
-    subprocess.run([player, "-batchmode", "-nographics", "-logFile", out_path + ".log", "-rts-tuning-catalog", out_path], timeout=300)
+    """The player's list of tunable keys. A stale file is removed first, so a failed player can't feed an old list."""
+    if os.path.exists(out_path):
+        os.remove(out_path)
+    r = subprocess.run([player, "-batchmode", "-nographics", "-logFile", out_path + ".log", "-rts-tuning-catalog", out_path], timeout=300)
+    if r.returncode != 0 or not os.path.exists(out_path):
+        raise RuntimeError(f"the player could not write the tuning catalogue (exit {r.returncode}, see {out_path}.log)")
     with open(out_path) as f:
         return f.read()
 
@@ -104,6 +111,10 @@ def judge_balance(base, new, target, direction):
             "faction": sn.faction, "order": sn.order, "target": target}
 
 
+def exceptions_in(matches):
+    return sum(1 for m in matches if getattr(m, "exceptions", 0))
+
+
 def enough_pairs(got, planned, share=0.95):
     """A confirm only counts if nearly every planned match finished in both runs (crashes would bias it)."""
     return planned > 0 and got >= share * planned
@@ -126,58 +137,98 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
     catalog_text = proposals.apply_accepted(catalog_text, accepted_text)   # the numbers really in force
     cat = proposals.parse_catalog(catalog_text)
     base_tuning = accepted_text.strip() or None
+    rejected, failed = [], []     # refused before playing; failed while playing
 
     def with_base(text):
         return "\n".join(t for t in (accepted_text.strip(), text) if t) or None
 
-    log(f"round {cfg.round} ({phase}): baseline, {plan.count(plan.full(cfg.confirm_matches))} matches")
-    base_full = runner(plan.full(cfg.confirm_matches), base_tuning, cfg.perturb)
-    base_sum = metrics.Summary.of(base_full, exploits=load_exploits(cfg.out_dir))
-    report = render_summary(base_sum) + ("\n\n" + extra_report if extra_report else "")
-
-    log(f"asking {provider.name} for {cfg.proposals} proposals (budget ${budget.left:.2f})")
-    raw = provider.ask(proposals.SYSTEM, proposals.prompt(phase, report, catalog_text, history or [], cfg.proposals, accepted_text),
-                       proposals.SCHEMA, budget)
-    ok, rejected = proposals.validate(raw, cat, phase)
-    ok = ok[:cfg.proposals]
-    log(f"{len(ok)} proposals to screen, {len(rejected)} refused")
-
-    target, direction = worst_faction(base_sum)
-    screens = {}
-    base_screens = {}
     def guarded(p, what, fn):
-        """A run the game refuses (e.g. a key or value it won't take) rejects that proposal, not the round."""
+        """A run the game refuses (e.g. a key or value it won't take) drops that proposal, not the round."""
         try:
             return fn()
         except RuntimeError as e:
-            rejected.append((p["id"], f"{what} failed: {e}"))
+            failed.append((p["id"], f"{what}: {e}"))
             log(f"  {p['id']}: {what} failed: {e}")
             return None
 
+    log(f"round {cfg.round} ({phase}): baseline, {plan.count(plan.full(cfg.confirm_matches))} matches")
+    base_full = runner(plan.full(cfg.confirm_matches), base_tuning, cfg.perturb)
+    remeasured = remeasure_exploits(cfg, runner, accepted_text, log)
+    base_sum = metrics.Summary.of(base_full, exploits=exploit_rates(cfg.out_dir))
+    report = render_summary(base_sum) + ("\n\n" + extra_report if extra_report else "")
+    target, direction = worst_faction(base_sum)
+    screens, confirms, accepted, found, combined, error = {}, {}, [], {}, None, None
+    ok = []
+
+    def finish():
+        os.makedirs(cfg.out_dir, exist_ok=True)
+        new_accepted = accepted_text.strip()
+        if accepted:
+            block = f"# round {cfg.round} ({phase})\n" + "\n".join(proposals.to_tuning(p) for p in accepted)
+            new_accepted = (new_accepted + "\n\n" + block).strip()
+        with open(os.path.join(cfg.out_dir, "accepted.tuning"), "w") as f:
+            f.write(new_accepted + "\n" if new_accepted else "")
+        if found:
+            save_exploits(cfg.out_dir, found)
+        out = {"config": asdict(cfg), "provider": provider.name, "llm_cost": round(budget.spent, 4), "llm_calls": budget.calls,
+               "minutes": round((time.time() - started) / 60, 1), "error": error,
+               "baseline": asdict(base_sum), "target": target, "proposals": ok, "rejected": rejected, "failed": failed,
+               "screens": screens, "confirms": confirms, "accepted": accepted, "combined": combined,
+               "exploits": {k: v["rate"] for k, v in found.items()}, "remeasured": remeasured,
+               "incomplete": list(getattr(runner, "shortfalls", [])),
+               "stop": metrics.stop_check(metrics.Summary.of(base_full, exploits=exploit_rates(cfg.out_dir)))}
+        with open(os.path.join(cfg.out_dir, f"round-{cfg.round}.json"), "w") as f:
+            json.dump(out, f, indent=1, sort_keys=True, default=str)
+        with open(os.path.join(cfg.out_dir, f"round-{cfg.round}.md"), "w") as f:
+            f.write(render_round(out))
+        return out
+
+    log(f"asking {provider.name} for {cfg.proposals} proposals (budget ${budget.left:.2f})")
+    try:
+        raw = provider.ask(proposals.SYSTEM, proposals.prompt(phase, report, catalog_text, history or [], cfg.proposals, accepted_text),
+                           proposals.SCHEMA, budget)
+        ok, rejected = proposals.validate(raw, cat, phase)
+    except Exception as e:   # a failed or refused call, budget, unreadable reply: keep the baseline, report, stop
+        error = f"model call failed: {e}"
+        log(error)
+        return finish()
+    ok = ok[:cfg.proposals]
+    log(f"{len(ok)} proposals to screen, {len(rejected)} refused")
+
+    base_screens = {}
+    slot = 0 if phase in ("ai", "exploit") else None
     for p in list(ok):
         diff = proposals.difficulty_of(p)
         jobs = plan.screen(phase, cfg.screen_matches, diff)
         if diff not in base_screens:
             base_screens[diff] = runner(jobs, base_tuning, cfg.perturb)
-        slot = 0 if phase in ("ai", "exploit") else None
         new = guarded(p, "screen", lambda: runner(jobs, with_base(proposals.to_tuning(p, slot)), cfg.perturb))
         if new is None:
             ok.remove(p)
             continue
         j = judge_balance(base_screens[diff], new, target, direction) if phase == "balance" else judge_head_to_head(base_screens[diff], new)
+        why = []
+        if exceptions_in(new):
+            why.append(f"exceptions in {exceptions_in(new)} matches")
+        if len(new) < 0.95 * plan.count(jobs):
+            why.append(f"only {len(new)} of {plan.count(jobs)} matches finished")
+        if why:
+            j["gain"], j["why"] = min(j["gain"], 0.0), why
         screens[p["id"]] = j
-        log(f"  screened {p['id']}: gain {j['gain']:+.3f}")
+        log(f"  screened {p['id']}: gain {j['gain']:+.3f}{' (' + '; '.join(why) + ')' if why else ''}")
 
     ranked = sorted((p for p in ok if screens[p["id"]]["gain"] > 0), key=lambda p: -screens[p["id"]]["gain"])
-    confirms, accepted, exploits = {}, [], {}
     for p in ranked[:cfg.confirm]:
+        why = []
         if phase == "balance":
             new = guarded(p, "confirm", lambda: runner(plan.full(cfg.confirm_matches), with_base(proposals.to_tuning(p)), cfg.perturb))
             if new is None:
                 continue
             j = judge_balance(base_full, new, target, direction)
-            j["passes"] = j["gain"] > 0 and j["toward_half"] > 0 and j["p"] < SIGNIFICANCE and metrics.order_holds(j["order"]) and \
-                enough_pairs(j["pairs"], sum(1 for m in base_full if m.d0 == m.d1 and metrics.outcome_for_faction(m, target) is not None))
+            planned = sum(1 for m in base_full if m.d0 == m.d1 and metrics.outcome_for_faction(m, target) is not None)
+            checks = [(j["gain"] > 0, "balance no better"), (j["toward_half"] > 0, f"the {target} did not move toward 50%"),
+                      (j["p"] < SIGNIFICANCE, f"p = {j['p']:.3f}"), (metrics.order_kept(j["order"], base_sum.order), "difficulty order worse"),
+                      (enough_pairs(j["pairs"], planned), f"only {j['pairs']} of {planned} pairs"), (not exceptions_in(new), f"exceptions in {exceptions_in(new)} matches")]
         else:
             diff = proposals.difficulty_of(p)
             jobs = plan.screen(phase, cfg.screen_matches * 3, diff, confirm=True)
@@ -188,26 +239,32 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
             if new is None:
                 continue
             j = judge_head_to_head(base_screens[key], new)
-            if not enough_pairs(j["pairs"], plan.count(jobs)):
-                j["gain"] = min(j["gain"], 0.0)   # too many matches missing to trust it
-            if phase == "ai" and not (j["gain"] > 0 and j["p"] < SIGNIFICANCE):
-                j["passes"] = False
-            elif phase == "ai":
-                # better head to head, and applied to everyone the difficulty order and balance still hold
-                full_new = guarded(p, "full check", lambda: runner(plan.full(cfg.confirm_matches), with_base(proposals.to_tuning(p)), cfg.perturb)) or []
-                s = metrics.Summary.of(full_new)
-                j.update(order=s.order, faction=s.faction)
-                j["passes"] = bool(full_new) and j["gain"] > 0 and j["p"] < SIGNIFICANCE and metrics.order_holds(s.order) and \
-                    metrics.balance_loss(s.faction) <= metrics.balance_loss(base_sum.faction) + 0.01
+            checks = [(enough_pairs(j["pairs"], plan.count(jobs)), f"only {j['pairs']} of {plan.count(jobs)} pairs"),
+                      (not exceptions_in(new), f"exceptions in {exceptions_in(new)} matches")]
+            if phase == "exploit":
+                trusted = all(c for c, _ in checks)
+                if trusted and j["rate"] > 0.5:
+                    found[f"r{cfg.round}-{p['id']}"] = {"rate": j["rate"], "round": cfg.round, "changes": p["changes"]}
+                j["exploit"] = trusted and j["rate"] > metrics.MAX_EXPLOIT_RATE
+                checks.append((False, "exploits are recorded, not accepted"))
             else:
-                exploits[p["id"]] = j["rate"]
-                j["passes"] = False   # exploits are found, not accepted
+                checks += [(j["gain"] > 0, "no better head to head"), (j["p"] < SIGNIFICANCE, f"p = {j['p']:.3f}")]
+                if all(c for c, _ in checks):
+                    # better head to head; applied to everyone, the difficulty order and balance must not get worse
+                    full_new = guarded(p, "full check", lambda: runner(plan.full(cfg.confirm_matches), with_base(proposals.to_tuning(p)), cfg.perturb)) or []
+                    s = metrics.Summary.of(full_new)
+                    j.update(order=s.order, faction=s.faction)
+                    checks += [(len(full_new) >= 0.95 * plan.count(plan.full(cfg.confirm_matches)), "full check incomplete"),
+                               (metrics.order_kept(s.order, base_sum.order), "difficulty order worse"),
+                               (metrics.balance_loss(s.faction) <= metrics.balance_loss(base_sum.faction) + 0.01, "balance worse"),
+                               (not exceptions_in(full_new), "exceptions in the full check")]
+        why = [reason for passed, reason in checks if not passed]
+        j["passes"], j["why"] = not why, why
         confirms[p["id"]] = j
-        log(f"  confirmed {p['id']}: gain {j['gain']:+.3f} p={j['p']:.3f} {'PASS' if j['passes'] else 'no'}")
+        log(f"  confirmed {p['id']}: gain {j['gain']:+.3f} p={j['p']:.3f} {'PASS' if j['passes'] else '; '.join(why)}")
 
     # accept the best confirmed tweak, plus others that touch different keys if together they still do better
     passing = [p for p in ranked if confirms.get(p["id"], {}).get("passes")]
-    combined = None
     if passing:
         accepted = [passing[0]]
         keys = {c["key"] for c in passing[0]["changes"]}
@@ -218,36 +275,18 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
         if len(accepted) > 1:
             text = "\n".join(proposals.to_tuning(p) for p in accepted)
             try:
-                new = runner(plan.full(cfg.confirm_matches), with_base(text), cfg.perturb)
-            except RuntimeError:
-                new = []
+                new, run_error = runner(plan.full(cfg.confirm_matches), with_base(text), cfg.perturb), None
+            except RuntimeError as e:
+                new, run_error = [], str(e)
             s = metrics.Summary.of(new)
             best = confirms[accepted[0]["id"]]
-            better = bool(new) and metrics.balance_loss(s.faction) <= metrics.balance_loss(best.get("faction", base_sum.faction)) and metrics.order_holds(s.order)
-            combined = {"faction": s.faction, "order": s.order, "kept": better}
+            better = bool(new) and not exceptions_in(new) and metrics.order_kept(s.order, base_sum.order) and \
+                metrics.balance_loss(s.faction) <= metrics.balance_loss(best.get("faction", base_sum.faction))
+            combined = {"faction": s.faction, "order": s.order, "kept": better, "error": run_error,
+                        "together": [p["id"] for p in accepted]}
             if not better:
                 accepted = accepted[:1]
-
-    os.makedirs(cfg.out_dir, exist_ok=True)
-    new_accepted = accepted_text.strip()
-    if accepted:
-        block = f"# round {cfg.round} ({phase})\n" + "\n".join(proposals.to_tuning(p) for p in accepted)
-        new_accepted = (new_accepted + "\n\n" + block).strip()
-    with open(os.path.join(cfg.out_dir, "accepted.tuning"), "w") as f:
-        f.write(new_accepted + "\n" if new_accepted else "")
-    if exploits:
-        save_exploits(cfg.out_dir, exploits)
-
-    out = {"config": asdict(cfg), "provider": provider.name, "llm_cost": round(budget.spent, 4), "llm_calls": budget.calls,
-           "minutes": round((time.time() - started) / 60, 1),
-           "baseline": asdict(base_sum), "target": target, "proposals": ok, "rejected": rejected,
-           "screens": screens, "confirms": confirms, "accepted": accepted, "combined": combined, "exploits": exploits,
-           "stop": metrics.stop_check(metrics.Summary.of(base_full, exploits=load_exploits(cfg.out_dir)))}
-    with open(os.path.join(cfg.out_dir, f"round-{cfg.round}.json"), "w") as f:
-        json.dump(out, f, indent=1, sort_keys=True, default=str)
-    with open(os.path.join(cfg.out_dir, f"round-{cfg.round}.md"), "w") as f:
-        f.write(render_round(out))
-    return out
+    return finish()
 
 
 def history_from(out_dir):
@@ -260,13 +299,25 @@ def history_from(out_dir):
             r = json.load(f)
         acc = {p["id"] for p in r.get("accepted", [])}
         for p in r.get("proposals", []):
-            s = r["screens"].get(p["id"], {})
-            verdict = "accepted" if p["id"] in acc else "confirmed, not significant" if p["id"] in r.get("confirms", {}) else "screened, no gain" if s.get("gain", 0) <= 0 else "screened, not confirmed"
+            s, c = r["screens"].get(p["id"], {}), r.get("confirms", {}).get(p["id"])
+            if p["id"] in acc:
+                verdict = "accepted"
+            elif c and r["config"]["phase"] == "exploit":
+                verdict = f"exploit build: won {c.get('rate', 0):.0%} against Normal" + (" (an exploit to fix)" if c.get("exploit") else "")
+            elif c and c.get("passes"):
+                verdict = "passed on its own, left out when combined"
+            elif c:
+                verdict = "confirmed, did not pass: " + "; ".join(c.get("why", []))
+            else:
+                verdict = "screened, no gain" if s.get("gain", 0) <= 0 else "screened, not among the best"
             h.append({"round": r["config"]["round"], "id": p["id"], "changes": p["changes"], "screen_gain": round(s.get("gain", 0), 3), "verdict": verdict})
     return h
 
 
+# ---------- Exploits found (the third stop criterion) ----------
+
 def load_exploits(out_dir):
+    """{name: {"rate", "round", "changes"}}: exploit builds found, with their latest win rate against Normal."""
     path = os.path.join(out_dir, "exploits.json")
     if not os.path.exists(path):
         return {}
@@ -277,13 +328,41 @@ def load_exploits(out_dir):
 def save_exploits(out_dir, found):
     ex = load_exploits(out_dir)
     ex.update(found)
+    os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "exploits.json"), "w") as f:
         json.dump(ex, f, indent=1, sort_keys=True)
 
 
+def exploit_rates(out_dir):
+    return {k: v["rate"] for k, v in load_exploits(out_dir).items()}
+
+
+def remeasure_exploits(cfg, runner, accepted_text, log):
+    """Play every known exploit again against the game as it now is, so the stop criterion reflects fixes."""
+    ex = load_exploits(cfg.out_dir)
+    if not ex:
+        return {}
+    jobs = plan.screen("exploit", cfg.screen_matches, confirm=True)
+    now = {}
+    for name, e in sorted(ex.items()):
+        text = "\n".join(t for t in (accepted_text.strip(), proposals.to_tuning(e)) if t)
+        try:
+            ms = runner(jobs, text, cfg.perturb)
+        except RuntimeError as err:
+            log(f"  exploit {name} could not be replayed: {err}")
+            continue
+        if len(ms) < 0.95 * plan.count(jobs):
+            continue
+        rate = sum(metrics.score_for(m, "p0") for m in ms) / len(ms)
+        now[name] = {**e, "rate": rate, "round": cfg.round}
+        log(f"  exploit {name}: {e['rate']:.0%} -> {rate:.0%} against Normal")
+    save_exploits(cfg.out_dir, now)
+    return {k: v["rate"] for k, v in now.items()}
+
+
 def estimate(cfg, seconds_per_match=4.8, parallel=8):
-    """Matches and Mac hours for a round, worst case (every confirm slot used, a combined check).
-    4.8 s a match is round 2's rate on 8 parallel processes."""
+    """Matches and Mac hours for a round, worst case (every confirm slot used, a combined check), not counting
+    the replay of known exploits (about screen_matches each). 4.8 s a match is round 2's rate on 8 processes."""
     full = plan.count(plan.full(cfg.confirm_matches))
     scr = plan.count(plan.screen(cfg.phase, cfg.screen_matches))
     big = plan.count(plan.screen(cfg.phase, cfg.screen_matches * 3))
@@ -294,7 +373,7 @@ def estimate(cfg, seconds_per_match=4.8, parallel=8):
         diffs = 3 if cfg.phase == "ai" else 1
         n = full + diffs * scr + cfg.proposals * scr + min(cfg.confirm, diffs) * big + cfg.confirm * big
         if cfg.phase == "ai":
-            n += cfg.confirm * full   # a winning AI tweak also gets a full run
+            n += cfg.confirm * full + full   # a winning AI tweak also gets a full run; then a combined check
     return {"matches": n, "hours": round(n * seconds_per_match * 8 / parallel / 3600, 1)}
 
 
@@ -324,32 +403,55 @@ def render_round(r):
     w = [f"# Tuning round {cfg['round']}: {cfg['phase']}", "",
          f"Provider {r['provider']}, model cost ${r['llm_cost']:.2f} in {r['llm_calls']} call(s), {r['minutes']} minutes. "
          f"Perturbations: {cfg['perturb']}. Screens: about {cfg['screen_matches']} matches each; confirms: "
-         f"{'full runs of ' + str(cfg['confirm_matches']) + ' a pairing' if cfg['phase'] == 'balance' else 'three times the screen'}.", "",
-         "## Baseline (accepted changes so far in force)", "", render_summary(s), "",
-         "## Stop criteria", "",
-         f"- No faction above 55% in mirror-difficulty matches: **{mark[stop['balance']]}**",
-         f"- Difficulty order holds (each higher difficulty wins at least 60%): **{mark[stop['order']]}**",
-         f"- No exploit beats Normal more than 70%: **{mark[stop['exploits']]}**", ""]
+         f"{'full runs of ' + str(cfg['confirm_matches']) + ' a pairing' if cfg['phase'] == 'balance' else 'three times the screen, on fresh seeds'}.", ""]
+    if r.get("error"):
+        w += [f"**The round stopped early: {r['error']}.** The baseline below is still valid.", ""]
+    w += ["## Baseline (accepted changes so far in force)", "", render_summary(s), "",
+          "## Stop criteria", "",
+          f"- No faction above 55% in mirror-difficulty matches: **{mark[stop['balance']]}**",
+          f"- Difficulty order holds (each higher difficulty wins at least 60%): **{mark[stop['order']]}**",
+          f"- No exploit beats Normal more than 70%: **{mark[stop['exploits']]}**", ""]
+    if r.get("remeasured"):
+        w += ["Known exploits replayed against this round's game: " + "; ".join(f"{k} {pct(v)}" for k, v in sorted(r["remeasured"].items())) + ".", ""]
     if r.get("target"):
         w += [f"Balance tweaks are judged on the {r['target']}, the faction furthest from 50%.", ""]
-    w += ["## Proposals", "", "| Proposal | Changes | Screen gain | Confirmed | p | Verdict |", "|---|---|---|---|---|---|"]
-    acc = {p["id"] for p in r["accepted"]}
-    for p in r["proposals"]:
-        sc, co = r["screens"].get(p["id"], {}), r["confirms"].get(p["id"])
-        ch = "; ".join(f"{c['key']} = {proposals.fmt(c['value'])}" for c in p["changes"])
-        verdict = "**accepted**" if p["id"] in acc else ("passed, not combined" if co and co.get("passes") else "not significant" if co else "-")
-        w.append(f"| {p['id']} | {ch} | {sc.get('gain', 0):+.3f} | {'%+.3f' % co['gain'] if co else '-'} | {'%.3f' % co['p'] if co else '-'} | {verdict} |")
+    if r["proposals"]:
+        w += ["## Proposals", "", "| Proposal | Changes | Screen gain | Confirmed gain | p | Verdict |", "|---|---|---|---|---|---|"]
+        acc = {p["id"] for p in r["accepted"]}
+        for p in r["proposals"]:
+            sc, co = r["screens"].get(p["id"], {}), r["confirms"].get(p["id"])
+            ch = "; ".join(f"{c['key']} = {proposals.fmt(c['value'])}" for c in p["changes"])
+            if p["id"] in acc:
+                verdict = "**accepted**"
+            elif co and cfg["phase"] == "exploit":
+                verdict = f"wins {pct(co.get('rate'))} vs Normal" + (" (**exploit**)" if co.get("exploit") else "")
+            elif co and co.get("passes"):
+                verdict = "passed, left out when combined"
+            elif co:
+                verdict = "not accepted: " + "; ".join(co.get("why", []))
+            else:
+                verdict = "-" if not sc.get("why") else "; ".join(sc["why"])
+            gain = sc.get("gain")
+            w.append(f"| {p['id']} | {ch} | {'%+.3f' % gain if gain is not None else '-'} | {'%+.3f' % co['gain'] if co else '-'} | {'%.3f' % co['p'] if co else '-'} | {verdict} |")
     if r["rejected"]:
         w += ["", "Refused before playing: " + "; ".join(f"{i} ({why})" for i, why in r["rejected"]) + "."]
+    if r.get("failed"):
+        w += ["", "Failed while playing: " + "; ".join(f"{i} ({why})" for i, why in r["failed"]) + "."]
+    if r.get("incomplete"):
+        w += ["", f"Incomplete batches ({len(r['incomplete'])}): " + "; ".join(r["incomplete"][:20]) + ("; ..." if len(r["incomplete"]) > 20 else "") + "."]
     if r["exploits"]:
-        w += ["", "## Exploits confirmed this round", ""] + [f"- {k}: wins {pct(v)} against Normal" for k, v in r["exploits"].items()]
+        w += ["", "## Exploit builds found this round (won more than half against Normal)", ""] + \
+             [f"- {k}: wins {pct(v)}" + (" (over 70%: an exploit to fix)" if v > metrics.MAX_EXPLOIT_RATE else "") for k, v in r["exploits"].items()]
     w += ["", "## Accepted", ""]
     if r["accepted"]:
         w += ["These are now in `accepted.tuning` and in force for the next round. Port them into `Defs.cs` / `AIProfile.cs` in a PR before shipping.", ""]
         for p in r["accepted"]:
             w += [f"- **{p['id']}**: {p['rationale']}", "  ```", "  " + proposals.to_tuning(p).replace("\n", "\n  "), "  ```"]
-        if r.get("combined"):
-            w += ["", f"Combined check: {'kept all of them' if r['combined']['kept'] else 'together they did worse, so only the best is kept'}."]
     else:
         w += ["Nothing this round."]
+    c = r.get("combined")
+    if c:
+        w += ["", "Combined check of " + ", ".join(c.get("together", [])) + ": " +
+              ("kept all of them." if c["kept"] else f"the combined run failed ({c['error']}), so only the best is kept." if c.get("error")
+               else "together they did worse, so only the best is kept.")]
     return "\n".join(w) + "\n"
