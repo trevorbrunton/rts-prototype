@@ -202,7 +202,7 @@ namespace RTS
             motion.Tick(moving, target != null && World.I.IsValidTarget(this, target) ? target.Pos : (Vector3?)null, dt);
             if (carryVisual != null)
             {
-                bool show = carry > 0;
+                bool show = carry > 0 && !inGate;   // the gate hides it for the whole trip (EnterGate may run earlier in this Step)
                 if (carryVisual.activeSelf != show) carryVisual.SetActive(show);
                 if (show) carryVisual.GetComponent<Renderer>().sharedMaterial = Visuals.Lit(carryType == ResourceType.Ore ? Visuals.OreColor : Visuals.FluxColor);
             }

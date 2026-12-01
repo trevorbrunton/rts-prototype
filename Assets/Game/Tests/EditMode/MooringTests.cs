@@ -282,6 +282,30 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void AHulkSentDeepIntoAPocketWiderThanItsSearchStaysOut()
+        {
+            // CodeRabbit on PR #7: with no valid cell within the 24-ring search, Reachable returned the unchecked point,
+            // so a hulk sent to the middle of a big sealed pocket stopped inside it
+            LogAssert.ignoreFailingMessages = true;
+            if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
+            var w = World.Create(120, 120);
+            w.AddPlayer("Drift", Factions.Drift, Color.yellow, false);
+            w.AddPlayer("Compact", Factions.Compact, Color.blue, false);
+            // a rock ring from 10 to 71: the inside is 60 cells across, so its middle is ~30 cells from open ground
+            w.grid.SetRect(10, 10, 62, 1, 1); w.grid.SetRect(10, 71, 62, 1, 1);
+            w.grid.SetRect(10, 10, 1, 62, 1); w.grid.SetRect(71, 10, 1, 62, 1);
+            Assert.IsFalse(w.grid.OnMainGround(new Vector2Int(40, 40)), "the inside is cut off");
+            var m = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(95, 95), true);
+            Assert.IsTrue(m.CastOff(out var why), why);
+            var start = m.Center;
+            Assert.IsFalse(m.DriftTo(new Vector3(40.5f, 0, 40.5f)), "nowhere it could stop near there: the order is refused");
+            Step(m, 120f);
+            Assert.IsTrue(w.grid.OnMainGround(w.grid.WorldToCell(m.Center)), "it stayed outside, at " + m.Center);
+            Assert.Less(Vector3.Distance(m.Center, start), 0.5f, "it kept its old target (where it lifted off)");
+            Assert.IsTrue(m.DriftTo(new Vector3(100f, 0, 60f)), "an order to open ground still works");
+        }
+
+        [Test]
         public void ATerrainChangeIsSeenByTheMainGroundCheck()
         {
             var w = NewWorld();
