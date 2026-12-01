@@ -164,7 +164,7 @@ namespace RTS
             var row = UnitTypeRow.Build(defs, 4);
             if (row.Count == 0) { Debug.Log("RTS type buttons: no combat units to check"); return; }
             InputController.I.SelectAllOfType(row[0].def);
-            int want = w.units.FindAll(u => u != null && u.alive && u.owner == w.local && u.def == row[0].def).Count;
+            int want = Mathf.Min(60, w.units.FindAll(u => u != null && u.alive && u.owner == w.local && u.def == row[0].def).Count);   // Select keeps 60 at most
             if (w.selection.Count != want) Debug.LogError("RTS type buttons: selected " + w.selection.Count + " of " + want + " " + row[0].def.name);
             Debug.Log("RTS type buttons: checked (" + row.Count + " types, " + want + " " + row[0].def.name + ")");
         }

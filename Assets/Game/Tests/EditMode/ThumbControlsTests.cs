@@ -9,20 +9,22 @@ namespace RTS.Tests
         [Test]
         public void AQuickDragPansAndAHeldDragBoxes()
         {
-            Assert.AreEqual(TouchGestures.Drag.Pan, TouchGestures.OnDragStart(0.1f, false, false));
-            Assert.AreEqual(TouchGestures.Drag.Box, TouchGestures.OnDragStart(TouchGestures.HoldToBox, false, false));
+            Assert.AreEqual(TouchGestures.Drag.Pan, TouchGestures.OnDragStart(0.1f, false));
+            Assert.AreEqual(TouchGestures.Drag.Box, TouchGestures.OnDragStart(TouchGestures.HoldToBox, false));
         }
 
         [Test]
         public void TheBoxButtonStillBoxesAQuickDrag()
         {
-            Assert.AreEqual(TouchGestures.Drag.Box, TouchGestures.OnDragStart(0.05f, true, false));
+            Assert.AreEqual(TouchGestures.Drag.Box, TouchGestures.OnDragStart(0.05f, true));
         }
 
         [Test]
-        public void AfterALongPressFiredADragPans()
+        public void ALongPressIsDecidedOnLiftSoHoldingToBoxNeverAttackMoves()
         {
-            Assert.AreEqual(TouchGestures.Drag.Pan, TouchGestures.OnDragStart(0.8f, false, true));
+            Assert.AreEqual(TouchGestures.Lift.None, TouchGestures.OnLift(0.8f, dragged: true), "held, then dragged: a box, nothing on lift");
+            Assert.AreEqual(TouchGestures.Lift.LongPress, TouchGestures.OnLift(0.8f, dragged: false));
+            Assert.AreEqual(TouchGestures.Lift.Tap, TouchGestures.OnLift(0.2f, dragged: false));
         }
 
         [Test]
