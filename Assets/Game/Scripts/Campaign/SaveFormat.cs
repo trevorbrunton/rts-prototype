@@ -87,6 +87,8 @@ namespace RTS
         /// <summary>The computer opponent's faction (index into Factions.All). Version 4; older saves get the other of the first two.</summary>
         public int enemyFactionIndex = 1;
         public bool fog = true;
+        /// <summary>ArmySize (0 Full, 1 Squad: the phone army cap). Saves without it load as Full.</summary>
+        public int armySize;
         public float elapsed;
         public string fogExplored;
         public List<PlayerSave> players = new List<PlayerSave>();

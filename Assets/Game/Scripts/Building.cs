@@ -167,6 +167,7 @@ namespace RTS
                 reason = owner.SupplyLimit >= Player.MaxSupply ? "Supply limit reached" : "Need more supply. Build a " + owner.faction.Building(owner.faction.supply).name;
                 return false;
             }
+            if (!owner.HasArmyRoomFor(u)) { reason = "Army cap reached (" + owner.armyCap + " units)"; return false; }
             return true;
         }
 
@@ -176,6 +177,7 @@ namespace RTS
             owner.Spend(u.ore, u.flux);
             queue.Add(u);
             owner.supplyUsed += u.supply; // reserved until the world recounts
+            if (ArmyRules.Counts(u)) owner.armyCount++;
             return true;
         }
 
