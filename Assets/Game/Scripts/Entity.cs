@@ -10,6 +10,19 @@ namespace RTS
             f == null || !f.regenerates || sinceDamaged <= f.regenDelay ? 0f : maxHp * f.regenPercent + f.regenFlat;
     }
 
+    /// <summary>The Drift's salvage trait: a kill returns a share of the victim's cost as ore. Numbers come from FactionDef.</summary>
+    public static class SalvageRules
+    {
+        /// <summary>Ore the killer's faction strips from a wreck worth <paramref name="value"/> (only from enemies).</summary>
+        public static float Ore(FactionDef killer, float value, bool victimIsEnemy) =>
+            killer == null || !victimIsEnemy || value <= 0f ? 0f : value * killer.salvageShare;
+
+        public static float Value(UnitDef u) => u.ore + u.flux;
+        /// <summary>A structure under construction is worth what has gone into it so far.</summary>
+        public static float Value(BuildingDef b, bool complete, float progress) =>
+            (b.ore + b.flux) * (complete ? 1f : Mathf.Clamp01(progress));
+    }
+
     /// <summary>Anything with an owner and hit points: units and buildings.</summary>
     public abstract class Entity : MonoBehaviour
     {
@@ -30,6 +43,8 @@ namespace RTS
 
         public abstract string DisplayName { get; }
         public abstract string Description { get; }
+        /// <summary>What a wreck of this is worth to a salvaging faction (SalvageRules).</summary>
+        public abstract float SalvageValue { get; }
         public Vector3 Pos => transform.position;
         public bool IsOwnedBy(Player p) => owner == p;
 
@@ -55,7 +70,13 @@ namespace RTS
             if (source != null) OnAttacked(source);
             if (hp <= 0f)
             {
-                if (source != null && source.owner != null) source.owner.kills++;
+                if (source != null && source.owner != null)
+                {
+                    var killer = source.owner;
+                    killer.kills++;
+                    float salvage = SalvageRules.Ore(killer.faction, SalvageValue, killer.IsEnemy(owner));
+                    if (salvage > 0f) { killer.ore += salvage; killer.salvaged += salvage; }
+                }
                 Die();
             }
         }

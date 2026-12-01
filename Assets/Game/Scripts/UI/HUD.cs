@@ -995,7 +995,7 @@ namespace RTS
                 if (mine)
                 {
                     string state = OrderText(u);
-                    if (u.Anchored) state += "     Anchored";
+                    if (u.Anchored) state += "     Braced";
                     if (u.Overclocked) state += "     Overclocked";
                     if (u.Stunned) state += "     Stunned";
                     else if (u.Slowed) state += "     Slowed";

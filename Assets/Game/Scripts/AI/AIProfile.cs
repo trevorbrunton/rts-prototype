@@ -54,7 +54,7 @@ namespace RTS
         public float abilityInterval = 2f;   // seconds between ability decisions (never every frame)
         public float abilityChance = 0.6f;   // chance to take each good chance to use one
         public bool smartAbilityTargets;     // pick the best target for strikes, not just the nearest
-        public bool anchors = true;          // anchors Bastions (needs quick decisions: an anchored unit can't follow the army)
+        public bool anchors = true;          // braces Gantries with the Anchor ability (needs quick decisions: an anchored unit can't follow the army)
         public float abilityFluxReserve = 75f; // flux kept for production and research when using abilities
 
         // micro

@@ -25,6 +25,8 @@ namespace RTS
         /// <summary>Units trained per type id, for self-play reports.</summary>
         public readonly System.Collections.Generic.Dictionary<string, int> builtByType = new System.Collections.Generic.Dictionary<string, int>();
         public float oreGathered, fluxGathered;
+        /// <summary>Ore stripped from enemy wrecks (the Drift's salvage trait).</summary>
+        public float salvaged;
 
         public const int MaxSupply = 100;
 

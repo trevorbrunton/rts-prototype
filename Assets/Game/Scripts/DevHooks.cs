@@ -280,10 +280,10 @@ namespace RTS
             foreach (var u in w.units) if (u.owner == p && u.IsWorker) workers++;
             return "difficulty=" + d.ToString().ToLowerInvariant() + " faction=" + p.faction.id + " supply=" + p.supplyUsed + " workers=" + workers +
                    " structures=" + structures + " bases=" + bases + " built=" + p.unitsBuilt + " lost=" + p.unitsLost + " kills=" + p.kills +
-                   " mined=" + (p.oreGathered + p.fluxGathered).ToString("0") + " mix=" + Mix(p) + " researched=" + p.WeaponLevel + "/" + p.ArmorLevel + " " + ai.stats;
+                   " mined=" + (p.oreGathered + p.fluxGathered).ToString("0") + " salvaged=" + p.salvaged.ToString("0") + " mix=" + Mix(p) + " researched=" + p.WeaponLevel + "/" + p.ArmorLevel + " " + ai.stats;
         }
 
-        /// <summary>Units trained by type, e.g. "rigger:30,trooper:22" (sorted by id so lines compare).</summary>
+        /// <summary>Units trained by type, e.g. "picket:22,rigger:30" (sorted by id so lines compare).</summary>
         static string Mix(Player p)
         {
             var keys = new List<string>(p.builtByType.Keys);

@@ -24,6 +24,7 @@ namespace RTS
 
         public override string DisplayName => def.name;
         public override string Description => def.description;
+        public override float SalvageValue => SalvageRules.Value(def, complete, progress);
         public int Size => def.size;
         public Vector3 Center => new Vector3(cell.x + def.size * 0.5f, 0f, cell.y + def.size * 0.5f);
         public float Range => def.range + (owner != null ? owner.faction.turretRangeBonus : 0f);

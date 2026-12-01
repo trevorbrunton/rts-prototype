@@ -90,7 +90,7 @@ def main():
     # ---- win rates by pairing and faction
     w("## Win rates")
     w("")
-    w("| Pairing (p0 vs p1) | Matches | p0 wins | p1 wins | Draws | Directorate wins | Thornwild wins | Median length |")
+    w("| Pairing (p0 vs p1) | Matches | p0 wins | p1 wins | Draws | Compact wins | Drift wins | Median length |")
     w("|---|---|---|---|---|---|---|---|")
     by_pair = defaultdict(list)
     for m in matches:
@@ -101,16 +101,16 @@ def main():
         p0w = sum(1 for h, _, _ in ms if h["winner"] == "p0")
         p1w = sum(1 for h, _, _ in ms if h["winner"] == "p1")
         dr = len(ms) - p0w - p1w
-        dw = sum(1 for h, s, _ in ms if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "directorate")
-        tw = sum(1 for h, s, _ in ms if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "thornwild")
+        dw = sum(1 for h, s, _ in ms if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "compact")
+        tw = sum(1 for h, s, _ in ms if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "drift")
         med = st.median([num(h["time"]) for h, _, _ in ms])
         w(f"| {pair[0]} vs {pair[1]} | {len(ms)} | {p0w} ({pct(p0w, len(ms))}) | {p1w} ({pct(p1w, len(ms))}) | {dr} | "
           f"{dw} ({pct(dw, dw + tw)}) | {tw} ({pct(tw, dw + tw)}) | {med:.0f} s |")
     w("")
     mirror = [m for m in matches if m[1]["p0"]["difficulty"] == m[1]["p1"]["difficulty"]]
-    md = sum(1 for h, s, _ in mirror if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "directorate")
-    mt = sum(1 for h, s, _ in mirror if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "thornwild")
-    w(f"**Faction balance in mirror-difficulty matches:** Directorate {md} wins, Thornwild {mt} wins ({pct(mt, md + mt)} Thornwild).")
+    md = sum(1 for h, s, _ in mirror if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "compact")
+    mt = sum(1 for h, s, _ in mirror if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "drift")
+    w(f"**Faction balance in mirror-difficulty matches:** Compact {md} wins, Drift {mt} wins ({pct(md, md + mt)} Compact).")
     cross = [m for m in matches if m[1]["p0"]["difficulty"] != m[1]["p1"]["difficulty"]]
     upsets = [m for m in cross if m[0]["winner"] == "p1"]
     w(f"**Difficulty order in cross matches:** the higher difficulty (p0) won {len(cross) - len(upsets) - sum(1 for h,_,_ in cross if h['winner']=='draw')} of {len(cross)}; upsets: {len(upsets)}"
@@ -122,10 +122,11 @@ def main():
     w("")
     w("Average units trained per match (combat units and workers), winners vs losers, by faction.")
     w("")
-    for faction in ("directorate", "thornwild"):
+    for faction in ("compact", "drift"):
         tot = {"win": defaultdict(int), "lose": defaultdict(int)}
         cnt = {"win": 0, "lose": 0}
         research = {"win": [], "lose": []}
+        salvage = {"win": [], "lose": []}
         for h, s, _ in matches:
             if h["winner"] not in ("p0", "p1"):
                 continue
@@ -138,8 +139,9 @@ def main():
                     tot[key][k] += v
                 r = s[side].get("researched", "0/0").split("/")
                 research[key].append(num(r[0]) + num(r[1]))
+                salvage[key].append(num(s[side].get("salvaged", 0)))
         types = sorted(set(tot["win"]) | set(tot["lose"]))
-        w(f"**{faction.capitalize()}** ({cnt['win']} wins, {cnt['lose']} losses)")
+        w(f"**The {faction.capitalize()}** ({cnt['win']} wins, {cnt['lose']} losses)")
         w("")
         w("| Unit | Avg in wins | Avg in losses |")
         w("|---|---|---|")
@@ -151,6 +153,8 @@ def main():
             rw = st.mean(research["win"]) if research["win"] else 0
             rl = st.mean(research["lose"]) if research["lose"] else 0
             w(f"| upgrade levels researched | {rw:.1f} | {rl:.1f} |")
+        if any(salvage["win"]) or any(salvage["lose"]):
+            w(f"| ore salvaged | {st.mean(salvage['win']) if salvage['win'] else 0:.0f} | {st.mean(salvage['lose']) if salvage['lose'] else 0:.0f} |")
         w("")
 
     # ---- economy curves

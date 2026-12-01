@@ -79,7 +79,7 @@ namespace RTS
             w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(60, 50), true);
             var rax = w.SpawnBuilding(f.Building(f.barracks), me, new Vector2Int(48, 56), true);
             rax.SetRally(new Vector3(50, 0, 62), null);
-            var light = f.units[f.barracks == "barracks" ? "trooper" : "spiner"];
+            var light = f.Unit(f.Building(f.barracks).trains[0]);
             for (int i = 0; i < 4; i++) w.SpawnUnit(light, me, new Vector3(47 + i * 2f, 0, 63));
             // a little ore outside the north gate rewards a risky expansion
             Expansion(w, new Vector2Int(48, 88), new Vector2(0, 1), 700);
