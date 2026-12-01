@@ -34,6 +34,8 @@ namespace RTS
         /// <summary>An AI playing the local slot (self-play tests only). Ticked here with the other so the order is fixed.</summary>
         public AIController localAI;
         public WaveDirector waves;
+        /// <summary>First-time tips for the player's match (teaching in the game).</summary>
+        public TipWatcher tips;
         /// <summary>Puts the player's idle workers back to work (on unless turned off for a test).</summary>
         public WorkerAutomation workers;
         public bool autoWorkers = true;
@@ -98,7 +100,27 @@ namespace RTS
             EnsureLight();
         }
 
-        void Start() { Audio.Music("Menu"); }
+        void Start()
+        {
+            Audio.Music("Menu");
+            // the playtest log's session_start waits for the first frame, after every Start (DevHooks turns the log off for test runs)
+            Application.quitting += () =>
+            {
+                if ((state == GameState.Playing || state == GameState.Paused) && World.I != null) PlaytestLog.Write("match_quit", MatchFields());
+                PlaytestLog.Write("session_end");
+            };
+        }
+
+        bool sessionLogged;
+
+        /// <summary>What the playtest log records about the running match.</summary>
+        (string, string)[] MatchFields() => new[]
+        {
+            ("scenario", scenario.ToString()), ("mission", mission != null ? mission.def.id : ""), ("index", mission != null ? mission.index.ToString() : ""),
+            ("difficulty", difficulty.ToString()), ("army", armySize.ToString()), ("faction", PlayerFaction != null ? PlayerFaction.id : ""),
+            ("seconds", World.I != null ? Mathf.RoundToInt(World.I.elapsed).ToString() : "0"),
+            ("objective", mission != null && mission.tracker.Current != null ? mission.tracker.Current.id : ""),
+        };
 
         static void EnsureLight()
         {
@@ -216,7 +238,7 @@ namespace RTS
             heldActions.Clear();
             Time.timeScale = 1f;
             ClearWorld();
-            ai = null; localAI = null; waves = null; enemy = null; mission = null; workers = null; commanders = null; won = false;
+            ai = null; localAI = null; waves = null; enemy = null; mission = null; tips = null; workers = null; commanders = null; won = false;
             int size = Scenarios.MapSize(scenario, missionIndex);
             var world = World.Create(size, size);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
@@ -252,6 +274,8 @@ namespace RTS
             }
             state = GameState.Playing;
             checkTimer = 2f;
+            tips = new TipWatcher(world);
+            PlaytestLog.Write("match_start", MatchFields());
             HUD.ClearMessages();
             HUD.Message(resumed ? checkpointLabel : restore != null ? "Saved game loaded" : objective);
             if (mission != null && mission.tracker.Current != null) HUD.Message("Objective: " + mission.tracker.Current.text);
@@ -442,6 +466,7 @@ namespace RTS
 
         public void QuitToMenu()
         {
+            if ((state == GameState.Playing || state == GameState.Paused) && World.I != null) PlaytestLog.Write("match_quit", MatchFields());
             speed.Reset();
             heldActions.Clear();
             checkpoint = null; checkpointLabel = checkpointStep = "";
@@ -456,6 +481,19 @@ namespace RTS
         void End(bool victory, string detail)
         {
             won = victory;
+            var fields = new System.Collections.Generic.List<(string, string)>(MatchFields()) { ("result", victory ? "victory" : "defeat") };
+            PlaytestLog.Write("match_end", fields.ToArray());
+            if (!victory && World.I != null && World.I.local != null && World.I.local.isHuman)
+            {
+                // one plain-language tip with every defeat: the biggest problem first
+                var me = World.I.local;
+                // the most workers the player had (they are usually dead by now); -1 where none can be trained
+                bool canTrainWorkers = false;
+                foreach (var b in World.I.buildings) if (b.owner == me && b.alive && b.def.trains.Contains(me.faction.worker)) { canTrainWorkers = true; break; }
+                int peak = canTrainWorkers && tips != null ? tips.peakWorkers : -1;
+                var tip = TipBook.ForDefeat(peak, me.ore, tips != null ? tips.supplyBlockedSeconds : 0f);
+                detail += "\n<color=#ffd15e>" + TipBook.Text(tip, me.faction.Building(me.faction.supply).name, me.faction.Building(me.faction.barracks).name) + "</color>";
+            }
             if (mutation != null && World.I != null)
             {
                 int score = WeeklyMutations.Score(victory, World.I.elapsed, World.I.local.kills);
@@ -487,6 +525,11 @@ namespace RTS
 
         void Update()
         {
+            if (!sessionLogged)
+            {
+                sessionLogged = true;
+                PlaytestLog.Write("session_start", ("build", Application.version), ("local", System.DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+            }
             if (state == GameState.Paused && Input.GetKeyDown(KeyCode.Escape)) { Resume(); return; }
             if (state != GameState.Playing || World.I == null) return;
             float dt = Time.deltaTime;
@@ -494,6 +537,7 @@ namespace RTS
             localAI?.Tick(dt);
             ai?.Tick(dt);
             waves?.Tick(dt);
+            tips?.Tick(dt);
             workers?.Tick(dt);
             commanders?.Tick(dt);
 

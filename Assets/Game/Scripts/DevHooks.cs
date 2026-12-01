@@ -12,6 +12,7 @@ namespace RTS
     ///   -rts-faction1 0|1|2           pick the computer opponent's faction (default: SelfPlaySetup.DefaultOpponent)
     ///   -rts-fast N                   run the simulation N times faster (for smoke tests)
     ///   -rts-shots DIR                save screenshots of the menu and the match into DIR, then quit
+    ///   -rts-playtestlog FILE         write the playtest log to FILE (automated runs write none otherwise)
     ///   -rts-quit-after SECONDS       quit after this much real time
     ///   -rts-stress N                 big-battle benchmark with N units per side
     ///   -rts-quality high|low         force a graphics tier for this run
@@ -61,9 +62,24 @@ namespace RTS
         static float FloatArg(string s, float fallback) =>
             float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : fallback;
 
+        /// <summary>Tips seen during automated runs live only in memory, so they still show for the player later.</summary>
+        sealed class MemoryTips : ITipStore
+        {
+            readonly HashSet<string> seen = new HashSet<string>();
+            public bool Seen(string key) => seen.Contains(key);
+            public void MarkSeen(string key) => seen.Add(key);
+        }
+
         IEnumerator Start()
         {
             var gm = GameManager.I;
+            // automated runs never write the tester's playtest log or use up their first-time tips
+            if (System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a.StartsWith("-rts-")))
+            {
+                PlaytestLog.Enabled = Arg("-rts-playtestlog") != null;
+                if (PlaytestLog.Enabled) PlaytestLog.PathOverride = Arg("-rts-playtestlog");
+                TipWatcher.Book = new TipBook(new MemoryTips());
+            }
             string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
             if (WriteTuningCatalog()) yield break;
             if (Arg("-rts-army") != null) gm.armySize = Arg("-rts-army") == "squad" ? ArmySize.Squad : ArmySize.Full;
