@@ -16,9 +16,16 @@ namespace RTS.Tests
             ("rigger", "diver"), ("picket", "deckhand"), ("ringrunner", "scrapjack"), ("gantry", "rambarge"),
         };
 
-        /// <summary>Hit points times damage per second over cost squared: how much fight a unit gives per resource.</summary>
-        static float Value(UnitDef u) =>
-            u.hp * (u.damage / u.cooldown) / ((u.ore + u.flux) * (float)(u.ore + u.flux));
+        /// <summary>
+        /// Hit points times damage per second against <paramref name="vs"/>, over cost squared: how much fight a unit gives
+        /// per resource in a fight with that unit. Damage per hit goes through the game's own rule (Entity.ComputeDamage:
+        /// armour subtracted, bonus added, never below the floor), so armour counts.
+        /// </summary>
+        static float Value(UnitDef u, UnitDef vs)
+        {
+            float hit = Entity.ComputeDamage(u.damage, u.hasBonus, u.bonusDamage, u.bonusVs, vs.armorType, vs.armor);
+            return u.hp * (hit / u.cooldown) / ((u.ore + u.flux) * (float)(u.ore + u.flux));
+        }
 
         static float Toughness(UnitDef u) => u.hp * (1f + 0.1f * u.armor);
 
@@ -71,9 +78,21 @@ namespace RTS.Tests
         [Test]
         public void LightUnitsTradeRoughlyEvenlyForTheirCost()
         {
-            // per unit of cost, hit points times damage per second within a quarter of each other
-            float a = Value(Compact.Unit("picket")), b = Value(Drift.Unit("deckhand"));
-            Assert.Less(UnityEngine.Mathf.Abs(a - b) / UnityEngine.Mathf.Max(a, b), 0.25f);
+            // per unit of cost, hit points times damage per second against each other (armour counted) within a fifth
+            var picket = Compact.Unit("picket"); var deckhand = Drift.Unit("deckhand");
+            float a = Value(picket, deckhand), b = Value(deckhand, picket);
+            Assert.Less(UnityEngine.Mathf.Abs(a - b) / UnityEngine.Mathf.Max(a, b), 0.20f, "picket " + a + " vs deckhand " + b);
+        }
+
+        [Test]
+        public void TheGantryCosts150OrePlus75Flux()
+        {
+            // Round 1 cut the Bastion to 140 + 60. The Gantry that replaced it is sturdier (260 HP, armour 3, was 220 and 2) and
+            // slower, so it costs more. It started at 160 + 80; story-3a tuning brought it to 150 + 75 while the Compact was
+            // losing mirrors (docs/selfplay/story-3a-data.md). Change it on purpose, with self-play numbers, not by accident.
+            var g = Compact.Unit("gantry");
+            Assert.AreEqual(150, g.ore);
+            Assert.AreEqual(75, g.flux);
         }
 
         [Test]

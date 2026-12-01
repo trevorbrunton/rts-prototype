@@ -172,7 +172,7 @@ namespace RTS
             };
             Add(f, new UnitDef { id = "rigger", model = "Models/Directorate/Rover_Round", name = "Rigger", role = UnitRole.Worker, ore = 50, buildTime = 10, hp = 45, speed = 3.4f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Capsule, scale = new Vector3(0.6f, 0.45f, 0.6f), hotkey = "Q", description = "Engineer rover. Mines ore and flux, builds structures." });
             Add(f, new UnitDef { id = "picket", model = "Models/Directorate/Astronaut_FinnTheFrog", name = "Picket", role = UnitRole.Light, ore = 50, buildTime = 15, hp = 58, armor = 1, speed = 3.0f, damage = 6, range = 5.5f, cooldown = 0.8f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.7f, 0.55f, 0.7f), hotkey = "Q", description = "Armoured militia rifle. Slow, but holds a line." });
-            Add(f, new UnitDef { id = "ringrunner", model = "Models/Directorate/Rover_Round", name = "Ringrunner", role = UnitRole.Raider, ore = 80, buildTime = 17, hp = 78, armor = 1, speed = 4.4f, damage = 7, range = 3f, cooldown = 0.9f, hasBonus = true, bonusDamage = 6, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Cube, scale = new Vector3(1.0f, 0.6f, 1.1f), hotkey = "W", description = "Armoured patrol rover. Bonus damage against light targets." });
+            Add(f, new UnitDef { id = "ringrunner", model = "Models/Kenney/craft_speederA", name = "Ringrunner", role = UnitRole.Raider, ore = 80, buildTime = 17, hp = 78, armor = 1, speed = 4.4f, damage = 7, range = 3f, cooldown = 0.9f, hasBonus = true, bonusDamage = 6, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Cube, scale = new Vector3(1.0f, 0.6f, 1.1f), hotkey = "W", description = "Armoured patrol rover. Bonus damage against light targets." });
             Add(f, new UnitDef { id = "gantry", model = "Models/Directorate/Mech_FinnTheFrog", name = "Gantry", role = UnitRole.Heavy, ore = 150, flux = 75, supply = 3, buildTime = 28, hp = 260, armor = 3, armorType = ArmorType.Armored, speed = 2.2f, damage = 18, range = 6.5f, cooldown = 1.8f, hasBonus = true, bonusDamage = 12, bonusVs = ArmorType.Armored, radius = 0.8f, vision = 10, shape = Shape.Cube, scale = new Vector3(1.5f, 1.1f, 1.5f), hotkey = "Q", description = "Heavy engineering walker. Bonus damage against armored targets." });
 
             Add(f, new BuildingDef { id = "gatehouse", model = "Models/Kenney/hangar_largeA", name = "Gatehouse", ore = 400, buildTime = 60, hp = 1700, armor = 2, size = 4, supplyProvided = 12, dropOff = true, trains = { "rigger" }, height = 2.4f, hotkey = "Q", description = "Main base and refinery. Trains Riggers and receives resources." });
@@ -195,9 +195,9 @@ namespace RTS
             return f;
         }
 
-        // Model gap: the project only holds the space models the Compact already uses, so the Drift's raider takes the
-        // one spare craft (craft_speederA) and its other units and structures keep the old organic stand-ins until
-        // scrap-built craft are imported (docs/story/names.md lists candidates).
+        // Model gap: the project only holds the space models the Compact already uses, so both raiders share the one spare
+        // craft (craft_speederA, trimmed in the owner's colour) and the Drift's other units and structures keep the old
+        // organic stand-ins until scrap-built craft are imported (docs/story/names.md lists candidates).
         static FactionDef BuildDrift()
         {
             var f = new FactionDef
@@ -209,7 +209,7 @@ namespace RTS
                 worker = "diver", hq = "mooring", supply = "berth", barracks = "slipway", foundry = "wreckyard", turret = "gun_mast",
             };
             Add(f, new UnitDef { id = "diver", model = "Models/Thornwild/GreenBlob", name = "Diver", role = UnitRole.Worker, ore = 50, buildTime = 9, hp = 36, speed = 4.0f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Sphere, scale = new Vector3(0.6f, 0.5f, 0.6f), hotkey = "Q", description = "Salvage diver. Gathers ore and flux, puts up structures." });
-            Add(f, new UnitDef { id = "deckhand", model = "Models/Thornwild/Cactoro", name = "Deckhand", role = UnitRole.Light, ore = 40, buildTime = 13, hp = 30, speed = 3.9f, damage = 6, range = 5.5f, cooldown = 0.85f, vision = 9, shape = Shape.Sphere, scale = new Vector3(0.65f, 0.65f, 0.65f), hotkey = "Q", description = "Cheap crew gunner. Quick on its feet, light on armour." });
+            Add(f, new UnitDef { id = "deckhand", model = "Models/Thornwild/Cactoro", name = "Deckhand", role = UnitRole.Light, ore = 40, buildTime = 13, hp = 32, speed = 3.9f, damage = 7, range = 5.5f, cooldown = 0.85f, vision = 9, shape = Shape.Sphere, scale = new Vector3(0.65f, 0.65f, 0.65f), hotkey = "Q", description = "Cheap crew gunner. Quick on its feet, light on armour." });
             Add(f, new UnitDef { id = "scrapjack", model = "Models/Kenney/craft_speederA", name = "Scrapjack", role = UnitRole.Raider, ore = 60, buildTime = 12, hp = 46, speed = 5.8f, damage = 8, range = 1.3f, cooldown = 0.8f, hasBonus = true, bonusDamage = 3, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Cube, scale = new Vector3(0.9f, 0.45f, 1.2f), hotkey = "W", description = "Fast scrap skiff with a ram prow. Bonus damage against light targets." });
             Add(f, new UnitDef { id = "rambarge", model = "Models/Thornwild/GreenSpikyBlob", name = "Rambarge", role = UnitRole.Heavy, ore = 140, flux = 70, supply = 3, buildTime = 24, hp = 250, armor = 1, armorType = ArmorType.Armored, speed = 3.1f, damage = 24, range = 1.8f, cooldown = 1.4f, hasBonus = true, bonusDamage = 10, bonusVs = ArmorType.Armored, radius = 0.9f, vision = 9, shape = Shape.Sphere, scale = new Vector3(1.8f, 1.3f, 1.8f), hotkey = "Q", description = "Heavy hulk welded from wrecks. Bonus damage against armored targets." });
 

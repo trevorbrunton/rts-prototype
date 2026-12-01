@@ -60,14 +60,14 @@ Step 3a turned the two placeholder factions into the outline's factions: the Dir
 
 ## Models (no new art in this step)
 
-The project keeps only the CC0 models it uses, so there was little to reassign:
+The project keeps only the CC0 models it uses, so there was little to reassign. The unused Quaternius `Dino` (the Ravager's model) was removed.
 
 | Unit or structure | Model | Note |
 |---|---|---|
 | Compact Rigger, Picket, Gantry | Quaternius rover, astronaut, mech | Unchanged. |
-| Compact Ringrunner | Quaternius rover (`Rover_Round`), larger | Was the Kenney speeder, which moved to the Drift. It shares the Rigger's model at a bigger size. |
+| Compact Ringrunner | Kenney `craft_speederA` | Its old model (it was the Lancer's). For a while it shared the Rigger's rover, so the raider and the worker looked the same; the review sent it back to the speeder. |
 | Compact structures | Kenney Space Kit hangars, generator, turret | Unchanged. |
-| Drift Scrapjack | Kenney `craft_speederA` | The one spare craft in the project. |
+| Drift Scrapjack | Kenney `craft_speederA` | The one spare craft in the project, shared with the Ringrunner; the owner's colour trims each. **Gap**: give one of them its own craft when more are imported. |
 | Drift Diver, Deckhand, Rambarge | Quaternius monsters (blob, cactus, spiky blob) | **Gap**: stand-ins until scrap-built craft are imported. |
 | Drift structures | Kenney Nature Kit mushrooms, stumps, cactus | **Gap**: stand-ins. |
 
@@ -80,3 +80,18 @@ The model folders are still named `Models/Directorate` and `Models/Thornwild`. R
 - **Mooring as the Drift main base.** It ties in with the signature "Moorings" (the base lifts off and resettles). If the signature should be its own word, rename the base to something like "Holdfast".
 - **Rigger, Overclock, Field Repair, Surge Dash, Kinetic Rounds, Composite Plating** were kept. Generic but not distinctive.
 - **The campaign enemy.** The outline's chapter 1 attackers are the Seamkin. Until they exist, the missions use the Drift as raiders who go for the gate's lattice and never the colony, which keeps the clue.
+
+### Flagged clashes (review of story 3a, not renamed)
+
+Two names came up in review. Nothing was renamed; pick one of the alternatives or keep the name. The alternatives were checked with web searches (Dec 2026) the same way as the tables above.
+
+- **Ringrunner** (Compact raider) is close to **Ring Runner: Flight of the Sages** (Triple-B-Titles, PC space shooter, 2013-14 on GOG and Steam). It is a small game, but the name is nearly identical. Alternatives:
+  - **Ringhound**: nothing found.
+  - **Lapwing** (a bird, fast and low over the ground): no game unit or ship found.
+  - **Rimrider**: nothing found under that name, but it is close to *Rimrunner*, a 1988 Commodore 64 game, so it is the weakest of the three.
+  - (Checked and dropped: **ArcRunner**, a 2023 roguelite shooter.)
+- **The Halcyon Reach** (the setting, [outline.md](outline.md)) echoes The Outer Worlds' Halcyon colony and Halo: Reach. Alternatives (the dim star is still the Lantern):
+  - **The Lantern Shoals**: no game or book found. A coming Steam game uses "the Lantern Route", which is near but different.
+  - **The Emberfold**: nothing found.
+  - **The Dimwater**: nothing found.
+  - (Checked and dropped: **Lanternfall**, too close to the board game *Lanternfell*.)
