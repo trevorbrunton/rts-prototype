@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -198,6 +199,64 @@ namespace RTS.Tests
             Assert.IsFalse(back.Phased, "re-emerges after the rest of its time");
         }
 
+        /// <summary>A rock wall at x 10-12 across the whole map, and structures over x 13-20 near z 20.</summary>
+        static void WallAndBlockedFarSide(World w)
+        {
+            w.grid.SetRect(10, 0, 3, 40, 1);
+            w.grid.SetRect(13, 14, 8, 13, 2);
+        }
+
+        /// <summary>A Purl that phased from (7.5, 20.5) toward (15.5, 20.5) and was saved while under the rock wall.</summary>
+        SaveGame PurlSavedUnderRock(out Vector3 from, out Vector3 at)
+        {
+            var w = SeamkinWorld();
+            w.grid.SetRect(10, 0, 3, 40, 1);
+            from = new Vector3(7.5f, 0, 20.5f);
+            var purl = w.SpawnUnit(Factions.Seamkin.Unit("purl"), w.players[0], from);
+            Assert.IsTrue(purl.TryUseAbility(new Vector3(15.5f, 0, 20.5f), out var why), why);
+            for (int i = 0; i < 40 && !w.grid.IsBlockedWorld(purl.Pos); i++) purl.Step(0.05f);
+            Assert.IsTrue(purl.Phased);
+            Assert.IsTrue(w.grid.IsBlockedWorld(purl.Pos), "saved while under the rock, at " + purl.Pos);
+            at = purl.Pos;
+            return RoundTrip(w);
+        }
+
+        [Test]
+        public void ALoadedPhaseRemembersWhereItWentIn()
+        {
+            var save = PurlSavedUnderRock(out var from, out var at);
+            Assert.IsTrue(save.units[0].hasPhaseFrom);
+            Assert.AreEqual(from.x, save.units[0].phaseFromX, 1e-3); Assert.AreEqual(from.z, save.units[0].phaseFromZ, 1e-3);
+
+            var w2 = SeamkinWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
+            WallAndBlockedFarSide(w2);   // its exit is now covered: the way back runs to where it went in, past the rock
+            var back = w2.units[0];
+            Assert.AreEqual(at.x, back.Pos.x, 1e-3, "restored under the rock");
+            for (int i = 0; i < 80 && back.Phased; i++) back.Step(0.05f);
+            Assert.IsFalse(back.Phased);
+            Assert.IsFalse(w2.grid.IsBlockedWorld(back.Pos), "came out on open ground, not in the rock, at " + back.Pos);
+            Assert.Less(back.Pos.x, 10f, "on the side it went in from");
+        }
+
+        [Test]
+        public void AnOlderPhaseSaveWithoutTheEntryPointUsesWhereTheUnitIs()
+        {
+            var save = PurlSavedUnderRock(out _, out var at);
+            string json = SaveCodec.ToJson(save);
+            json = Regex.Replace(json, "\"(hasPhaseFrom|phaseFromX|phaseFromZ)\":[^,}]*,?", "");
+            StringAssert.DoesNotContain("phaseFrom", json);
+            Assert.IsTrue(SaveCodec.TryParse(json, out var old, out var error), error);
+            Assert.IsFalse(old.units[0].hasPhaseFrom);
+            var w2 = SeamkinWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, old));
+            var back = w2.units[0];
+            Assert.IsTrue(back.Phased);
+            Assert.AreEqual(at.x, back.Pos.x, 1e-3);
+            for (int i = 0; i < 80 && back.Phased; i++) back.Step(0.05f);
+            Assert.IsFalse(back.Phased, "still re-emerges");
+        }
+
         [Test]
         public void ASoundingPostsDebrisPileIsSaved()
         {
@@ -285,6 +344,25 @@ namespace RTS.Tests
             Assert.IsFalse(back.Adrift, "it carries on and moors where it was going");
             Assert.AreEqual(new Vector2Int(26, 24), back.cell);
             Assert.IsTrue(w2.grid.IsBlocked(27, 25));
+        }
+
+        [Test]
+        public void TheComputersLastRelocationSurvivesALoad()
+        {
+            var w = DriftWorld();
+            var me = w.players[0]; var foe = w.players[1];
+            w.SpawnBuilding(Factions.Compact.Building(Factions.Compact.hq), foe, new Vector2Int(30, 30), true);
+            w.elapsed = 400f;
+            gm.ai = new AIController(w, foe, me, Difficulty.Normal, 1);
+            gm.ai.LastRelocation = 380f;
+            var save = RoundTrip(w);
+            Assert.AreEqual(380f, save.players[1].lastRelocation, 1e-3);
+
+            var w2 = DriftWorld();
+            gm.enemy = w2.players[1];
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
+            Assert.IsNotNull(gm.ai);
+            Assert.AreEqual(380f, gm.ai.LastRelocation, 1e-3, "a load doesn't let the computer move its base again at once");
         }
 
         [Test]

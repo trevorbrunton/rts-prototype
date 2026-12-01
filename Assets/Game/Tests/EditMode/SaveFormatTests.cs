@@ -168,6 +168,7 @@ namespace RTS.Tests
         {
             var s = Sample();
             var b = s.buildings[0];
+            b.def = "slipway";   // a Drift structure: only those can be adrift
             b.adrift = true; b.x = 18.5f; b.z = 19.25f; b.driftX = 30f; b.driftZ = 31f; b.moorX = 28; b.moorY = 29; b.settle = 0f; b.gateCd = 2.5f;
             s.units[0].gateLeft = 1.5f; s.units[0].gateX = 4; s.units[0].gateY = 5; s.units[0].anchorX = 6; s.units[0].anchorY = 7;
             Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
@@ -195,7 +196,7 @@ namespace RTS.Tests
                 Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "gateCd " + bad);
                 s = Sample(); s.units[0].gateLeft = bad;
                 Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "gateLeft " + bad);
-                s = Sample(); s.buildings[0].adrift = true; s.buildings[0].x = bad == -1f ? float.NaN : bad;
+                s = Sample(); s.buildings[0].def = "slipway"; s.buildings[0].adrift = true; s.buildings[0].x = bad == -1f ? float.NaN : bad;
                 Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "adrift x " + bad);
             }
         }
@@ -217,6 +218,58 @@ namespace RTS.Tests
             Assert.AreEqual(0f, back.units[0].gateLeft);
             Assert.AreEqual(-1, back.units[0].gateX);
             Assert.AreEqual(-1, back.units[0].anchorX);
+        }
+
+        [Test]
+        public void AdriftOnlyForFinishedStructuresThatCanLift()
+        {
+            var s = Sample();
+            s.buildings[0].def = "slipway"; s.buildings[0].adrift = true; s.buildings[0].x = 10f; s.buildings[0].z = 10f;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out var error), error);
+            s.buildings[0].complete = false;
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out error), "an unfinished structure can't be adrift");
+            StringAssert.Contains("adrift", error);
+            s = Sample();
+            s.buildings[0].adrift = true; s.buildings[0].x = 10f; s.buildings[0].z = 10f;   // a Muster Yard: the Compact's don't lift
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out error), "a structure that can't cast off can't be adrift");
+            StringAssert.Contains("adrift", error);
+        }
+
+        [Test]
+        public void TheComputersLastRelocationRoundTripsAndOlderSavesHaveNone()
+        {
+            var s = Sample();
+            s.players[1].lastRelocation = 321f;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual(321f, back.players[1].lastRelocation, 1e-4);
+            Assert.Less(back.players[0].lastRelocation, -100f, "never moved");
+            s.version = 4;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out back, out error), error);
+            Assert.Less(back.players[1].lastRelocation, -100f, "version 4 had no relocations");
+            s = Sample(); s.players[0].lastRelocation = float.PositiveInfinity;
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _));
+        }
+
+        [Test]
+        public void WhereAUnitEnteredTheSeamRoundTripsAndBrokenValuesAreRejected()
+        {
+            var s = Sample();
+            s.units[0].phaseLeft = 1.25f; s.units[0].hasPhaseFrom = true; s.units[0].phaseFromX = 6.5f; s.units[0].phaseFromZ = 20.5f;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.IsTrue(back.units[0].hasPhaseFrom);
+            Assert.AreEqual(6.5f, back.units[0].phaseFromX, 1e-4);
+            Assert.AreEqual(20.5f, back.units[0].phaseFromZ, 1e-4);
+            Assert.IsFalse(back.units[1].hasPhaseFrom, "units that never phased");
+            foreach (var bad in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+            {
+                s = Sample();
+                s.units[0].phaseLeft = 1f; s.units[0].hasPhaseFrom = true; s.units[0].phaseFromX = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out var g, out _), "phaseFromX " + bad);
+                Assert.IsNull(g);
+                s = Sample();
+                s.units[0].phaseLeft = 1f; s.units[0].hasPhaseFrom = true; s.units[0].phaseFromZ = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "phaseFromZ " + bad);
+            }
         }
 
         /// <summary>A version 2 save, from before the Compact and the Drift, with the old unit and structure ids.</summary>

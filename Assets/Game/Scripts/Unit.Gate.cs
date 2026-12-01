@@ -6,7 +6,8 @@ namespace RTS
     /// Travel through Gate Anchors (the Compact's signature). A Transit order walks the unit to one of its owner's anchors;
     /// once there and the anchor takes it (Building.TryAccept), it is inside the gate for GateTuning.TransitDelay seconds:
     /// out of reach like a phased unit (untargetable, unseen, unhurt, can't act; orders given meanwhile wait), then it
-    /// comes out beside the other anchor. If that anchor fell meanwhile it comes back out where it went in.
+    /// comes out beside the other anchor. If either anchor fell meanwhile (the link is broken) it comes back out where it
+    /// went in, which is where it has stood all along.
     /// </summary>
     public partial class Unit
     {
@@ -14,17 +15,23 @@ namespace RTS
         bool inGate;
         float gateLeft;
         Building gateTo;          // the anchor it comes out of
+        Building gateFrom;        // the anchor it went in by
 
         /// <summary>Inside a Gate Anchor on the way to the other one.</summary>
         public bool InGate => inGate;
         public float GateTimeLeft => inGate ? gateLeft : 0f;
         public Building GateDestination => inGate ? gateTo : null;
+        public Building GateEntry => inGate ? gateFrom : null;
         public Building TransitAnchor => order == OrderType.Transit ? transitAnchor : null;
 
-        /// <summary>Walk to one of our own anchors and step through it. Ignored for anything that isn't our anchor.</summary>
+        /// <summary>
+        /// Walk to one of our own anchors and step through it. Ignored for anything that isn't our anchor, and for a unit
+        /// already inside a gate or on its way to one (pressing Transit twice must not send it back through).
+        /// </summary>
         public void Transit(Building anchor)
         {
             if (anchor == null || !anchor.alive || !anchor.IsGate || anchor.owner != owner) return;
+            if (inGate || order == OrderType.Transit) return;
             ClearOrder(); gatherNode = null;
             order = OrderType.Transit;
             transitAnchor = anchor;
@@ -46,10 +53,10 @@ namespace RTS
         }
 
         /// <summary>Called by the anchor that takes this unit: in the gate for <paramref name="seconds"/>, then out at <paramref name="to"/>.</summary>
-        internal void EnterGate(Building to, float seconds)
+        internal void EnterGate(Building from, Building to, float seconds)
         {
             Stop();
-            inGate = true; gateLeft = seconds; gateTo = to;
+            inGate = true; gateLeft = seconds; gateTo = to; gateFrom = from;
             ShowInGate(true);
             Fx.Play(FxType.Sparkle, Pos + Vector3.up * def.Height * 0.5f, owner.color, 1.4f, 10);
         }
@@ -64,8 +71,10 @@ namespace RTS
         void ExitGate()
         {
             inGate = false; gateLeft = 0f;
-            var to = gateTo; gateTo = null;
-            if (to != null && to.alive)
+            var to = gateTo; var from = gateFrom;
+            gateTo = null; gateFrom = null;
+            // one rule: the link must still stand at both ends, otherwise it comes back out where it went in
+            if (to != null && to.alive && from != null && from.alive)
             {
                 // out on the side facing the middle of the map, where the fighting usually is
                 var w = World.I;
@@ -87,12 +96,12 @@ namespace RTS
         }
 
         /// <summary>Puts a saved trip back: in the gate for <paramref name="secondsLeft"/> more seconds, coming out at <paramref name="to"/>.</summary>
-        public void RestoreGate(float secondsLeft, Building to)
+        public void RestoreGate(float secondsLeft, Building from, Building to)
         {
             if (!(secondsLeft > 0f)) return;
             inGate = true;
             gateLeft = Mathf.Min(secondsLeft, GateTuning.TransitDelay);
-            gateTo = to;
+            gateTo = to; gateFrom = from;
             ShowInGate(true);
         }
     }

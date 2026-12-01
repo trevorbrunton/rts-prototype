@@ -34,6 +34,9 @@ namespace RTS
             };
             foreach (var p in w.players)
                 s.players.Add(new PlayerSave { ore = p.ore, flux = p.flux, oreGathered = p.oreGathered, fluxGathered = p.fluxGathered, unitsBuilt = p.unitsBuilt, unitsLost = p.unitsLost, kills = p.kills, salvaged = p.salvaged, oreFromDebris = p.oreFromDebris, upgrades = (int[])p.upgradeLevel.Clone() });
+            // the computer's last base move (Moorings), so a load doesn't let it move again at once
+            foreach (var ai in new[] { gm.ai, gm.localAI })
+                if (ai != null && ai.Owner != null && ai.Owner.id < s.players.Count) s.players[ai.Owner.id].lastRelocation = ai.LastRelocation;
             // research in progress isn't saved: give its cost back in the save so loading never loses resources
             foreach (var b in w.buildings)
             {
@@ -53,6 +56,7 @@ namespace RTS
                     carry = u.carry, carryType = (int)u.carryType, gatherType = (int)u.lastGatherType,
                     wave = gm.waves != null && gm.waves.IsWaveUnit(u),
                     phaseLeft = u.PhaseTimeLeft, phaseX = u.PhaseTarget.x, phaseZ = u.PhaseTarget.z, abilityCd = u.AbilityCooldownLeft,
+                    hasPhaseFrom = u.Phased, phaseFromX = u.Phased ? u.PhaseOrigin.x : 0f, phaseFromZ = u.Phased ? u.PhaseOrigin.z : 0f,
                     paid = u.paid, anchored = u.Anchored, heldBeforeAnchor = u.HeldBeforeAnchor,
                 };
                 if (u.order == OrderType.Attack)
@@ -68,6 +72,7 @@ namespace RTS
                 {
                     us.gateLeft = u.GateTimeLeft;
                     if (u.GateDestination != null && u.GateDestination.alive) { us.gateX = u.GateDestination.cell.x; us.gateY = u.GateDestination.cell.y; }
+                    if (u.GateEntry != null && u.GateEntry.alive) { us.gateFromX = u.GateEntry.cell.x; us.gateFromY = u.GateEntry.cell.y; }
                 }
                 s.units.Add(us);
             }
@@ -195,11 +200,13 @@ namespace RTS
                 if (us.anchored) u.RestoreAnchor(us.heldBeforeAnchor);
                 // in a Gate Anchor: comes out at the saved anchor, or where it went in if that one is gone
                 if (us.gateLeft > 0f)
-                    u.RestoreGate(us.gateLeft, byCell.TryGetValue(new Vector2Int(us.gateX, us.gateY), out var exit) && exit.IsGate ? exit : null);
+                    u.RestoreGate(us.gateLeft,
+                        byCell.TryGetValue(new Vector2Int(us.gateFromX, us.gateFromY), out var entry) && entry.IsGate ? entry : null,
+                        byCell.TryGetValue(new Vector2Int(us.gateX, us.gateY), out var exit) && exit.IsGate ? exit : null);
                 if (us.wave && gm.waves != null) gm.waves.Adopt(u);
                 // after its order: a unit in the Seam carries on toward where it re-emerges (orders wait until then)
                 u.RestoreAbilityCooldown(us.abilityCd);
-                u.RestorePhase(us.phaseLeft, new Vector3(us.phaseX, 0f, us.phaseZ));
+                u.RestorePhase(us.phaseLeft, new Vector3(us.phaseX, 0f, us.phaseZ), us.hasPhaseFrom ? new Vector3(us.phaseFromX, 0f, us.phaseFromZ) : (Vector3?)null);
             }
 
             // stats last: spawning counts as "built"
@@ -230,7 +237,11 @@ namespace RTS
                 w.fog.Refresh();
             }
             // the computer opponent starts afresh on top of its restored base
-            if (gm.ai != null) gm.ai = Scenarios.CreateAI(gm, w, gm.enemy, w.local);
+            if (gm.ai != null)
+            {
+                gm.ai = Scenarios.CreateAI(gm, w, gm.enemy, w.local);
+                if (gm.ai.Owner != null && gm.ai.Owner.id < s.players.Count) gm.ai.LastRelocation = s.players[gm.ai.Owner.id].lastRelocation;
+            }
 
             var hq = w.MainBase(w.local);
             if (hq != null && CameraRig.I != null) CameraRig.I.JumpTo(hq.Center);

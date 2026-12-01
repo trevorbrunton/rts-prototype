@@ -105,7 +105,9 @@ namespace RTS
             if (Unit.Dist2D(exit.Center, threatAt) > 18f) return;   // the fight isn't at an anchor
             foreach (var u in home)
             {
-                if (u.order == OrderType.Transit || u.InGate) continue;
+                // only units free to go: idle or walking. Not braced Gantries (Brace keeps them on Hold), units on Hold,
+                // fighting or using an ability, and never one already on a trip, so each trip is ordered and counted once
+                if (u.InGate || u.Anchored || u.order != OrderType.Idle && u.order != OrderType.Move) continue;
                 float walk = Unit.Dist2D(u.Pos, threatAt);
                 float via = Unit.Dist2D(u.Pos, entry.Center) + Unit.Dist2D(exit.Center, threatAt);
                 if (GatePlanner.ShouldTransit(walk, via)) { u.Transit(entry); stats.transits++; }

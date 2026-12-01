@@ -321,17 +321,17 @@ namespace RTS
             Building best = null; float bestD = float.MaxValue;
             foreach (var b in buildings)
             {
-                if (b.owner != owner || !b.complete || b.Adrift || !b.def.dropOff) continue;   // a hulk takes no cargo
+                if (b.owner != owner || !b.Working || !b.def.dropOff) continue;   // no cargo into a hulk adrift or settling
                 float d = Unit.Dist2D(p, b.Center);
                 if (d < bestD) { bestD = d; best = b; }
             }
             return best;
         }
 
-        /// <summary>Whether this player has a drop-off that is adrift now (Moorings): workers wait for it rather than give up.</summary>
-        public bool HasDropOffAdrift(Player owner)
+        /// <summary>Whether this player has a drop-off adrift or settling (Moorings): workers wait for it rather than give up.</summary>
+        public bool HasDropOffAdriftOrSettling(Player owner)
         {
-            foreach (var b in buildings) if (b.owner == owner && b.alive && b.def.dropOff && b.Adrift) return true;
+            foreach (var b in buildings) if (b.owner == owner && b.alive && b.complete && b.def.dropOff && !b.Working) return true;
             return false;
         }
 
@@ -377,7 +377,7 @@ namespace RTS
             foreach (var b in buildings)
             {
                 if (!b.alive) continue;
-                if (b.complete && !b.Adrift) b.owner.supplyCap += b.def.supplyProvided;   // no supply from a hulk
+                if (b.Working) b.owner.supplyCap += b.def.supplyProvided;   // no supply from a hulk adrift or settling
                 foreach (var q in b.queue) b.owner.supplyUsed += q.supply;
             }
         }

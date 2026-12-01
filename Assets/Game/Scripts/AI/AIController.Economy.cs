@@ -266,7 +266,6 @@ namespace RTS
             bool waiting = false;
             if (relocating != null || main.Adrift) ContinueRelocation();
             else if (expandSite >= 0) ContinueExpansion(hqDef);
-            else if (main.CanLift && overrun && TryRelocate()) { }   // Moorings: fly the base away rather than evacuate a worker
             else if (BaseRecovery.EvacuateNow(pendingBases, overrun, me.ore, hqDef, workers.Count))
             {
                 // the last base is falling: start the next one somewhere safer while we can still pay for it
@@ -292,6 +291,9 @@ namespace RTS
         Building relocating;           // our main base, cast off and on its way to relocateSite
         int relocateSite = -1;
         float lastRelocation = -999f;
+
+        /// <summary>Game time of the last move of our base (Moorings); saved so a load can't skip MooringTuning.RelocateGap.</summary>
+        public float LastRelocation { get => lastRelocation; set => lastRelocation = value; }
 
         /// <summary>Our only base is overrun and can cast off: fly it to the safest free site and send the workers after it.</summary>
         bool TryRelocate()

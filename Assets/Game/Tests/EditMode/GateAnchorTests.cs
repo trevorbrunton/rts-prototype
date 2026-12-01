@@ -211,6 +211,62 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void DestroyingTheEntryAnchorMidTripAlsoSendsTheUnitBackOut()
+        {
+            var w = NewWorld();
+            var me = w.players[0];
+            var a = w.SpawnBuilding(Gate, me, new Vector2Int(5, 5), true);
+            var b = w.SpawnBuilding(Gate, me, new Vector2Int(32, 32), true);
+            var traveller = w.SpawnUnit(C.Unit("picket"), me, new Vector3(8f, 0, 6f));
+            Assert.IsTrue(a.TryAccept(traveller, out var why), why);
+            var start = traveller.Pos;
+            a.TakeDamage(99999f, null);   // the anchor it went in by
+            Assert.IsFalse(a.alive);
+            Step(w, GateTuning.TransitDelay + 0.2f);
+            Assert.IsFalse(traveller.InGate);
+            Assert.Less(Unit.Dist2D(traveller.Pos, start), 3f, "one rule: either anchor falling sends it back out where it went in");
+            Assert.Greater(b.EdgeDistance(traveller.Pos), 10f);
+        }
+
+        [Test]
+        public void BothAnchorsDyingMidTripLeavesTheUnitAtItsEntrySpot()
+        {
+            var w = NewWorld();
+            var me = w.players[0];
+            var a = w.SpawnBuilding(Gate, me, new Vector2Int(5, 5), true);
+            var b = w.SpawnBuilding(Gate, me, new Vector2Int(32, 32), true);
+            var traveller = w.SpawnUnit(C.Unit("picket"), me, new Vector3(8f, 0, 6f));
+            Assert.IsTrue(a.TryAccept(traveller, out var why), why);
+            var start = traveller.Pos;
+            a.TakeDamage(99999f, null); b.TakeDamage(99999f, null);
+            Step(w, GateTuning.TransitDelay + 0.2f);
+            Assert.IsFalse(traveller.InGate);
+            Assert.IsTrue(traveller.alive);
+            Assert.Less(Unit.Dist2D(traveller.Pos, start), 3f);
+        }
+
+        [Test]
+        public void TransitAgainIsIgnoredForUnitsInTheGateOrOnTheirWay()
+        {
+            var w = NewWorld();
+            var me = w.players[0];
+            var a = w.SpawnBuilding(Gate, me, new Vector2Int(5, 5), true);
+            var b = w.SpawnBuilding(Gate, me, new Vector2Int(32, 32), true);
+            var rider = w.SpawnUnit(C.Unit("picket"), me, new Vector3(8f, 0, 6f));
+            var walker = w.SpawnUnit(C.Unit("picket"), me, new Vector3(20f, 0, 20f));
+            Assert.IsTrue(a.TryAccept(rider, out var why), why);
+            rider.Transit(a);   // pressing N again while it is inside
+            Assert.AreNotEqual(OrderType.Transit, rider.order, "no second trip queued from inside the gate");
+            walker.Transit(b);
+            walker.Transit(a);   // a second press picks the nearest anchor again, maybe another one
+            Assert.AreSame(b, walker.TransitAnchor, "a unit already on its way keeps its trip");
+            Step(w, GateTuning.TransitDelay + 0.3f);
+            Assert.Less(b.EdgeDistance(rider.Pos), 3f);
+            Step(w, 6f);
+            Assert.Less(b.EdgeDistance(rider.Pos), 3f, "it stays at the far end instead of going back through");
+        }
+
+        [Test]
         public void AnEnemyCannotUseYourAnchors()
         {
             var w = NewWorld();

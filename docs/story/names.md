@@ -147,6 +147,7 @@ Same checking method as above (general knowledge of the games listed at the top,
 **For Trevor to decide:**
 - **The mechanic is close to StarCraft's floating Terran buildings.** The outline asks for it, and the names differ, but a reviewer may see the likeness. What sets it apart here: every Drift structure can do it, queues pause rather than cancel, and a moored structure settles for 5 s before it works.
 - **Gate Anchors are limited to two per player** (one link). More anchors would need a way to pick the exit.
+- **Linked, enterable gates resemble StarCraft's Nydus Network** (Zerg: units walk into one Nydus structure and come out of another). The name "Nydus" and its tunnel-worm look are avoided, and the Gate Anchor differs in that it is a pair only, has a 2 s trip out of reach and a per-unit recharge, but the mechanic is close. Flagged for a decision.
 
 ## Campaign chapters (step 3d)
 
