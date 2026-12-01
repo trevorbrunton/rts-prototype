@@ -226,9 +226,67 @@ namespace RTS.Tests
         [Test]
         public void AFailedLookDoesNotHoldTheAttack()
         {
-            Assert.IsTrue(ScoutLogic.HoldAttackForLook(false, false), "old news: look first");
-            Assert.IsFalse(ScoutLogic.HoldAttackForLook(true, false));
-            Assert.IsFalse(ScoutLogic.HoldAttackForLook(false, true), "that look just failed: go on what we know");
+            Assert.IsTrue(ScoutLogic.HoldAttackForLook(false, LookState.NotLooked), "old news: look first");
+            Assert.IsFalse(ScoutLogic.HoldAttackForLook(true, LookState.NotLooked));
+            Assert.IsFalse(ScoutLogic.HoldAttackForLook(false, LookState.Unreachable), "that look just failed: go on what we know");
+        }
+
+        [Test]
+        public void ACompletedLookReleasesTheHoldEvenWhenNothingWasThere()
+        {
+            // review 4753864040: no enemy HQ known, so the look goes to a base site; arriving there and finding it empty
+            // refreshes no base sighting, but it is still a finished look and must let the attack go
+            Assert.IsFalse(ScoutLogic.HoldAttackForLook(false, LookState.Arrived), "looked, nothing there: attack on what we know");
+        }
+
+        [Test]
+        public void LookMemoryKeepsArrivedUnreachableAndNotLookedApart()
+        {
+            var site = new Vector3(100f, 0f, 100f);
+            var other = new Vector3(20f, 0f, 20f);
+            var looks = new LookMemory();
+            Assert.AreEqual(LookState.NotLooked, looks.At(site, 10f), "nothing recorded yet");
+            Assert.AreEqual(LookState.NotLooked, looks.At(null, 10f));
+
+            looks.RecordArrived(site, 10f, 30f);
+            Assert.AreEqual(LookState.Arrived, looks.At(site, 20f));
+            Assert.AreEqual(LookState.Arrived, looks.At(site + new Vector3(3f, 0f, 0f), 20f), "the same place, give or take");
+            Assert.AreEqual(LookState.NotLooked, looks.At(other, 20f), "somewhere else");
+            Assert.AreEqual(LookState.NotLooked, looks.At(site, 41f), "a finished look releases the hold only for a while");
+
+            looks.RecordFailed(other, 50f, ScoutLogic.FailedLookSeconds);
+            Assert.AreEqual(LookState.Unreachable, looks.At(other, 60f));
+            Assert.AreEqual(LookState.NotLooked, looks.At(other, 50f + ScoutLogic.FailedLookSeconds + 1f));
+
+            // both kinds remembered at once, for different points
+            looks.RecordArrived(site, 60f, 30f);
+            Assert.AreEqual(LookState.Arrived, looks.At(site, 61f));
+            Assert.AreEqual(LookState.Unreachable, looks.At(other, 61f));
+
+            // at the same point the latest outcome counts
+            looks.RecordFailed(site, 70f, ScoutLogic.FailedLookSeconds);
+            Assert.AreEqual(LookState.Unreachable, looks.At(site, 71f));
+            looks.RecordArrived(site, 80f, 30f);
+            Assert.AreEqual(LookState.Arrived, looks.At(site, 81f));
+        }
+
+        [Test]
+        public void StaleIntelHoldsTheAttackUntilTheLookAtTheRequestedPointIsDone()
+        {
+            // the AI's loop with stale army news and no known HQ: hold and request a look; the scout arrives at an
+            // empty site; the attack may go; once that look is old, a new one is wanted
+            var site = new Vector3(90f, 0f, 90f);
+            var looks = new LookMemory();
+            bool fresh = RetreatLogic.IntelFresh(300f, 100f, -999f, 60f);
+            Assert.IsFalse(fresh);
+            Assert.IsTrue(ScoutLogic.HoldAttackForLook(fresh, looks.At(site, 300f)), "not yet looked: hold");
+            looks.RecordArrived(site, 320f, ScoutLogic.LookedHoldSeconds(60f));
+            // a look somewhere else (a rescouted expansion, and a failed one) must not erase the enemy-home look
+            looks.RecordArrived(new Vector3(30f, 0f, 70f), 320.5f, ScoutLogic.LookedHoldSeconds(60f));
+            looks.RecordFailed(new Vector3(60f, 0f, 20f), 320.7f, 45f);
+            Assert.AreEqual(LookState.Unreachable, looks.At(new Vector3(60f, 0f, 20f), 321f), "other places keep their own state");
+            Assert.IsFalse(ScoutLogic.HoldAttackForLook(fresh, looks.At(site, 321f)), "arrived: go");
+            Assert.IsTrue(ScoutLogic.HoldAttackForLook(fresh, looks.At(site, 320f + ScoutLogic.LookedHoldSeconds(60f) + 1f)), "bounded");
         }
 
         // ---------- Pulling back ----------

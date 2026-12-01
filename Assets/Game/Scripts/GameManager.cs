@@ -116,12 +116,20 @@ namespace RTS
         }
 
         /// <summary>Starts a campaign mission (0-based). The menu's own scenario choice comes back on QuitToMenu.</summary>
-        public void StartMission(int index)
+        /// <summary>Starts a campaign mission. A mission that isn't unlocked on disk is refused (false), so a lost
+        /// progress write can never lead to playing and saving a mission the saved progress doesn't allow.</summary>
+        public bool StartMission(int index)
         {
+            if (!Progress.IsUnlocked(index))
+            {
+                Debug.LogWarning("RTS: mission " + (index + 1) + " isn't unlocked; not starting it.");
+                return false;
+            }
             RememberMenuChoice();
             scenario = ScenarioId.Campaign;
             missionIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1);
             BeginMatch(null);
+            return true;
         }
 
         /// <summary>Builds the current scenario; with a save, then replaces its contents with the saved match. Returns a warning or null.</summary>
@@ -258,8 +266,9 @@ namespace RTS
             {
                 float best = Progress.BestTime(mission.index);
                 mission.newBest = best < 0f || w.elapsed < best;
-                if (!SaveStore.CommitMissionWin(Progress, mission.index, mission.def.id, w.elapsed, mission.BonusEarned, out var notice))
-                    detail += "\n<color=#ff8a80>" + notice + "</color>";
+                // the cached progress changes only if the win reached the disk
+                bool written = SaveStore.CommitMissionWin(Progress, mission.index, mission.def.id, w.elapsed, mission.BonusEarned, out progress, out var notice);
+                if (!written) detail += "\n<color=#ff8a80>" + notice + "</color>";
             }
             End(mission.Won, detail);
         }

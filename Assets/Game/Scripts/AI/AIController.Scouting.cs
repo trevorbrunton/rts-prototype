@@ -11,11 +11,10 @@ namespace RTS
         int scoutStep;
         float nextRescout;
         readonly List<Vector3> scoutRoute = new List<Vector3>();
-        // the last point a scout could not reach, and until when we leave it alone
-        Vector3 failedLookAt;
-        float failedLookUntil = -1f;
+        // the last look a scout finished and the last it could not finish, each remembered for a while
+        readonly LookMemory looks = new LookMemory();
 
-        bool LookFailed(Vector3? p) => p.HasValue && now < failedLookUntil && Unit.Dist2D(p.Value, failedLookAt) < 6f;
+        bool LookFailed(Vector3? p) => looks.At(p, now) == LookState.Unreachable;
 
         void Scouting()
         {
@@ -26,8 +25,11 @@ namespace RTS
                 else if (ScoutLogic.Check(Unit.Dist2D(scout.Pos, scoutRoute[scoutStep]), scout.IsIdle, 5f) is var progress && progress != ScoutProgress.Travelling)
                 {
                     // stopped short: the point can't be reached. Remember that, so we neither send the same look
-                    // again at once nor hold the attack for it; the route goes on to its next point.
-                    if (progress == ScoutProgress.Failed) { failedLookAt = scoutRoute[scoutStep]; failedLookUntil = now + ScoutLogic.FailedLookSeconds; }
+                    // again at once nor hold the attack for it. Arrived: that is a finished look, even if nothing
+                    // was there (no base sighting gets refreshed then), so it lets a held attack go for a while.
+                    // Either way the route goes on to its next point.
+                    if (progress == ScoutProgress.Failed) looks.RecordFailed(scoutRoute[scoutStep], now, ScoutLogic.FailedLookSeconds);
+                    else looks.RecordArrived(scoutRoute[scoutStep], now, ScoutLogic.LookedHoldSeconds(profile.intelFreshness));
                     scoutStep++;
                     bool enough = scoutStep >= scoutRoute.Count || scoutIsSoldier || intel.baseFoundAt >= 0f && scoutStep >= 2;
                     if (enough) ReleaseScout();
@@ -83,7 +85,7 @@ namespace RTS
         {
             if (scout != null) return;
             var target = EnemyHome();
-            if (!target.HasValue || LookFailed(target)) return;
+            if (!target.HasValue || looks.At(target, now) != LookState.NotLooked) return;   // looked lately, or can't
             Unit cheapest = null;
             foreach (var u in home)
                 if (cheapest == null || u.def.ore + u.def.flux < cheapest.def.ore + cheapest.def.flux) cheapest = u;

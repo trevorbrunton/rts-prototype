@@ -156,10 +156,60 @@ namespace RTS
             distance < arriveRadius ? ScoutProgress.Arrived : idle ? ScoutProgress.Failed : ScoutProgress.Travelling;
 
         /// <summary>
-        /// Hold a ready attack to look at the enemy first only while the news is old and the last look there didn't fail;
-        /// after a failed look, attack on what we know rather than wait for a look that can't happen.
+        /// How long a finished look at a point lets a held attack go: as long as a look at their base counts as fresh
+        /// news (RetreatLogic.IntelFresh), so an empty site counts for no more than a seen base would.
         /// </summary>
-        public static bool HoldAttackForLook(bool intelFresh, bool lookFailed) => !intelFresh && !lookFailed;
+        public static float LookedHoldSeconds(float intelFreshness) => intelFreshness * 0.5f;
+
+        /// <summary>
+        /// Hold a ready attack to look at the enemy first only while the news is old and nobody has looked there lately.
+        /// A look that arrived (even at an empty site) or failed lets the attack go on what we know, rather than wait
+        /// for the same look again.
+        /// </summary>
+        public static bool HoldAttackForLook(bool intelFresh, LookState look) => !intelFresh && look == LookState.NotLooked;
+    }
+
+    public enum LookState { NotLooked, Arrived, Unreachable }
+
+    /// <summary>
+    /// The last look a scout finished at a point and the last one that failed, each remembered for a while.
+    /// Kept apart so "arrived, nothing there", "unreachable" and "not yet looked" stay separate answers.
+    /// </summary>
+    public sealed class LookMemory
+    {
+        /// <summary>Points this close count as the same place.</summary>
+        public const float SamePlace = 6f;
+        /// <summary>Most looks remembered at once; the oldest is dropped first.</summary>
+        public const int Capacity = 16;
+
+        struct Look { public Vector3 at; public bool arrived; public float when, until; }
+
+        // one entry per place, so a look somewhere else (a rescouted expansion) never erases the enemy-home look
+        readonly System.Collections.Generic.List<Look> looks = new System.Collections.Generic.List<Look>(Capacity);
+
+        public void RecordArrived(Vector3 p, float now, float holdFor) => Record(p, true, now, holdFor);
+        public void RecordFailed(Vector3 p, float now, float holdFor) => Record(p, false, now, holdFor);
+
+        void Record(Vector3 p, bool arrived, float now, float holdFor)
+        {
+            // the newest result at a place replaces older ones there; expired entries are dropped
+            for (int i = looks.Count - 1; i >= 0; i--)
+                if (now >= looks[i].until || Unit.Dist2D(looks[i].at, p) < SamePlace) looks.RemoveAt(i);
+            if (looks.Count >= Capacity) looks.RemoveAt(0);
+            looks.Add(new Look { at = p, arrived = arrived, when = now, until = now + holdFor });
+        }
+
+        public LookState At(Vector3? p, float now)
+        {
+            if (!p.HasValue) return LookState.NotLooked;
+            bool found = false; Look best = default;
+            foreach (var l in looks)
+            {
+                if (now >= l.until || Unit.Dist2D(p.Value, l.at) >= SamePlace) continue;
+                if (!found || l.when > best.when) { best = l; found = true; }
+            }
+            return !found ? LookState.NotLooked : best.arrived ? LookState.Arrived : LookState.Unreachable;
+        }
     }
 
     /// <summary>

@@ -60,6 +60,14 @@ namespace RTS
             r.bonus |= bonus;
         }
 
+        /// <summary>A deep copy: changing it leaves this progress as it was.</summary>
+        public CampaignProgress Clone()
+        {
+            var c = new CampaignProgress { version = version };
+            foreach (var r in missions) c.missions.Add(new MissionRecord { id = r.id, completed = r.completed, bestTime = r.bestTime, bonus = r.bonus });
+            return c;
+        }
+
         public string ToJson() => JsonUtility.ToJson(this, true);
 
         /// <summary>Reads progress. Missing text gives fresh progress; unreadable text or another version gives fresh progress and an error.</summary>

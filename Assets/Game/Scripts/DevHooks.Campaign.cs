@@ -167,6 +167,9 @@ namespace RTS
             failures = 0;
             gm.scenario = ScenarioId.Holdout;    // the menu's own choice, which the campaign must not overwrite
             Check(gm.Progress.IsUnlocked(0) && !gm.Progress.IsUnlocked(1), "fresh progress: only mission 1 open");
+            // a locked mission is refused (as after a failed progress write, when Continue must not start the next one)
+            Check(!gm.StartMission(1) && gm.state == GameState.Menu && gm.mission == null, "a locked mission doesn't start");
+            yield return FailedProgressWriteThenContinue();
             for (int i = 0; i < CampaignDefs.Missions.Count; i++)
             {
                 Check(gm.Progress.IsUnlocked(i), "mission " + (i + 1) + " unlocked before playing it");
@@ -196,6 +199,37 @@ namespace RTS
             Check(gm.Progress.BestTime(0) > 0f, "best time recorded");
             Debug.Log(failures == 0 ? "RTS campaign test: PASS" : "RTS campaign test: FAIL (" + failures + " checks)");
             if (failures > 0) Debug.LogError("RTS campaign test: FAIL");
+        }
+
+        /// <summary>
+        /// Win mission 1 while the progress write fails, then press Continue on the debrief: mission 2 must not start
+        /// (mission select instead), progress must still show it locked, and the mission 1 save must be kept unchanged.
+        /// </summary>
+        IEnumerator FailedProgressWriteThenContinue()
+        {
+            var gm = GameManager.I;
+            Check(gm.StartMission(0), "failed-write case: mission 1 starts");
+            Time.timeScale = 6f;
+            yield return new WaitForSecondsRealtime(0.5f);
+            gm.Pause();
+            Check(gm.SaveCurrentGame(out _), "failed-write case: mission 1 saved mid-mission");
+            gm.Resume();
+            string saved = File.Exists(SaveStore.SavePath) ? File.ReadAllText(SaveStore.SavePath) : null;
+            SaveStore.FailProgressWritesForTest = true;
+            yield return DriveLandfall();
+            yield return WaitForEnd(30f);
+            Check(gm.state == GameState.Ended && gm.won, "failed-write case: mission 1 won");
+            Check(!gm.Progress.IsCompleted(0) && !gm.Progress.IsUnlocked(1), "failed-write case: progress unchanged, mission 2 still locked");
+            Check(saved != null && File.Exists(SaveStore.SavePath) && File.ReadAllText(SaveStore.SavePath) == saved, "failed-write case: the mission 1 save is kept unchanged");
+            HUD.DebriefContinue();
+            yield return null;
+            Check(gm.state == GameState.Menu && World.I == null, "failed-write case: Continue doesn't start mission 2 (state " + gm.state + ")");
+            Check(HUD.MenuPage == HUD.MenuScreen.Campaign, "failed-write case: Continue lands on mission select, not " + HUD.MenuPage);
+            Check(!gm.Progress.IsUnlocked(1), "failed-write case: mission 2 still locked after Continue");
+            Check(File.Exists(SaveStore.SavePath) && File.ReadAllText(SaveStore.SavePath) == saved, "failed-write case: the save is still unchanged after Continue");
+            SaveStore.FailProgressWritesForTest = false;
+            SaveStore.DeleteSave();
+            HUD.ShowMainMenu();
         }
 
         // ---------- the save test ----------
@@ -273,6 +307,58 @@ namespace RTS
             yield return null;
         }
 
+        /// <summary>
+        /// A skirmish AI that lost its last complete HQ but kept workers, ore and flux is saved and loaded; the
+        /// controller made fresh for the restored match must go on to rebuild (review 4753898482).
+        /// </summary>
+        IEnumerator RestoredAIRebuilds()
+        {
+            const string label = "restored AI rebuild";
+            var gm = GameManager.I;
+            gm.scenario = ScenarioId.Skirmish;
+            gm.StartGame();
+            Time.timeScale = 4f;
+            yield return new WaitForSecondsRealtime(2f);
+            gm.Pause();
+            var w = World.I; var foe = gm.enemy;
+            var f = foe.faction; var hqDef = f.Building(f.hq);
+            var hq = w.MainBase(foe);
+            Check(hq != null, label + ": the AI has an HQ to lose");
+            if (hq == null) { gm.QuitToMenu(); yield return null; yield break; }
+            // another structure keeps the AI in the match; enough ore and flux to pay for a new HQ
+            var depot = PlaceNear(f.Building(f.supply), foe, hq.Center + new Vector3(-7f, 0f, -7f));
+            Check(depot != null, label + ": room for a structure that keeps the AI in the match");
+            foe.ore += hqDef.ore + 200; foe.flux += hqDef.flux + 200;
+            foreach (var b in w.buildings.ToArray())
+                if (b.alive && b.owner == foe && b.def == hqDef) b.Die();
+            yield return null;
+            Check(w.MainBase(foe) == null, label + ": no complete HQ left");
+            int workers = 0;
+            foreach (var u in w.units) if (u.alive && u.owner == foe && u.IsWorker) workers++;
+            Check(workers > 0, label + ": the AI kept workers (" + workers + ")");
+            Check(gm.SaveCurrentGame(out var msg), label + ": save written (" + msg + ")");
+            gm.QuitToMenu();
+            yield return null;
+            Check(gm.ContinueSavedGame(out msg), label + ": save loaded (" + msg + ")");
+            if (World.I == null || gm.ai == null) { Check(false, label + ": restored match has an AI"); gm.QuitToMenu(); yield return null; yield break; }
+            w = World.I; foe = gm.enemy;
+            Check(w.MainBase(foe) == null && foe.ore >= hqDef.ore && foe.flux >= hqDef.flux, label + ": restored without an HQ, able to pay for one");
+            gm.Resume();
+            Time.timeScale = 4f;
+            bool rebuilding = false;
+            for (float waited = 0f; waited < 6f && !rebuilding; waited += 0.25f)
+            {
+                yield return new WaitForSecondsRealtime(0.25f);
+                if (World.I == null) break;
+                foreach (var b in World.I.buildings) if (b.alive && b.owner == foe && b.def == hqDef) { rebuilding = true; break; }
+                rebuilding |= gm.ai.stats.rebuilds > 0;
+            }
+            Check(rebuilding, label + ": the restored AI places a new HQ or sends a builder to (plan " + (gm.ai != null ? gm.ai.stats.plan : "none") + ")");
+            Debug.Log("RTS save test: " + label + ": " + (rebuilding ? "rebuild started" : "no rebuild") + ", plan " + (gm.ai != null ? gm.ai.stats.plan : "none"));
+            gm.QuitToMenu();
+            yield return null;
+        }
+
         static string FirstDifference(string a, string b)
         {
             var x = a.Split(';'); var y = b.Split(';');
@@ -308,6 +394,8 @@ namespace RTS
                     Check(lab.TryResearch(UpgradeType.Armor, out var rwhy), "skirmish: research started so its refund is checked (" + rwhy + ")");
                 }
             });
+            // before the mission round trips: the checks after them need the slot to hold the First Light save
+            yield return RestoredAIRebuilds();
             yield return SaveRoundTrip("holdout", () => { gm.scenario = ScenarioId.Holdout; gm.StartGame(); }, () => { gm.waves.nextWaveAt = World.I.elapsed; });
             yield return SaveRoundTrip("Hold the Line", () => gm.StartMission(1), () =>
             {
@@ -316,7 +404,15 @@ namespace RTS
             });
             yield return SaveRoundTrip("First Light", () => gm.StartMission(2), null);
 
-            // a campaign save for a mission that isn't unlocked (progress reset since) is refused
+            // a campaign save for a mission that isn't unlocked (progress reset since) is refused.
+            // Write a fresh First Light save first: the round trip above keeps playing, and a quick win there
+            // (normal play is no longer seeded the same every match) would clear the slot.
+            Check(gm.StartMission(2), "First Light starts for the locked-save check");
+            yield return null;
+            gm.Pause();
+            Check(gm.SaveCurrentGame(out _), "First Light saved for the locked-save check");
+            gm.QuitToMenu();
+            yield return null;
             File.Delete(SaveStore.ProgressPath);
             gm.ReloadProgress();
             Check(SaveStore.HasSave && !gm.ContinueSavedGame(out var locked) && gm.state == GameState.Menu, "a save of a locked mission is refused");

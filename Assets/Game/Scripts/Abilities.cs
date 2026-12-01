@@ -55,7 +55,7 @@ namespace RTS
         /// Where a straight dash from <paramref name="from"/> toward <paramref name="toward"/> ends: at most maxDist, and
         /// before the first blocked grid cell (floored x, z) the path crosses. Walks every cell the line passes through,
         /// so a corner clipped for a moment counts, and a path through the exact corner of two blocked cells is stopped.
-        /// The cell the dash starts in is not checked.
+        /// The cell the dash starts in is not checked. The end always lies on the line from start toward the target.
         /// </summary>
         public static Vector3 DashEnd(Vector3 from, Vector3 toward, float maxDist, Func<Vector2Int, bool> blocked)
         {
@@ -71,6 +71,7 @@ namespace RTS
             float deltaX = stepX == 0 ? float.PositiveInfinity : 1f / Mathf.Abs(dir.x);
             float deltaZ = stepZ == 0 ? float.PositiveInfinity : 1f / Mathf.Abs(dir.z);
             const float tie = 1e-5f;
+            float entered = 0f;   // distance along the ray where the path entered the current (free) cell
             while (true)
             {
                 float t = Mathf.Min(nextX, nextZ);
@@ -78,20 +79,32 @@ namespace RTS
                 bool crossX = nextX <= nextZ + tie, crossZ = nextZ <= nextX + tie;
                 var next = new Vector2Int(cell.x + (crossX ? stepX : 0), cell.y + (crossZ ? stepZ : 0));
                 bool hit = blocked(next) || (crossX && crossZ && (blocked(new Vector2Int(cell.x + stepX, cell.y)) || blocked(new Vector2Int(cell.x, cell.y + stepZ))));
-                if (hit) return InsideCell(from + dir * Mathf.Max(0f, t - 0.01f), cell);
+                if (hit) return from + dir * StopBefore(from, dir, cell, entered, t);
+                entered = t;
                 cell = next;
                 if (crossX) nextX += deltaX;
                 if (crossZ) nextZ += deltaZ;
             }
         }
 
-        /// <summary>Keeps a point just inside a cell, so rounding can never leave it on the blocked side of a border.</summary>
-        static Vector3 InsideCell(Vector3 p, Vector2Int cell)
+        /// <summary>
+        /// Where to stop on the ray inside the last free cell, which the path entered at distance <paramref name="entered"/>
+        /// and leaves at <paramref name="border"/> (into a blocked cell). The end stays on the ray, so the straight path to
+        /// it only crosses cells already checked free. It backs off a small step (at most half the segment) from the
+        /// border; if rounding puts that outside the free cell it tries the middle of the segment, and if rounding
+        /// puts that outside too (a segment thinner than float precision) it returns 0, so the dash is refused. A shallow-angle path therefore never loses its whole dash to a large back-off.
+        /// </summary>
+        static bool InCell(Vector3 p, Vector2Int c) => Mathf.FloorToInt(p.x) == c.x && Mathf.FloorToInt(p.z) == c.y;
+
+        static float StopBefore(Vector3 from, Vector3 dir, Vector2Int freeCell, float entered, float border)
         {
-            const float m = 0.001f;
-            p.x = Mathf.Clamp(p.x, cell.x + m, cell.x + 1 - m);
-            p.z = Mathf.Clamp(p.z, cell.y + m, cell.y + 1 - m);
-            return p;
+            const float step = 0.01f;
+            float seg = Mathf.Max(0f, border - entered);
+            float near = border - Mathf.Min(step, seg * 0.5f), mid = entered + seg * 0.5f;
+            // every candidate is checked as a float32 point; one that rounds out of the free cell is never returned
+            if (InCell(from + dir * near, freeCell)) return Mathf.Max(0f, near);
+            if (InCell(from + dir * mid, freeCell)) return Mathf.Max(0f, mid);
+            return 0f;   // the free segment is too thin to stop in: no dash (the start, which callers refuse)
         }
 
         public static float Tick(float timer, float dt) => Mathf.Max(0f, timer - dt);

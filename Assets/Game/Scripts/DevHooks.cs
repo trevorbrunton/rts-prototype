@@ -123,7 +123,13 @@ namespace RTS
 
             if (start != null)
             {
-                if (start.StartsWith("mission")) { UseTempSaves(); gm.StartMission(IntArg(start.Substring(7), 1) - 1); }
+                if (start.StartsWith("mission"))
+                {
+                    UseTempSaves();
+                    int mi = IntArg(start.Substring(7), 1) - 1;
+                    for (int k = 0; k < mi; k++) gm.Progress.RecordVictory(k, 600f, false);   // unlock it in the temporary progress
+                    gm.StartMission(mi);
+                }
                 else
                 {
                     gm.scenario = start == "holdout" ? ScenarioId.Holdout : ScenarioId.Skirmish;

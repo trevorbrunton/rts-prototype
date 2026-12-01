@@ -190,7 +190,13 @@ namespace RTS
         }
 
         static bool IsCompleteSave(string text) => SaveCodec.TryParse(text, out _, out _);
-        static bool IsCompleteProgress(string text) { CampaignProgress.FromJson(text, out var error); return error == null; }
+        /// <summary>Blank text is not a finished progress write (FromJson reads it as fresh progress, for a missing file).</summary>
+        static bool IsCompleteProgress(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            CampaignProgress.FromJson(text, out var error);
+            return error == null;
+        }
 
         /// <summary>
         /// Writes a temporary file, then swaps it in with File.Replace (or a move when there is no old file),
@@ -292,29 +298,43 @@ namespace RTS
             return p;
         }
 
+        /// <summary>Automated tests only: make every progress write fail, as a full or read-only disk would.</summary>
+        public static bool FailProgressWritesForTest;
+
         public static bool SaveProgress(CampaignProgress p)
         {
+            if (FailProgressWritesForTest) { Debug.LogWarning("RTS: could not save campaign progress: write failure forced by a test"); return false; }
             if (WriteAtomically(ProgressPath, p.ToJson(), out var error)) return true;
             Debug.LogWarning("RTS: could not save campaign progress: " + error);
             return false;
         }
 
+        public const string WinNotSavedKeptNotice = "Campaign progress couldn't be saved, so your mission save was kept. Continue it and win again to record the victory.";
+        public const string WinNotSavedLostNotice = "Campaign progress couldn't be saved, so this victory couldn't be recorded. Replay the mission to record it.";
+
         /// <summary>
-        /// Records a mission win and writes progress. Only once progress is on disk is a save of that mission
-        /// cleared; if progress can't be written the save is kept (so the win isn't lost twice) and
-        /// <paramref name="notice"/> tells the player. Returns whether progress was written.
+        /// Records a mission win and writes progress. The win goes on a copy, which becomes
+        /// <paramref name="result"/> only once it is on disk; if the write fails, <paramref name="result"/> is
+        /// <paramref name="p"/> untouched, so nothing unlocks for this session that a restart would take back.
+        /// Only once progress is written is a save of that mission cleared; if progress can't be written the save is
+        /// kept (so the win isn't lost twice) and <paramref name="notice"/> tells the player, pointing at that save only
+        /// when the slot really holds one of this mission. Returns whether progress was written.
         /// </summary>
-        public static bool CommitMissionWin(CampaignProgress p, int index, string missionId, float time, bool bonus, out string notice)
+        public static bool CommitMissionWin(CampaignProgress p, int index, string missionId, float time, bool bonus, out CampaignProgress result, out string notice)
         {
             notice = null;
-            p.RecordVictory(index, time, bonus);
-            if (!SaveProgress(p))
+            var won = p.Clone();
+            won.RecordVictory(index, time, bonus);
+            bool matchingSave = TryReadSave(out var slot, out _) && slot.scenario == nameof(ScenarioId.Campaign) && slot.missionId == missionId;
+            if (!SaveProgress(won))
             {
-                notice = "Campaign progress couldn't be saved, so your mission save was kept. Continue it and win again to record the victory.";
+                result = p;
+                notice = matchingSave ? WinNotSavedKeptNotice : WinNotSavedLostNotice;
                 return false;
             }
+            result = won;
             // a save of the mission just won has served its purpose; a save of anything else stays
-            if (TryReadSave(out var slot, out _) && slot.scenario == nameof(ScenarioId.Campaign) && slot.missionId == missionId) DeleteSave();
+            if (matchingSave) DeleteSave();
             return true;
         }
     }

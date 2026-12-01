@@ -154,6 +154,85 @@ namespace RTS.Tests
             }
         }
 
+        /// <summary>The straight segment start to end never touches a blocked cell, and end lies on the dash's ray.</summary>
+        static void AssertDashPathClear(Vector3 from, Vector3 toward, Vector3 end, float maxDist, System.Func<Vector2Int, bool> blocked, string label)
+        {
+            Vector3 dir = toward - from; dir.y = 0f; dir.Normalize();
+            Vector3 off = end - from; off.y = 0f;
+            float along = Vector3.Dot(off, dir);
+            Assert.GreaterOrEqual(along, -1e-4f, label + ": end is not behind the start");
+            Assert.LessOrEqual(along, maxDist + 1e-3f, label + ": end within the dash range");
+            Assert.Less((off - dir * along).magnitude, 1e-3f, label + ": end lies on the dash's ray");
+            for (int i = 0; i <= 4000; i++)
+            {
+                var p = Vector3.Lerp(from, end, i / 4000f);
+                var c = new Vector2Int(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z));
+                Assert.IsFalse(blocked(c), label + ": the path to " + end.ToString("F5") + " enters blocked cell " + c + " at " + p.ToString("F5"));
+            }
+        }
+
+        [Test]
+        public void DashEndStaysOnTheRayWhenTheBackstepFallsInAnEarlierCell()
+        {
+            // review 4753864028: traversal stops before (2,2), but the backstep lies in (1,1); clamping it into (2,1)
+            // moved it off the ray, to about (2.001, 1.99293), and the straight path there crosses (1,0)
+            var from = new Vector3(0.2f, 0f, 0.2001f);
+            var toward = from + new Vector3(5f, 0f, 4.9995f);
+            System.Func<Vector2Int, bool> blocked = c => c == new Vector2Int(1, 0) || c == new Vector2Int(2, 2);
+            var end = AbilityRules.DashEnd(from, toward, 7f, blocked);
+            AssertDashPathClear(from, toward, end, 7f, blocked, "review case");
+            float d = Unit.Dist2D(from, end);
+            Assert.Less(d, 2.5456f, "stopped before the path enters (2,2)");
+            Assert.Greater(d, 2.5f, "and not far short of it");
+        }
+
+        [Test]
+        public void AShallowDashKeepsItsClearTravel()
+        {
+            // review 4754302873: nearly parallel to the x borders, a back-off of margin/|dir.x| was ~10 units,
+            // more than the ~5 units of clear travel, so the dash returned its start ("No room to dash")
+            var from = new Vector3(0.9995f, 0f, 0.5f);
+            var toward = new Vector3(1.0005f, 0f, 10.5f);
+            System.Func<Vector2Int, bool> blocked = c => c == new Vector2Int(1, 5);
+            var end = AbilityRules.DashEnd(from, toward, 7f, blocked);
+            AssertDashPathClear(from, toward, end, 7f, blocked, "shallow case");
+            Assert.Greater(Unit.Dist2D(from, end), 4f, "keeps most of the clear travel before (1,5)");
+        }
+
+        [Test]
+        public void AFreeSegmentTooThinForFloatsNeverEndsInTheBlockedCell()
+        {
+            // review 4754559134: the midpoint of a sub-0.02 free segment rounded to x = 1.0, which floors into (1,5)
+            var from = new Vector3(0.9995f, 0f, 0.0002f);
+            var toward = new Vector3(1.0005f, 0f, 10.0002f);
+            System.Func<Vector2Int, bool> blocked = c => c == new Vector2Int(1, 5);
+            var end = AbilityRules.DashEnd(from, toward, 7f, blocked);
+            Assert.IsFalse(blocked(new Vector2Int(Mathf.FloorToInt(end.x), Mathf.FloorToInt(end.z))), "end is not in the blocked cell");
+            AssertDashPathClear(from, toward, end, 7f, blocked, "thin segment");
+        }
+
+        [Test]
+        public void DashPathIsClearOverARandomSweep()
+        {
+            var rng = new System.Random(4753864);
+            for (int trial = 0; trial < 400; trial++)
+            {
+                var cells = new System.Collections.Generic.HashSet<Vector2Int>();
+                int n = rng.Next(3, 40);
+                for (int k = 0; k < n; k++) cells.Add(new Vector2Int(rng.Next(0, 16), rng.Next(0, 16)));
+                Vector3 from;
+                do from = new Vector3(2f + (float)rng.NextDouble() * 12f, 0f, 2f + (float)rng.NextDouble() * 12f);
+                while (cells.Contains(new Vector2Int(Mathf.FloorToInt(from.x), Mathf.FloorToInt(from.z))));
+                float a = (float)(rng.NextDouble() * System.Math.PI * 2.0);
+                // every few trials aim almost along an axis or a diagonal, where corners and grazes happen
+                if (trial % 4 == 0) a = Mathf.Round(a / (Mathf.PI / 4f)) * (Mathf.PI / 4f) + ((float)rng.NextDouble() - 0.5f) * 1e-3f;
+                var toward = from + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (0.5f + (float)rng.NextDouble() * 10f);
+                System.Func<Vector2Int, bool> blocked = c => cells.Contains(c);
+                var end = AbilityRules.DashEnd(from, toward, 7f, blocked);
+                AssertDashPathClear(from, toward, end, 7f, blocked, "trial " + trial + " from " + from.ToString("F5") + " angle " + a);
+            }
+        }
+
         [Test]
         public void TickCooldownNeverGoesBelowZero()
         {
