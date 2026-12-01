@@ -22,7 +22,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 - **Saving:** Save game on the pause screen, Continue saved game on the main menu. Works in every scenario and mission. One save slot.
 - **Two factions from the [story outline](docs/story/outline.md)** (names and clash checks: [docs/story/names.md](docs/story/names.md))
   - **The Compact:** engineers and militia rebuilding the gate ring. Slow, sturdy and pricey, with more armour and tougher structures. Redoubts (turrets) reach 2 further.
-  - **The Drift:** nomad fleets in scrap-built craft. Fast, cheap and fragile raiders whose structures go up quicker. Salvage: destroying an enemy unit or structure returns a quarter of its cost as ore.
+  - **The Drift:** nomad fleets in scrap-built craft. Fast, cheap and fragile raiders whose structures go up quicker. Salvage: destroying an enemy unit or structure returns 15% of its cost as ore.
 
   Each has a worker, a light ranged unit, a fast raider, a heavy unit, a main base, a supply structure, two production structures and a defensive turret.
 
@@ -238,6 +238,6 @@ Build a development player with `-executeMethod RTS.EditorTools.BuildTools.Build
 - The alert stings were picked by name and haven't been listened to and tuned yet.
 - Unit models are 5,000 to 8,500 triangles at full detail. Unity's Mesh LOD (generated on import) draws simpler versions when units are small on screen.
 - Phone UI has only been checked in desktop windows that emulate phone sizes, DPI and notches. It hasn't run on a real device yet.
-- In AI-vs-AI mirror matches the factions win half each overall (self-play round 1b, [docs/selfplay/round-1b.md](docs/selfplay/round-1b.md)), but not per difficulty: the Thornwild win most Easy and Normal mirrors, the Directorate most Hard ones.
+- In AI-vs-AI mirror matches the Compact wins 47% overall (a quick 60-match check after the faction rework, [docs/selfplay/story-3a-data.md](docs/selfplay/story-3a-data.md)), but not per difficulty: the Drift won 9 of 10 Normal mirrors. Ten matches per pairing is a small sample; a full round should follow.
 - One special ability per unit type.
 - No accounts, cloud saves or subscriptions yet; one local save slot.
