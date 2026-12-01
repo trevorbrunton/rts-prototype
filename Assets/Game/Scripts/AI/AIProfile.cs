@@ -85,6 +85,34 @@ namespace RTS
         public float workerSearchRadius = 40f;     // idle workers look this far for ore
         public float expansionTrip = 60f;          // give up walking to a base site after this long
 
+        // ---- more nuance (docs/ai/rivals.md). Every default below is today's behaviour exactly, and a knob at its
+        // default draws no random numbers, so it is safe to add mid-round. Tuning (ai.*, slotN.*) can set any of them.
+
+        // personality dials beyond aggression, risk and patience (Personality, in SelfPlay/MatchVariation.cs)
+        public float greed;                        // -1..1: expand later and smaller (-) or sooner and wider (+) (AIKnobs.ApplyGreed)
+        public float grudge;                       // 0..1: a rival's attacks go back to where it was last hurt (rivals only)
+        public float moodSwing;                    // 0..1: a rival losing badly turns desperate, or winning big turns cocky, and attacks on worse odds
+
+        // knowledge and reaction
+        public float reactionDelay;                // seconds an attack at home goes unanswered before the army responds
+        public float mistakeRate;                  // 0..1: chance per think to skip topping up production or the launch decision
+        public float adaptDelay;                   // seconds counter-picking lags behind what scouting has seen (0: at once)
+
+        // tactics
+        public int raidSize = 4;                   // most raiders sent on a raid
+        public int raidMin = 3;                    // fewest raiders worth a raid
+        public float flankShare;                   // 0..0.5: share of a launching army sent at a second target
+        public float homeGuardShare;               // 0..0.5: share of the army kept home when an attack goes out
+        public float mapControl;                   // 0..1: how far toward the map centre the army waits (0: by the base)
+
+        // tech
+        public bool armorFirst;                    // research armour before weapons on a tie
+
+        // faction know-how (on for rivals; off for the classic AI until a balance round measures it)
+        public bool gateOffense;                   // the Compact sends attack reinforcements through Gate Anchors too
+        public bool fieldFighting;                 // the Seamkin wait and judge fights inside their resonance fields
+        public bool salvageTrades;                 // the Drift stay in fights longer, since kills pay back salvage
+
         public static AIProfile For(Difficulty d)
         {
             switch (d)

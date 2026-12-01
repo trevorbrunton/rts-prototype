@@ -237,6 +237,42 @@ namespace RTS.Tests
                            RivalLogic.TargetScore(Rivals.Rhee, false, false, false, 30f, 150f, 100f, false), "the rusher minds defences least");
         }
 
+        [Test]
+        public void RivalsKnowTheirFactionsTricksAndHaveDialsAndSignatureUnits()
+        {
+            foreach (var r in Rivals.All)
+            {
+                var p = AIProfile.For(Difficulty.Normal); r.Apply(p);
+                Assert.IsTrue(p.gateOffense && p.fieldFighting && p.salvageTrades, r.id);
+                Assert.AreEqual(r.greed, p.greed); Assert.AreEqual(r.grudge, p.grudge); Assert.AreEqual(r.moodSwing, p.moodSwing);
+                Assert.IsNotEmpty(r.signatureUnits, r.id);
+                foreach (var id in r.signatureUnits)
+                {
+                    bool found = false;
+                    foreach (var f in Factions.All) if (f.units.ContainsKey(id)) found = true;
+                    Assert.IsTrue(found, r.id + " signature unit " + id + " exists");
+                }
+            }
+            Assert.Greater(Rivals.Rhee.greed, Rivals.Unsung.greed, "the raider is the greedy one");
+            Assert.Greater(Rivals.Dane.patience, Rivals.Unsung.patience);
+            Assert.Greater(Rivals.Unsung.aggression, Rivals.Dane.aggression);
+        }
+
+        [Test]
+        public void ASignatureUnitScoresHigherThanTheSameRoleWithout()
+        {
+            var r = Rivals.Dane;
+            Assert.Greater(RivalLogic.UnitScore(r, UnitRole.Heavy, 1f, "gantry"), RivalLogic.UnitScore(r, UnitRole.Heavy, 1f, "someone_else"));
+            Assert.AreEqual(RivalLogic.UnitScore(r, UnitRole.Heavy, 1f), RivalLogic.UnitScore(r, UnitRole.Heavy, 1f, "someone_else"), 1e-6f);
+        }
+
+        [Test]
+        public void TargetValuesComeFromTheRival()
+        {
+            Assert.Greater(RivalLogic.TargetScore(Rivals.Dane, false, false, true, 30f, 0f, 100f, false),
+                           RivalLogic.TargetScore(Rivals.Rhee, false, false, true, 30f, 0f, 100f, false), "the fortress values turrets more than the raider");
+        }
+
         // ---------- In a world ----------
 
         [TearDown]

@@ -36,6 +36,45 @@ No rival (`classic`, the default) is the existing AI decision for decision, so b
 
 Names come from the story outline and are proposals until Trevor approves them and the habits.
 
+## Personality dials and faction know-how
+
+Each rival also has five dials. Aggression, risk and patience scale its profile the same way the self-play `Personality` does; greed sets expansion; grudge sends attacks back where the last one failed; mood swing lets a rival that is losing badly turn desperate, or winning big turn cocky, and attack on worse odds (logged as `mood=`, ready for taunts later).
+
+| Rival | Aggression | Risk | Patience | Greed | Grudge | Mood swing | Signature units |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| The Unsung | 1 | 0.8 | -1 | -0.6 | 0.3 | 0.8 | Picket, Deckhand, Thrum |
+| Chancellor Dane | -0.6 | -0.6 | 1 | 0.2 | 0 | 0.3 | Gantry, Rambarge, Bourdon |
+| Captain Rhee | 0.3 | -0.4 | 0 | 0.8 | 0.6 | 0.5 | Ringrunner, Scrapjack, Purl |
+
+Every rival uses its faction's tricks (the switches do nothing for a faction without the mechanic):
+
+- **Compact Gate Anchors on the attack** (`gateOffense`): attackers and reinforcements with a long walk go through the anchors when that saves enough of it. The classic AI uses the anchors only to defend.
+- **Seamkin resonance fields** (`fieldFighting`): the army waits inside the nearest field, and a fight inside our field counts the field's damage bonus when deciding whether to retreat.
+- **Drift salvage** (`salvageTrades`): kills pay back salvage, so the army accepts worse odds before retreating (retreat ratio x (1 - salvage share)).
+
+## Knobs for later stages
+
+All are `AIProfile` fields, so the tuning harness can set and search them (`ai.normal.reactionDelay = 1.5`, `slot0.flankShare = 0.3`). Every default is today's behaviour, and a knob at its default draws no random numbers.
+
+| Knob | Default | What it does |
+| --- | --- | --- |
+| `greed` | 0 | -1..1: expand later and smaller, or sooner and wider (also more workers and one base more or fewer). |
+| `grudge` | 0 | 0..1: rivals' attacks favour targets near where the last attack failed, fading over 3 minutes. |
+| `moodSwing` | 0 | 0..1: rivals lower their hold bar when desperate or cocky. |
+| `reactionDelay` | 0 | Seconds an attack at home goes unanswered. A fair difficulty knob. |
+| `mistakeRate` | 0 | 0..1 chance per think to skip topping up production or the launch decision. A fair difficulty knob. |
+| `adaptDelay` | 0 | Seconds counter-picking lags behind what scouting has seen. |
+| `raidSize`, `raidMin` | 4, 3 | Harass appetite with `harass`, `harassTime`, `harassInterval`. |
+| `flankShare` | 0 | Share of a launching army sent at a second target (multi-prong). |
+| `homeGuardShare` | 0 | Share of the army kept home when an attack goes out (defensive posture, with `turretsPerBase`). |
+| `mapControl` | 0 | How far toward the map centre the army waits. |
+| `armorFirst` | off | Tech path: armour before weapons (with `researchMaxLevel`, `prioritiseResearch`). |
+| `gateOffense`, `fieldFighting`, `salvageTrades` | off | Faction know-how for the classic AI, once a balance round has measured it. |
+
+Already in the profile and listed here for completeness: scouting diligence (`scoutTime`, `rescoutInterval`, `unitMemory`, `intelFreshness`), adaptation (`counterPick`, `bestPickChance`), retreat threshold (`retreatRatio`), think speed (`thinkInterval`). Rivals add target priority (`baseValue`, `productionValue`, `turretValue`, `economyBias`, `defenceAversion`) and signature units.
+
+Not built yet: going for the player's commander unit (waits for the commanders PR), and taunts.
+
 ## Running
 
 ```sh
@@ -50,4 +89,4 @@ The player options are `-rts-rival0 ID` and `-rts-rival1 ID`. A rival stays in i
 ## Not yet
 
 - A menu pick and saving the rival in a save (after the habits are approved).
-- Tuning the rivals' curves with self-play search (phase 3), and difficulty knobs such as reaction delay and mistake rate (phase 4).
+- Tuning the rivals' curves and dials with self-play search (phase 3), and setting the difficulty knobs per difficulty (phase 4). The rivals' own numbers (curves, dials, target values) are not yet reachable from `-rts-tuning`; only `AIProfile` fields are.

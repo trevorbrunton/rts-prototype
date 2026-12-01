@@ -26,6 +26,7 @@ namespace RTS
 
         public int KnownStructures { get { int n = 0; foreach (var s in known.Values) if (s.building != null) n++; return n; } }
         public int KnownUnits { get { int n = 0; foreach (var s in known.Values) if (s.unit != null && !s.unit.IsWorker) n++; return n; } }
+        public int KnownBases { get { int n = 0; foreach (var s in known.Values) if (s.building != null && s.building.dropOff) n++; return n; } }
         public int KnownWorkers { get { int n = 0; foreach (var s in known.Values) if (s.unit != null && s.unit.IsWorker) n++; return n; } }
 
         public void SeeUnit(int id, UnitDef def, float hp, Vector3 pos, float now) =>

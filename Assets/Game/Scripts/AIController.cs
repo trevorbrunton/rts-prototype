@@ -20,6 +20,9 @@ namespace RTS
         public string rival = "classic";
         public float firstAttackAt = -1f;
         public string lastLaunch = "";
+        /// <summary>A rival's mood at its last launch decision (AIKnobs.MoodName), attacks split across two targets, and mistakes made (mistakeRate).</summary>
+        public string mood = "steady";
+        public int flanks, slips;
         public float idleArmySeconds, supplyBlockedSeconds;
         /// <summary>Abilities used, by AbilityKind.</summary>
         public readonly int[] abilityUses = new int[System.Enum.GetValues(typeof(AbilityKind)).Length];
@@ -47,7 +50,7 @@ namespace RTS
             " idleArmy=" + idleArmySeconds.ToString("0") + " supplyBlocked=" + supplyBlockedSeconds.ToString("0") +
             " moveOuts=" + moveOuts + " pushes=" + pushes + " research=" + researchStarted +
             " abilities=" + AbilityUsesTotal + " abilityMix=" + AbilityMix() +  " relocations=" + relocations + " transits=" + transits +
-            " rival=" + rival + " firstAttack=" + (firstAttackAt >= 0f ? firstAttackAt.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : "none");
+            " rival=" + rival + " mood=" + mood + " flanks=" + flanks + " slips=" + slips + " firstAttack=" + (firstAttackAt >= 0f ? firstAttackAt.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : "none");
     }
 
     /// <summary>
@@ -65,6 +68,11 @@ namespace RTS
         public readonly AIProfile profile;
         /// <summary>The rival commander making the utility choices (Rivals); null: the classic rules.</summary>
         readonly RivalDef rival;
+        // mistakeRate: a separate stream, drawn only when the rate is above 0, so other choices keep their numbers
+        readonly System.Random slipRng;
+        enum Slip { None, Production, Launch }
+        Slip slip;
+        float threatSince;   // when the current attack at home began (reactionDelay)
         public readonly EnemyIntel intel = new EnemyIntel();
         public readonly AIStats stats = new AIStats();
         public Player Owner => me;
@@ -114,6 +122,7 @@ namespace RTS
             this.profile = profile;
             rival = profile.rival;
             if (rival != null) stats.rival = rival.id;
+            slipRng = new System.Random(seed * 197 + me.id * 31 + 3);
             this.noise = noise;
             noiseRng = new System.Random(seed * 131 + me.id * 17 + 5);
             me.gatherMultiplier = profile.gatherMultiplier;
@@ -167,7 +176,10 @@ namespace RTS
             if (startBases < 0) startBases = completeBases;
             stats.expansions = Mathf.Max(stats.expansions, completeBases - startBases);
             homePos = main.Center;
-            rally = homePos + Toward(homePos, MapCenter()) * 9f;
+            rally = homePos + Toward(homePos, MapCenter()) * AIKnobs.RallyDistance(profile.mapControl, Unit.Dist2D(homePos, MapCenter()));
+            if (profile.fieldFighting && f.fieldDamageBonus > 0f && !w.InField(me, rally)) rally = FieldRally(rally);
+            slip = profile.mistakeRate > 0f && slipRng.NextDouble() < profile.mistakeRate ? (slipRng.Next(2) == 0 ? Slip.Production : Slip.Launch) : Slip.None;
+            if (slip != Slip.None) stats.slips++;
             FindThreat();
             Bookkeep(step);
             // judged at the main base itself: a fight at an outlying turret or a raid elsewhere is not the main base falling
@@ -186,7 +198,7 @@ namespace RTS
             ManageExpansion();
             if (!keepRebuildFunds && !afloat) ManageStructures();
             ManageResearch();
-            ManageProduction();
+            if (slip != Slip.Production) ManageProduction();
             ManageArmy();
             Scouting();
             if (profile.harass) ManageRaid();
@@ -276,6 +288,7 @@ namespace RTS
                 foreach (var b in myBuildings)
                     if (Unit.Dist2D(e.Pos, b.Center) < profile.threatRadius) { tallyA.Add(e.def, e.hp); sum += e.Pos; n++; break; }
             }
+            if (n > 0 && !threat) threatSince = now;
             threat = n > 0;
             threatPower = tallyA.power;
             threatSupply = tallyA.supply;
@@ -295,6 +308,19 @@ namespace RTS
         }
 
         // ---------- Helpers ----------
+
+        /// <summary>fieldFighting: wait inside our nearest resonance field instead (the Seamkin), a little in from its edge.</summary>
+        Vector3 FieldRally(Vector3 want)
+        {
+            Building best = null; float bestD = float.MaxValue;
+            foreach (var b in myBuildings)
+            {
+                if (!b.complete || b.def.fieldRadius <= 0f) continue;
+                float d = Unit.Dist2D(b.Center, want);
+                if (d < bestD) { bestD = d; best = b; }
+            }
+            return best == null ? want : best.Center + Toward(best.Center, want) * (best.def.fieldRadius * 0.6f);
+        }
 
         /// <summary>Fighting power of our army within r of a point.</summary>
         float PowerNear(Vector3 p, float r)

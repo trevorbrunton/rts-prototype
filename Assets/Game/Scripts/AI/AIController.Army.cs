@@ -19,6 +19,7 @@ namespace RTS
         readonly List<EnemyIntel.KnownStructure> knownStructures = new List<EnemyIntel.KnownStructure>();
         Vector3 attackTarget, raidPoint;
         Vector3 attackAim;   // the target picked, before any misclick noise moved it
+        Vector3 hurtAt; float hurtTime = -999f;   // grudge: where an attack last failed, and when
 
         void AddAttacker(Unit u) { if (attackerSet.Add(u)) attackers.Add(u); }
         void ClearAttackers() { attackers.Clear(); attackerSet.Clear(); }
@@ -30,12 +31,14 @@ namespace RTS
             home.Clear();
             foreach (var u in army) if (!attackerSet.Contains(u) && !raiderSet.Contains(u) && !pulledSet.Contains(u)) home.Add(u);
 
-            plans.SetThreat(threat, now, threatSupply);
+            // reactionDelay: an attack at home goes unanswered for a moment (with no delay this is just 'threat')
+            bool respond = AIKnobs.Responds(threat, threatSince, now, profile.reactionDelay);
+            plans.SetThreat(respond, now, threatSupply);
             // the attack force fights (or retreats from) its own battle wherever it is, even while home is under attack
             if (plans.Plan == ArmyPlan.Attack) AttackTick();
             else if (plans.Plan == ArmyPlan.Retreat) RetreatTick();
 
-            if (threat) { Defend(); homeIdle.Reset(); return; }
+            if (respond) { Defend(); homeIdle.Reset(); return; }
 
             // building up: gather at the rally point, attack when ready
             tallyB.Clear();
@@ -57,6 +60,7 @@ namespace RTS
             var kind = home.Count == 0 ? LaunchKind.None
                      : rival == null ? MoveOutLogic.Launch(plans.Locked(now), ready, now >= plans.NextAttackAllowed, moveOut, push, needLook)
                      : RivalLaunch(tallyB.power, enemyKnown, supply, idleFor, maxed, push, needLook);
+            if (slip == Slip.Launch) kind = LaunchKind.None;   // mistakeRate: the moment passes unnoticed
             if (kind == LaunchKind.HoldForLook) RequestLook();
             else if (kind != LaunchKind.None && plans.TryLaunch(now, true, profile.attackCooldown, kind != LaunchKind.Attack))
             {
@@ -66,7 +70,19 @@ namespace RTS
                 homeIdle.Reset();
                 attackAim = PickAttackTarget(Centroid(home));
                 attackTarget = noise.Misclick(noiseRng, attackAim);
-                foreach (var u in home) { AddAttacker(u); u.AttackMoveTo(attackTarget); }
+                // homeGuardShare stays home; flankShare goes at a second target (both 0 by default: everyone goes)
+                int guard = AIKnobs.ShareOf(home.Count, profile.homeGuardShare);
+                int flank = AIKnobs.ShareOf(home.Count - guard, profile.flankShare);
+                Vector3? flankAt = flank > 0 ? SecondTarget(attackAim, Centroid(home)) : null;
+                int n = 0;
+                foreach (var u in home)
+                {
+                    if (n++ < guard) continue;
+                    AddAttacker(u);
+                    if (profile.gateOffense && SendThroughGate(u, attackTarget)) continue;
+                    u.AttackMoveTo(flankAt.HasValue && flank-- > 0 ? flankAt.Value : attackTarget);
+                }
+                if (flankAt.HasValue) stats.flanks++;
                 home.Clear();
                 attackSupply = Mathf.Min(attackSupply + profile.attackSupplyStep, profile.maxAttackSupply);
                 return;
@@ -88,6 +104,12 @@ namespace RTS
             var s = RivalLogic.Score(rival, edge, supply / (float)Mathf.Max(1, attackSupply), idleFor / Mathf.Max(1f, profile.idleMoveOut),
                                      supply >= profile.moveOutSupply, supply >= profile.moveOutMinSupply, pushOpen, profile.moveOutRatio / ratio,
                                      Jitter(), Jitter(), Jitter());
+            // moodSwing: desperate or cocky, it accepts worse odds
+            int armySupply = 0;
+            foreach (var u in army) armySupply += u.def.supply;
+            float mood = AIKnobs.Mood(armySupply, enemyArmy.supply, completeBases, intel.KnownBases);
+            stats.mood = AIKnobs.MoodName(mood);
+            s.hold = Mathf.Max(0f, s.hold - AIKnobs.MoodHoldDrop(mood, profile.moodSwing));
             var kind = RivalLogic.Decide(s, false, now >= plans.NextAttackAllowed, maxed && supply >= 10, needLook);
             if (kind != LaunchKind.None && kind != LaunchKind.HoldForLook) stats.lastLaunch = kind.ToString().ToLowerInvariant() + " at " + now.ToString("0") + ": " + s;
             return kind;
@@ -120,10 +142,53 @@ namespace RTS
                 bool outlying = k.def.dropOff && farthest >= 0f && Unit.Dist2D(k.pos, theirMain) > 10f;
                 float guard = intel.DefenceNear(k.pos, profile.enemyFightRadius, 10f, foeTurretBonus);
                 float score = RivalLogic.TargetScore(rival, k.def.dropOff, outlying, k.def.IsTurret, Unit.Dist2D(from, k.pos), guard, ours,
-                                                     attacking && Unit.Dist2D(k.pos, attackAim) < 3f);
+                                                     attacking && Unit.Dist2D(k.pos, attackAim) < 3f)
+                              * AIKnobs.GrudgeFactor(profile.grudge, Unit.Dist2D(k.pos, hurtAt), now - hurtTime);
                 if (score > bestScore) { bestScore = score; best = i; }
             }
             return knownStructures[best].pos;
+        }
+
+        /// <summary>
+        /// flankShare: a second known enemy structure at least 15 away from the main target, the nearest such to the army;
+        /// else the far base site we have gone longest without seeing, if it is that far away; else none.
+        /// </summary>
+        Vector3? SecondTarget(Vector3 aim, Vector3 from)
+        {
+            intel.CopyStructures(knownStructures);
+            int best = -1; float bestD = float.MaxValue;
+            for (int i = 0; i < knownStructures.Count; i++)
+            {
+                var p = knownStructures[i].pos;
+                if (Unit.Dist2D(p, aim) < 15f) continue;
+                float d = Unit.Dist2D(p, from);
+                if (d < bestD) { bestD = d; best = i; }
+            }
+            if (best >= 0) return knownStructures[best].pos;
+            int site = -1; float oldest = float.MaxValue;
+            for (int i = 0; i < sites.Count; i++)
+                if (Unit.Dist2D(sites[i], aim) >= 15f && Unit.Dist2D(sites[i], homePos) > 25f && siteSeenAt[i] < oldest) { oldest = siteSeenAt[i]; site = i; }
+            return site >= 0 ? sites[site] : (Vector3?)null;
+        }
+
+        /// <summary>
+        /// gateOffense: an attacker whose walk to the fight is long goes in at our near Gate Anchor and out at the far
+        /// one when that saves enough of the walk (GatePlanner). Once out it is idle, and AttackTick sends it on.
+        /// </summary>
+        bool SendThroughGate(Unit u, Vector3 to)
+        {
+            if (f.gate == null || u.InGate || u.Anchored) return false;
+            Building a = null;
+            foreach (var b in myBuildings) if (b.IsGate && b.Working && b.GatePartner != null) { a = b; break; }
+            if (a == null) return false;
+            Building entry = a, exit = a.GatePartner;
+            if (Unit.Dist2D(entry.Center, to) < Unit.Dist2D(exit.Center, to)) (entry, exit) = (exit, entry);
+            float walk = Unit.Dist2D(u.Pos, to);
+            float via = Unit.Dist2D(u.Pos, entry.Center) + Unit.Dist2D(exit.Center, to);
+            if (!GatePlanner.ShouldTransit(walk, via)) return false;
+            u.Transit(entry);
+            stats.transits++;
+            return true;
         }
 
         void Defend()
@@ -173,24 +238,35 @@ namespace RTS
 
         void AttackTick()
         {
-            if (attackers.Count == 0) { plans.AttackSpent(now, profile.attackCooldown); return; }
+            if (attackers.Count == 0) { hurtAt = attackAim; hurtTime = now; plans.AttackSpent(now, profile.attackCooldown); return; }
             Vector3 c = Centroid(attackers);
             tallyA.Clear(); tallyB.Clear();
             foreach (var u in attackers) if (Unit.Dist2D(u.Pos, c) < profile.fightRadius) tallyA.Add(u.def, u.hp);
             AddSeenEnemies(tallyB, c, profile.enemyFightRadius);
-            if (RetreatLogic.ShouldRetreat(tallyA.power, tallyB.power, profile.retreatRatio) && plans.StartRetreat(now, profile.reattackLock))
+            // faction know-how: inside our resonance field we hit harder; salvage pays back what a trade costs
+            float ourPower = AIKnobs.FieldPower(tallyA.power, profile.fieldFighting, profile.fieldFighting && w.InField(me, c), f.fieldDamageBonus);
+            float retreatRatio = AIKnobs.RetreatRatio(profile.retreatRatio, profile.salvageTrades, f.salvageShare);
+            if (RetreatLogic.ShouldRetreat(ourPower, tallyB.power, retreatRatio) && plans.StartRetreat(now, profile.reattackLock))
             {
+                hurtAt = attackAim; hurtTime = now;   // grudge: remember where it went wrong
                 foreach (var u in attackers) u.MoveTo(rally);
                 return;
             }
             attackAim = PickAttackTarget(c);
             attackTarget = noise.Misclick(noiseRng, attackAim);
             foreach (var u in attackers) if (u.IsIdle) u.AttackMoveTo(attackTarget);
-            // reinforcements gathered at home join the push
-            if (profile.difficulty != Difficulty.Easy && !threat && home.Count >= 4)
+            // reinforcements gathered at home join the push (all but the home guard, if any)
+            int keep = AIKnobs.ShareOf(army.Count, profile.homeGuardShare);
+            if (profile.difficulty != Difficulty.Easy && !threat && home.Count - keep >= 4)
             {
-                foreach (var u in home) { AddAttacker(u); u.AttackMoveTo(c); }
-                home.Clear();
+                int n = 0;
+                foreach (var u in home)
+                {
+                    if (n++ < keep) continue;
+                    AddAttacker(u);
+                    if (!(profile.gateOffense && SendThroughGate(u, c))) u.AttackMoveTo(c);
+                }
+                if (keep == 0) home.Clear(); else home.RemoveRange(keep, home.Count - keep);
             }
         }
 
@@ -219,8 +295,8 @@ namespace RTS
             if (raiders.Count == 0)
             {
                 if (now < nextRaid || plans.Defending || !intel.TryGetBase(homePos, out var enemyBase)) return;
-                foreach (var u in home) if (u.def.role == UnitRole.Raider && raiders.Count < 4 && raiderSet.Add(u)) raiders.Add(u);
-                if (raiders.Count < 3) { ClearRaiders(); return; }
+                foreach (var u in home) if (u.def.role == UnitRole.Raider && raiders.Count < profile.raidSize && raiderSet.Add(u)) raiders.Add(u);
+                if (raiders.Count < profile.raidMin) { ClearRaiders(); return; }
                 foreach (var u in raiders) home.Remove(u);
                 var node = w.FindNearestResource(enemyBase, ResourceType.Ore, 14f);
                 raidPoint = node != null ? node.Pos : enemyBase;

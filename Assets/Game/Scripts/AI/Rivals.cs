@@ -38,14 +38,37 @@ namespace RTS
         /// <summary>How strongly known defences near a target (turrets and seen army) put it off.</summary>
         public float defenceAversion = 1f;
 
-        /// <summary>Changes to the difficulty's profile, applied before the controller is made.</summary>
+        /// <summary>Target values by kind: a base, other structures (production, supply), a turret.</summary>
+        public float baseValue = 1f, productionValue = 0.6f, turretValue = 0.25f;
+
+        /// <summary>Signature units (ids, any faction): each counts this much more when choosing what to train.</summary>
+        public string[] signatureUnits = new string[0];
+        public float signatureBonus = 0.3f;
+
+        // ---- personality dials (-1..1; grudge and mood 0..1). Aggression, risk and patience scale the profile the
+        // same way the self-play Personality does; greed sets expansion (AIKnobs.ApplyGreed).
+        public float aggression, risk, patience, greed, grudge, moodSwing;
+
+        /// <summary>Style-specific changes to the difficulty's profile (turrets, raids, research), after the dials.</summary>
         public System.Action<AIProfile> adjust;
+
+        public float SignatureWeight(string unitId)
+        {
+            foreach (var id in signatureUnits) if (id == unitId) return 1f + signatureBonus;
+            return 1f;
+        }
 
         public float RoleWeight(UnitRole r) => r == UnitRole.Light ? lightWeight : r == UnitRole.Raider ? raiderWeight : r == UnitRole.Heavy ? heavyWeight : 1f;
 
         /// <summary>Makes this rival's changes to a difficulty's profile, which then remembers the rival.</summary>
         public void Apply(AIProfile p)
         {
+            new Personality(aggression, risk, patience).Apply(p);
+            AIKnobs.ApplyGreed(p, greed);
+            p.grudge = Mathf.Clamp01(grudge);
+            p.moodSwing = Mathf.Clamp01(moodSwing);
+            // every rival knows its faction's tricks (each switch does nothing for a faction without the mechanic)
+            p.gateOffense = p.fieldFighting = p.salvageTrades = true;
             adjust?.Invoke(p);
             p.rival = this;
         }
@@ -67,18 +90,17 @@ namespace RTS
             edge = UtilityCurve.Logistic(0.45f, 1.1f), size = UtilityCurve.Linear(0.45f, 1f), boredom = UtilityCurve.Linear(0.25f, 0.8f),
             holdBar = 0.35f, pushDesire = 0.9f, jitter = 0.08f,
             lightWeight = 1.35f, raiderWeight = 1f, heavyWeight = 0.6f, counterWeight = 0.6f, pickTemperature = 0.15f,
-            economyBias = 0f, defenceAversion = 0.35f,
+            economyBias = 0f, defenceAversion = 0.35f, productionValue = 0.8f,
+            signatureUnits = new[] { "picket", "deckhand", "thrum" },
+            aggression = 1f, risk = 0.8f, patience = -1f, greed = -0.6f, grudge = 0.3f, moodSwing = 0.8f,
             adjust = p =>
             {
-                p.firstAttackTime *= 0.65f;
-                p.firstAttackSupply = Mathf.Max(6, Mathf.RoundToInt(p.firstAttackSupply * 0.6f));
-                p.attackSupplyStep = Mathf.Max(2, Mathf.RoundToInt(p.attackSupplyStep * 0.5f));
-                p.attackCooldown *= 0.6f;
-                p.retreatRatio *= 0.75f;
-                p.expandAfter += 120f;
+                p.firstAttackTime *= 0.85f;   // with aggression 1: about 65% of the difficulty's
+                p.firstAttackSupply = Mathf.Max(6, Mathf.RoundToInt(p.firstAttackSupply * 0.85f));
                 p.maxBases = Mathf.Min(p.maxBases, 2);
                 p.pushWindow = Mathf.Max(p.pushWindow, 30f);
-                p.idleMoveOut *= 0.6f;
+                p.flankShare = 0f;
+                p.reactionDelay = 0f;
             },
         };
 
@@ -93,20 +115,22 @@ namespace RTS
             edge = UtilityCurve.Smooth(0.9f, 1.4f), size = UtilityCurve.Smooth(0.8f, 1.2f), boredom = UtilityCurve.Linear(0.8f, 1.6f),
             holdBar = 0.55f, pushDesire = 0.3f, jitter = 0.05f,
             lightWeight = 0.8f, raiderWeight = 0.4f, heavyWeight = 1.5f, counterWeight = 1.2f, pickTemperature = 0.08f,
-            economyBias = 0f, defenceAversion = 1f,
+            economyBias = 0f, defenceAversion = 1f, baseValue = 1.2f, turretValue = 0.4f,
+            signatureUnits = new[] { "gantry", "rambarge", "bourdon" },
+            aggression = -0.6f, risk = -0.6f, patience = 1f, greed = 0.2f, grudge = 0f, moodSwing = 0.3f,
             adjust = p =>
             {
                 p.turretsPerBase += 1;
                 p.prioritiseResearch = p.researchMaxLevel > 0;
-                p.firstAttackTime += 120f;
-                p.firstAttackSupply = Mathf.RoundToInt(p.firstAttackSupply * 1.6f);
-                p.attackSupplyStep = Mathf.RoundToInt(p.attackSupplyStep * 1.5f);
+                p.armorFirst = true;
+                p.firstAttackTime += 60f;     // with the dials: about 2 minutes later than the difficulty's
+                p.firstAttackSupply = Mathf.RoundToInt(p.firstAttackSupply * 1.25f);
                 p.maxAttackSupply = Mathf.Max(p.maxAttackSupply, p.firstAttackSupply);
-                p.attackCooldown *= 1.4f;
                 p.pushWindow = 0f;
-                p.idleMoveOut *= 1.6f;
                 p.moveOutSupply += 8;
                 p.harass = false;
+                p.homeGuardShare = 0.2f;
+                p.mapControl = 0f;
             },
         };
 
@@ -121,16 +145,18 @@ namespace RTS
             edge = UtilityCurve.Logistic(0.8f, 1.3f), size = UtilityCurve.Linear(0.6f, 1.1f), boredom = UtilityCurve.Linear(0.5f, 1.2f),
             holdBar = 0.45f, pushDesire = 0.5f, jitter = 0.1f,
             lightWeight = 0.9f, raiderWeight = 1.6f, heavyWeight = 0.7f, counterWeight = 0.8f, pickTemperature = 0.2f,
-            economyBias = 1f, defenceAversion = 1.5f,
+            economyBias = 1f, defenceAversion = 1.5f, turretValue = 0.15f,
+            signatureUnits = new[] { "ringrunner", "scrapjack", "purl" },
+            aggression = 0.3f, risk = -0.4f, patience = 0f, greed = 0.8f, grudge = 0.6f, moodSwing = 0.5f,
             adjust = p =>
             {
                 p.harass = true;
                 p.harassTime = p.harassTime > 0f ? Mathf.Min(p.harassTime, 200f) : 200f;
                 p.harassInterval = p.harassInterval > 0f ? Mathf.Min(p.harassInterval, 70f) : 70f;
-                p.retreatRatio *= 1.2f;
-                p.attackPowerRatio *= 1.1f;
-                p.expandAfter *= 0.8f;
-                p.maxBases = Mathf.Min(p.maxBases + 1, 3);
+                p.raidSize = 5;
+                p.maxBases = Mathf.Min(p.maxBases, 3);
+                p.flankShare = 0.3f;
+                p.mapControl = 0.5f;
             },
         };
 
@@ -203,8 +229,8 @@ namespace RTS
         }
 
         /// <summary>How much a rival wants a unit: its role weight times (its counter value over the best option's) ^ counterWeight.</summary>
-        public static float UnitScore(RivalDef r, UnitRole role, float counterShare) =>
-            r.RoleWeight(role) * Mathf.Pow(Mathf.Clamp01(counterShare), r.counterWeight);
+        public static float UnitScore(RivalDef r, UnitRole role, float counterShare, string unitId = null) =>
+            r.RoleWeight(role) * Mathf.Pow(Mathf.Clamp01(counterShare), r.counterWeight) * (unitId != null ? r.SignatureWeight(unitId) : 1f);
 
         /// <summary>
         /// How much a rival wants to attack a known structure. Bases are worth most (an outlying one more, by economyBias),
@@ -214,7 +240,7 @@ namespace RTS
         /// </summary>
         public static float TargetScore(RivalDef r, bool isBase, bool outlying, bool isTurret, float distance, float defence, float ourPower, bool current)
         {
-            float value = isBase ? 1f + (outlying ? r.economyBias : 0f) : isTurret ? 0.25f : 0.6f;
+            float value = isBase ? r.baseValue + (outlying ? r.economyBias : 0f) : isTurret ? r.turretValue : r.productionValue;
             float guard = 1f / (1f + r.defenceAversion * defence / Mathf.Max(1f, ourPower));
             float near = 1f / (1f + distance / 40f);
             return value * guard * near * (current ? 1.2f : 1f);
