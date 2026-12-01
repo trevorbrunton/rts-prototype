@@ -330,6 +330,10 @@ namespace RTS.Tests
             Assert.IsTrue(purl.TryUseAbility(new Vector3(39, 0, 20), out var why), why);
             Step(purl, a.duration + 0.2f);
             AssertCameOutOpen(w, purl, new Vector3(5, 0, 20), a.range);
+            // on open ground it reaches the capped end itself, so a regression that leaves it at the start fails here
+            var capped = new Vector3(5 + a.range, 0, 20);
+            Assert.AreEqual(new Vector3(14, 0, 20), capped, "the range this test was written for");
+            Assert.Less(Unit.Dist2D(purl.Pos, capped), 0.3f, "came out at " + purl.Pos + ", not the capped end " + capped);
         }
 
         [Test]
