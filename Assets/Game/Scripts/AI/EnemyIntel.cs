@@ -88,6 +88,33 @@ namespace RTS
             return false;
         }
 
+        /// <summary>A remembered enemy structure, for choosing what to attack.</summary>
+        public struct KnownStructure
+        {
+            public BuildingDef def;
+            public Vector3 pos;
+        }
+
+        /// <summary>Every remembered enemy structure, into a list the caller reuses.</summary>
+        public void CopyStructures(List<KnownStructure> into)
+        {
+            into.Clear();
+            foreach (var s in known.Values) if (s.building != null) into.Add(new KnownStructure { def = s.building, pos = s.pos });
+        }
+
+        /// <summary>What we know guards a point: remembered enemy fighters within armyRadius and turrets within turretRadius.</summary>
+        public float DefenceNear(Vector3 p, float armyRadius, float turretRadius, float turretRangeBonus)
+        {
+            float sum = 0f;
+            foreach (var s in known.Values)
+            {
+                float d = Unit.Dist2D(p, s.pos);
+                if (s.unit != null) { if (!s.unit.IsWorker && d < armyRadius) sum += CombatMath.Power(s.unit, s.hp); }
+                else if (s.building != null && s.building.IsTurret && d < turretRadius) sum += CombatMath.TurretPower(s.building, s.hp, turretRangeBonus);
+            }
+            return sum;
+        }
+
         bool Nearest(Vector3 from, bool dropOffOnly, out Vector3 pos)
         {
             pos = default; float bestD = float.MaxValue; bool found = false;

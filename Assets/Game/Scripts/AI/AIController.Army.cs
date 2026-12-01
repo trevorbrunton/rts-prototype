@@ -16,6 +16,7 @@ namespace RTS
         int attackSupply;
         float nextRaid, raidStarted;
         readonly IdleClock homeIdle = new IdleClock();
+        readonly List<EnemyIntel.KnownStructure> knownStructures = new List<EnemyIntel.KnownStructure>();
         Vector3 attackTarget, raidPoint;
 
         void AddAttacker(Unit u) { if (attackerSet.Add(u)) attackers.Add(u); }
@@ -52,14 +53,17 @@ namespace RTS
             // failed lately lets the launch go on what we know (ScoutLogic.HoldAttackForLook)
             bool needLook = !maxed && profile.intelFreshness > 0f &&
                             ScoutLogic.HoldAttackForLook(RetreatLogic.IntelFresh(now, armySeenAt, enemyBaseSeenAt, profile.intelFreshness), looks.At(EnemyHome(), now));
-            var kind = home.Count == 0 ? LaunchKind.None : MoveOutLogic.Launch(plans.Locked(now), ready, now >= plans.NextAttackAllowed, moveOut, push, needLook);
+            var kind = home.Count == 0 ? LaunchKind.None
+                     : rival == null ? MoveOutLogic.Launch(plans.Locked(now), ready, now >= plans.NextAttackAllowed, moveOut, push, needLook)
+                     : RivalLaunch(tallyB.power, enemyKnown, supply, idleFor, maxed, push, needLook);
             if (kind == LaunchKind.HoldForLook) RequestLook();
             else if (kind != LaunchKind.None && plans.TryLaunch(now, true, profile.attackCooldown, kind != LaunchKind.Attack))
             {
                 if (kind == LaunchKind.MoveOut) stats.moveOuts++;
                 if (kind == LaunchKind.Push) stats.pushes++;
+                if (stats.firstAttackAt < 0f) stats.firstAttackAt = now;
                 homeIdle.Reset();
-                attackTarget = noise.Misclick(noiseRng, PickTarget(Centroid(home)));
+                attackTarget = noise.Misclick(noiseRng, PickAttackTarget(Centroid(home)));
                 foreach (var u in home) { AddAttacker(u); u.AttackMoveTo(attackTarget); }
                 home.Clear();
                 attackSupply = Mathf.Min(attackSupply + profile.attackSupplyStep, profile.maxAttackSupply);
@@ -67,6 +71,56 @@ namespace RTS
             }
             foreach (var u in home)
                 if (u.IsIdle && Unit.Dist2D(u.Pos, rally) > 12f) u.AttackMoveTo(rally);
+        }
+
+        /// <summary>
+        /// A rival's launch decision (RivalLogic): the same locks, cooldown and look-first rule as the classic AI, but
+        /// attack, move out and push are scored on curves instead of fixed thresholds. Records the scores of a launch.
+        /// </summary>
+        LaunchKind RivalLaunch(float power, float enemyKnown, int supply, float idleFor, bool maxed, bool pushOpen, bool needLook)
+        {
+            bool locked = plans.Locked(now);
+            if (locked) return LaunchKind.None;
+            float ratio = Mathf.Max(0.01f, profile.attackPowerRatio);
+            float edge = enemyKnown > 0f ? power / enemyKnown / ratio : 2f;
+            var s = RivalLogic.Score(rival, edge, supply / (float)Mathf.Max(1, attackSupply), idleFor / Mathf.Max(1f, profile.idleMoveOut),
+                                     supply >= profile.moveOutSupply, supply >= profile.moveOutMinSupply, pushOpen, profile.moveOutRatio / ratio,
+                                     Jitter(), Jitter(), Jitter());
+            var kind = RivalLogic.Decide(s, false, now >= plans.NextAttackAllowed, maxed && supply >= 10, needLook);
+            if (kind != LaunchKind.None && kind != LaunchKind.HoldForLook) stats.lastLaunch = kind.ToString().ToLowerInvariant() + " at " + now.ToString("0") + ": " + s;
+            return kind;
+        }
+
+        float Jitter() => (float)(rng.NextDouble() * 2.0 - 1.0);
+
+        /// <summary>
+        /// Where an attack goes. The classic AI takes PickTarget (the nearest known structure). A rival scores every
+        /// known enemy structure (RivalLogic.TargetScore): bases over production over turrets, outlying bases more for an
+        /// economy raider, guarded ones less, near ones more. With nothing known it searches like the classic AI.
+        /// </summary>
+        Vector3 PickAttackTarget(Vector3 from)
+        {
+            if (rival == null) return PickTarget(from);
+            intel.CopyStructures(knownStructures);
+            if (knownStructures.Count == 0) return PickTarget(from);
+            // their main: the known base farthest from ours; any other base counts as outlying
+            Vector3 theirMain = default; float farthest = -1f;
+            foreach (var k in knownStructures)
+                if (k.def.dropOff) { float d = Unit.Dist2D(k.pos, homePos); if (d > farthest) { farthest = d; theirMain = k.pos; } }
+            float ours = 0f;
+            foreach (var u in army) ours += CombatMath.Power(u.def, u.hp);
+            bool attacking = plans.Plan == ArmyPlan.Attack;
+            int best = -1; float bestScore = float.MinValue;
+            for (int i = 0; i < knownStructures.Count; i++)
+            {
+                var k = knownStructures[i];
+                bool outlying = k.def.dropOff && farthest >= 0f && Unit.Dist2D(k.pos, theirMain) > 10f;
+                float guard = intel.DefenceNear(k.pos, profile.enemyFightRadius, 10f, foeTurretBonus);
+                float score = RivalLogic.TargetScore(rival, k.def.dropOff, outlying, k.def.IsTurret, Unit.Dist2D(from, k.pos), guard, ours,
+                                                     attacking && Unit.Dist2D(k.pos, attackTarget) < 3f);
+                if (score > bestScore) { bestScore = score; best = i; }
+            }
+            return knownStructures[best].pos;
         }
 
         void Defend()
@@ -126,7 +180,7 @@ namespace RTS
                 foreach (var u in attackers) u.MoveTo(rally);
                 return;
             }
-            attackTarget = noise.Misclick(noiseRng, PickTarget(c));
+            attackTarget = noise.Misclick(noiseRng, PickAttackTarget(c));
             foreach (var u in attackers) if (u.IsIdle) u.AttackMoveTo(attackTarget);
             // reinforcements gathered at home join the push
             if (profile.difficulty != Difficulty.Easy && !threat && home.Count >= 4)

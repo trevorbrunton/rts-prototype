@@ -532,12 +532,34 @@ namespace RTS
             }
         }
 
+        readonly float[] pickScores = new float[8];
+
+        /// <summary>
+        /// A rival's unit choice (RivalLogic.UnitScore): its role weights times how well each unit answers the enemy army
+        /// it has seen, picked softly so the mix varies. Without counter-picking (Easy) it knows no counters, only its tastes.
+        /// </summary>
+        UnitDef RivalChoose(BuildingDef b)
+        {
+            int n = Mathf.Min(b.trains.Count, pickScores.Length);
+            float bestValue = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                pickScores[i] = profile.counterPick ? CounterPicker.Value(f.Unit(b.trains[i]), enemyArmy) : 1f;
+                bestValue = Mathf.Max(bestValue, pickScores[i]);
+            }
+            for (int i = 0; i < n; i++)
+                pickScores[i] = RivalLogic.UnitScore(rival, f.Unit(b.trains[i]).role, bestValue > 0f ? pickScores[i] / bestValue : 1f);
+            int pick = Utility.SoftPick(pickScores, n, profile.counterPick ? rival.pickTemperature : rival.pickTemperature * 2f, rng);
+            return f.Unit(b.trains[pick]);
+        }
+
         UnitDef Choose(BuildingDef b, int raidersHave)
         {
             int n = b.trains.Count;
             if (n == 1) return f.Unit(b.trains[0]);
             if (profile.harass && raidersHave < 4)
                 foreach (var id in b.trains) if (f.Unit(id).role == UnitRole.Raider) return f.Unit(id);
+            if (rival != null) return RivalChoose(b);
             bool best = rng.NextDouble() < profile.bestPickChance;
             if (profile.counterPick) return best ? CounterPicker.Best(f, b, enemyArmy) : f.Unit(b.trains[rng.Next(n)]);
             // no counter-picking: mostly the first option, otherwise any of the others

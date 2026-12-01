@@ -7,6 +7,8 @@ namespace RTS
     public sealed class AIProfile
     {
         public Difficulty difficulty;
+        /// <summary>The rival commander playing on this profile (Rivals); null: the classic AI.</summary>
+        public RivalDef rival;
 
         // thinking
         public float thinkInterval;          // seconds between decisions

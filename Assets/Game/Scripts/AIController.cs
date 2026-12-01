@@ -16,6 +16,10 @@ namespace RTS
         public int relocations, transits;
         public bool scouted;
         public float scoutedAt = -1f;
+        /// <summary>The rival commander's id ("classic": none), when the first attack went out (-1: never), and why the last one did.</summary>
+        public string rival = "classic";
+        public float firstAttackAt = -1f;
+        public string lastLaunch = "";
         public float idleArmySeconds, supplyBlockedSeconds;
         /// <summary>Abilities used, by AbilityKind.</summary>
         public readonly int[] abilityUses = new int[System.Enum.GetValues(typeof(AbilityKind)).Length];
@@ -42,7 +46,8 @@ namespace RTS
             " cancelled=" + foundationsCancelled +
             " idleArmy=" + idleArmySeconds.ToString("0") + " supplyBlocked=" + supplyBlockedSeconds.ToString("0") +
             " moveOuts=" + moveOuts + " pushes=" + pushes + " research=" + researchStarted +
-            " abilities=" + AbilityUsesTotal + " abilityMix=" + AbilityMix() + " relocations=" + relocations + " transits=" + transits;
+            " abilities=" + AbilityUsesTotal + " abilityMix=" + AbilityMix() +  " relocations=" + relocations + " transits=" + transits +
+            " rival=" + rival + " firstAttack=" + (firstAttackAt >= 0f ? firstAttackAt.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : "none");
     }
 
     /// <summary>
@@ -58,6 +63,8 @@ namespace RTS
         readonly Player me;
         readonly FactionDef f;
         public readonly AIProfile profile;
+        /// <summary>The rival commander making the utility choices (Rivals); null: the classic rules.</summary>
+        readonly RivalDef rival;
         public readonly EnemyIntel intel = new EnemyIntel();
         public readonly AIStats stats = new AIStats();
         public Player Owner => me;
@@ -105,6 +112,8 @@ namespace RTS
             f = me.faction;
             foeTurretBonus = foe != null ? foe.faction.turretRangeBonus : 0f;
             this.profile = profile;
+            rival = profile.rival;
+            if (rival != null) stats.rival = rival.id;
             this.noise = noise;
             noiseRng = new System.Random(seed * 131 + me.id * 17 + 5);
             me.gatherMultiplier = profile.gatherMultiplier;

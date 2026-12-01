@@ -40,6 +40,7 @@ namespace RTS
     ///     -rts-events KIND@S,...        force these events in every match (mutators): windfall, depletion, reinforcements
     ///     -rts-personality0 A,R,P       slot 0's aggression, risk and patience (-1..1), instead of a sampled one
     ///     -rts-personality1 A,R,P       the same for slot 1
+    ///     -rts-rival0 ID, -rts-rival1 ID  a rival commander for that slot (Rivals: unsung, dane, rhee; classic: none)
     ///     -rts-tuning FILE              balance and AI overrides for this run (TuningOverrides); a bad key stops the run
     ///   -rts-tuning-catalog FILE      write every tunable key and its value to FILE, then quit
     /// </summary>
@@ -173,6 +174,7 @@ namespace RTS
             public PerturbKind perturb;
             public List<MatchEvent> events;          // forced events (mutators), or null
             public Personality? personality0, personality1;
+            public RivalDef rival0, rival1;   // rival commanders (null: the classic AI)
             public List<TuningOverrides.Override> tuning;
         }
 
@@ -203,6 +205,8 @@ namespace RTS
                 m.events = Arg("-rts-events") != null ? MatchEvents.Parse(Arg("-rts-events")) : null;
                 if (Arg("-rts-personality0") != null) m.personality0 = Personality.TryParse(Arg("-rts-personality0"), out var q0) ? q0 : throw new System.ArgumentException("bad -rts-personality0");
                 if (Arg("-rts-personality1") != null) m.personality1 = Personality.TryParse(Arg("-rts-personality1"), out var q1) ? q1 : throw new System.ArgumentException("bad -rts-personality1");
+                m.rival0 = Rivals.ById(Arg("-rts-rival0"));
+                m.rival1 = Rivals.ById(Arg("-rts-rival1"));
                 if (Arg("-rts-tuning") != null)
                 {
                     m.tuning = TuningOverrides.Parse(System.IO.File.ReadAllText(Arg("-rts-tuning")));
@@ -294,9 +298,12 @@ namespace RTS
             // snapshots at 5 and 10 minutes, for the self-play report (how fast each side builds up)
             string at5 = "", at10 = "";
             int peak0 = 0, peak1 = 0;   // most combat units each side had alive or queued (the phone army cap)
+            var fun = new FunMeter();   // who led over time, for the fun proxies in the report
             while (gm.state == GameState.Playing && w.elapsed < m.timeLimit)
             {
                 peak0 = Mathf.Max(peak0, w.local.armyCount); peak1 = Mathf.Max(peak1, gm.enemy.armyCount);
+                fun.NoteLosses(w.elapsed, w.local.unitsLost + gm.enemy.unitsLost);
+                if (fun.Due(w.elapsed)) fun.Sample(w.elapsed, Score(w, w.local), Score(w, gm.enemy));
                 if (at5.Length == 0 && w.elapsed >= 300f) at5 = " | at5 p0 " + Snap(w, w.local) + " p1 " + Snap(w, gm.enemy);
                 if (at10.Length == 0 && w.elapsed >= 600f) at10 = " | at10 p0 " + Snap(w, w.local) + " p1 " + Snap(w, gm.enemy);
                 while (nextEvent < v.events.Count && w.elapsed >= v.events[nextEvent].time) MatchEvents.Fire(w, v.events[nextEvent++], w.local, gm.enemy);
@@ -319,6 +326,7 @@ namespace RTS
             Debug.Log("RTS aitest result: seed=" + m.seed + " winner=" + winner + " reason=" + reason + " time=" + w.elapsed.ToString("0.0") +
                       " exceptions=" + exceptions + " | p0 " + Side(w, gm.localAI, m.p0) + " | p1 " + Side(w, gm.ai, m.p1) + at5 + at10 +
                       (m.perturb != PerturbKind.None || m.events != null || m.personality0.HasValue || m.personality1.HasValue ? " | var " + v.Describe() : ""));
+            Debug.Log("RTS aitest fun: seed=" + m.seed + " " + fun.Summarise(winner, w.elapsed));
             Debug.Log("RTS aitest army: seed=" + m.seed + " size=" + gm.armySize.ToString().ToLowerInvariant() + " cap=" + w.local.armyCap + " peak0=" + peak0 + " peak1=" + peak1);
             if (w.local.armyCap > 0 && (peak0 > w.local.armyCap || peak1 > gm.enemy.armyCap))
                 Debug.LogError("RTS aitest army: a side went over the army cap (" + peak0 + ", " + peak1 + " > " + w.local.armyCap + ")");
@@ -339,6 +347,7 @@ namespace RTS
             if (m.tuning != null) TuningOverrides.ApplyToProfile(p, slot, m.tuning, TuningScope.Shared);
             BuildOrderPool.Apply(p, v.buildOrder[slot]);
             v.personality[slot].Apply(p);
+            (slot == 0 ? m.rival0 : m.rival1)?.Apply(p);
             if (m.tuning != null) TuningOverrides.ApplyToProfile(p, slot, m.tuning, TuningScope.Slot);
             return p;
         }
@@ -350,7 +359,8 @@ namespace RTS
             int workers = 0;
             foreach (var u in w.units) if (u.owner == p && u.alive) { if (u.IsWorker) workers++; else t.Add(u.def, u.hp); }
             return "supply=" + p.supplyUsed + " workers=" + workers + " army=" + t.count + " power=" + t.power.ToString("0") +
-                   " ore=" + p.ore.ToString("0") + " flux=" + p.flux.ToString("0") + " plan=" + ai.stats.plan;
+                   " ore=" + p.ore.ToString("0") + " flux=" + p.flux.ToString("0") + " plan=" + ai.stats.plan +
+                   (ai.stats.lastLaunch.Length > 0 ? " last=" + ai.stats.lastLaunch.Replace(' ', '_') : "");
         }
 
         /// <summary>Who is ahead when time runs out: army and economy on the field.</summary>

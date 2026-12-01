@@ -79,6 +79,79 @@ def mix(side):
 FACTION_ORDER = ["compact", "drift", "seamkin"]   # menu order (Factions.All)
 
 
+def parse_fun(lines):
+    """The "RTS aitest fun:" lines of one log (FunMeter.cs), by seed. Logs from before the fun meter have none."""
+    out = {}
+    for l in lines:
+        if "RTS aitest fun:" in l:
+            kv = parse_kv(l.split("RTS aitest fun:", 1)[1])
+            out[kv.get("seed")] = kv
+    return out
+
+
+def quantile(xs, q):
+    """The q-quantile of xs by nearest rank (xs not empty)."""
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, max(0, int(round(q * (len(xs) - 1)))))]
+
+
+def fun_row(ms):
+    """Fun proxies for a group of matches (see the report's Fun section), or None if none has fun data."""
+    fun = [h["fun"] for h, _, _ in ms if h.get("fun")]
+    if not fun:
+        return None
+    lengths = [num(h.get("time")) for h, _, _ in ms]
+    first = [num(s[x]["firstAttack"]) for _, s, _ in ms for x in ("p0", "p1") if s[x].get("firstAttack", "none") != "none"]
+    losses = [num(f["firstLoss"]) for f in fun if f.get("firstLoss", "none") != "none"]
+    return {
+        "matches": len(fun),
+        "p0_wins": sum(1 for h, _, _ in ms if h.get("winner") == "p0") / len(ms),
+        "close": sum(1 for f in fun if f.get("close") == "1") / len(fun),
+        "comeback": sum(1 for f in fun if f.get("comeback") == "1") / len(fun),
+        "lead_changes": st.mean(num(f.get("leadChanges")) for f in fun),
+        "len_p10": quantile(lengths, 0.1), "len_med": st.median(lengths), "len_p90": quantile(lengths, 0.9),
+        "first_attack": st.median(first) if first else None,
+        "never_attacked": sum(1 for _, s, _ in ms for x in ("p0", "p1") if s[x].get("firstAttack") == "none"),
+        "first_loss": st.median(losses) if losses else None,
+    }
+
+
+def fun_section(matches, w):
+    w("## Fun proxies")
+    w("")
+    w("From the `RTS aitest fun:` lines (FunMeter.cs). The lead is (score0 - score1) / (score0 + score1), sampled every 10 s "
+      "(lead changes, comebacks and peak leads count from 2 minutes on), where a score is supply x 10 plus the cost of standing structures. **Close**: the winner led by "
+      "0.25 or less three quarters of the way through. **Comeback**: the winner was behind by 0.2 or more at some point. "
+      "**Lead changes**: times the lead (outside a 0.1 dead band) passed from one side to the other. First attack is the median "
+      "game time of each side's first launched attack; first loss is when either side first lost a unit.")
+    w("")
+    keyed = {"pairing": lambda s: f"{s['p0']['difficulty']} vs {s['p1']['difficulty']}"}
+    if any(s[x].get("rival", "classic") != "classic" for _, s, _ in matches for x in ("p0", "p1")):
+        keyed["rivals"] = lambda s: f"{s['p0'].get('rival', 'classic')} vs {s['p1'].get('rival', 'classic')}"
+    wrote = False
+    for title, key in keyed.items():
+        groups = defaultdict(list)
+        for m in matches:
+            groups[key(m[1])].append(m)
+        rows = [(k, fun_row(v)) for k, v in sorted(groups.items())]
+        rows = [(k, r) for k, r in rows if r]
+        if not rows:
+            continue
+        wrote = True
+        w(f"| {title.capitalize()} (p0 vs p1) | Matches | p0 wins | Close | Comebacks | Lead changes | Length p10 / median / p90 | "
+          "First attack | Sides never attacking | First loss |")
+        w("|---|---|---|---|---|---|---|---|---|---|")
+        for k, r in rows:
+            fa = f"{r['first_attack']:.0f} s" if r["first_attack"] is not None else "-"
+            fl = f"{r['first_loss']:.0f} s" if r["first_loss"] is not None else "-"
+            w(f"| {k} | {r['matches']} | {100 * r['p0_wins']:.0f}% | {100 * r['close']:.0f}% | {100 * r['comeback']:.0f}% | {r['lead_changes']:.1f} | "
+              f"{r['len_p10']:.0f} / {r['len_med']:.0f} / {r['len_p90']:.0f} s | {fa} | {r['never_attacked']} | {fl} |")
+        w("")
+    if not wrote:
+        w("No fun data in these logs (they predate the fun meter).")
+        w("")
+
+
 def pct(a, b):
     return "-" if b == 0 else f"{100.0 * a / b:.0f}%"
 
@@ -90,12 +163,14 @@ def main():
     missing = []
     for path in sorted(glob.glob(os.path.join(log_dir, "*-vs-*.log"))):
         lines = [l for l in open(path, errors="replace") if "RTS aitest result:" in l]
+        fun = parse_fun(open(path, errors="replace"))
         exceptions_total += sum(1 for l in open(path, errors="replace") if "Exception" in l)
         if not lines:
             missing.append(os.path.basename(path))
         for l in lines:
             head, sides, snaps = parse_line(l)
             if "p0" in sides and "p1" in sides:
+                head["fun"] = fun.get(head.get("seed"))
                 matches.append((head, sides, snaps))
 
     lines = []
@@ -312,6 +387,8 @@ def main():
           f"{100 * st.mean(idle):.0f}% | {st.mean(num(r.get('moveOuts')) for _, r in rows):.1f} | "
           f"{st.mean(num(r.get('pushes')) for _, r in rows):.1f} | {st.mean(num(r.get('evacuations')) for _, r in rows):.2f} |")
     w("")
+
+    fun_section(matches, w)
 
     # ---- AI failure points
     w("## AI failure points")
