@@ -23,7 +23,7 @@ namespace RTS
         public readonly List<Entity>[] groups = { new List<Entity>(), new List<Entity>(), new List<Entity>(), new List<Entity>(), new List<Entity>() };
 
         // pointer state (screen space, y up)
-        bool pDown, dragging, boxing, longPressFired, waitAllUp, pinching, placeDrag;
+        bool pDown, dragging, boxing, waitAllUp, pinching, placeDrag;
         Vector2 pStart, pLast;
         float pDownTime, lastTapTime, lastPinchDist;
         Vector2 lastPinchMid;
@@ -231,7 +231,7 @@ namespace RTS
                     if (HUD.IsPointerOverUI(p.pos)) { pDown = false; return; }
                     CameraRig.I.StopGlide();
                     pDown = true; pStart = pLast = p.pos; pDownTime = Time.unscaledTime;
-                    dragging = false; longPressFired = false;
+                    dragging = false; firstMoveStill = -1f;
                     boxing = boxArmed && mode == Mode.Normal;
                     placeDrag = mode == Mode.Placing;
                     if (placeDrag) SetGhostFromScreen(p.pos);
@@ -239,16 +239,24 @@ namespace RTS
                 case TouchPhase.Moved:
                 case TouchPhase.Stationary:
                     if (!pDown) return;
-                    if (!dragging && (p.pos - pStart).magnitude > DragThresholdPx) dragging = true;
+                    // how long the finger stayed still before it first moved at all (a slow drift counts as moving)
+                    if (firstMoveStill < 0f && (p.pos - pStart).magnitude > DragThresholdPx * TouchGestures.StillShare)
+                        firstMoveStill = Time.unscaledTime - pDownTime;
+                    if (!dragging && (p.pos - pStart).magnitude > DragThresholdPx)
+                    {
+                        dragging = true;
+                        // held still first, then dragged: a selection box instead of a pan (no Box press needed)
+                        if (!placeDrag && mode == Mode.Normal &&
+                            TouchGestures.OnDragStart(firstMoveStill < 0f ? 0f : firstMoveStill, boxArmed) == TouchGestures.Drag.Box)
+                        {
+                            boxing = true;
+                            boxFromHold = !boxArmed;
+                        }
+                    }
                     if (dragging)
                     {
                         if (placeDrag) SetGhostFromScreen(p.pos);
                         else if (!boxing) CameraRig.I.PanScreen(pLast, p.pos);
-                    }
-                    else if (!longPressFired && Time.unscaledTime - pDownTime > 0.55f && mode == Mode.Normal)
-                    {
-                        longPressFired = true;
-                        LongPress(p.pos);
                     }
                     pLast = p.pos;
                     break;
@@ -258,10 +266,15 @@ namespace RTS
                     pDown = false;
                     pLast = p.pos;
                     if (placeDrag) { SetGhostFromScreen(p.pos); TryPlace(false); }
-                    else if (boxing && dragging) { BoxSelect(pStart, p.pos, false); boxArmed = false; }
+                    else if (boxing && dragging) { BoxSelect(pStart, p.pos, false, clearIfEmpty: !boxFromHold); boxArmed = false; }
                     else if (dragging) CameraRig.I.EndDrag();
-                    else if (!dragging && !longPressFired) Tap(p.pos);
-                    dragging = boxing = placeDrag = false;
+                    else
+                    {
+                        var lift = TouchGestures.OnLift(Time.unscaledTime - pDownTime, dragging);
+                        if (lift == TouchGestures.Lift.LongPress && mode == Mode.Normal) LongPress(p.pos);
+                        else if (lift != TouchGestures.Lift.None) Tap(p.pos);
+                    }
+                    dragging = boxing = placeDrag = boxFromHold = false;
                     break;
             }
         }
@@ -367,6 +380,19 @@ namespace RTS
             if (list.Count == 0) { HUD.Message("You have no army units"); return; }
             Select(list);
         }
+
+        /// <summary>Selects every unit of this type the player has (the select-by-type buttons); twice quickly jumps to them.</summary>
+        public void SelectAllOfType(UnitDef def)
+        {
+            var all = W.units.FindAll(u => u != null && u.alive && u.owner == W.local && u.def == def);
+            if (all.Count == 0) return;
+            bool twice = lastTypeDef == def && Time.unscaledTime - lastTypeTime < 0.4f;
+            lastTypeDef = def; lastTypeTime = Time.unscaledTime;
+            Select(all.ConvertAll(u => (Entity)u));
+            if (twice) CameraRig.I.JumpTo(Centroid(W.selection));   // what was selected (at most 60), not every unit of the type
+        }
+        UnitDef lastTypeDef;
+        float lastTypeTime = -10f;
 
         public int IdleWorkerCount()
         {
@@ -749,7 +775,11 @@ namespace RTS
             Select(list, add);
         }
 
-        void BoxSelect(Vector2 a, Vector2 b, bool add)
+        float firstMoveStill = -1f;
+        bool boxFromHold;
+
+        /// <summary>Selects what the box covers. An empty box clears the selection unless told not to (a box begun by holding).</summary>
+        void BoxSelect(Vector2 a, Vector2 b, bool add, bool clearIfEmpty = true)
         {
             var cam = CameraRig.I.cam;
             Rect r = Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
@@ -771,7 +801,7 @@ namespace RTS
                     if (sp.z > 0 && r.Contains(sp)) picked.Add(bld);
                 }
             }
-            if (picked.Count == 0) { if (!add) ClearSelection(); return; }
+            if (picked.Count == 0) { if (!add && clearIfEmpty) ClearSelection(); return; }
             Select(picked, add);
         }
     }

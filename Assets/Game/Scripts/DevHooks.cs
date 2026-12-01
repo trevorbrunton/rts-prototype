@@ -159,6 +159,7 @@ namespace RTS
                 gm.Resume();
                 Time.timeScale = speed;
                 if (Flag("-rts-pausecheck")) yield return TacticalPauseCheck(gm, speed);
+                TypeButtonCheck();
             }
         }
 
@@ -202,6 +203,21 @@ namespace RTS
             if (!Mathf.Approximately(Time.timeScale, 1f)) Debug.LogError("RTS tactical pause: full speed is " + Time.timeScale);
             Debug.Log("RTS tactical pause: checked (held ability ran " + ran + ", held still " + drift.ToString("0.000") + ", then moved " + moved.ToString("0.00") + ")");
             Time.timeScale = speed;
+        }
+
+        /// <summary>The select-by-type buttons: the row lists the player's combat types and a press selects all of one.</summary>
+        void TypeButtonCheck()
+        {
+            var w = World.I;
+            if (w == null) return;
+            var defs = new List<UnitDef>();
+            foreach (var u in w.units) if (u != null && u.alive && u.owner == w.local) defs.Add(u.def);
+            var row = UnitTypeRow.Build(defs, 4);
+            if (row.Count == 0) { Debug.Log("RTS type buttons: no combat units to check"); return; }
+            InputController.I.SelectAllOfType(row[0].def);
+            int want = Mathf.Min(60, w.units.FindAll(u => u != null && u.alive && u.owner == w.local && u.def == row[0].def).Count);   // Select keeps 60 at most
+            if (w.selection.Count != want) Debug.LogError("RTS type buttons: selected " + w.selection.Count + " of " + want + " " + row[0].def.name);
+            Debug.Log("RTS type buttons: checked (" + row.Count + " types, " + want + " " + row[0].def.name + ")");
         }
 
         // ---------- AI-vs-AI ----------
