@@ -55,7 +55,7 @@ namespace RTS
         /// Where a straight dash from <paramref name="from"/> toward <paramref name="toward"/> ends: at most maxDist, and
         /// before the first blocked grid cell (floored x, z) the path crosses. Walks every cell the line passes through,
         /// so a corner clipped for a moment counts, and a path through the exact corner of two blocked cells is stopped.
-        /// The cell the dash starts in is not checked.
+        /// The cell the dash starts in is not checked. The end always lies on the line from start toward the target.
         /// </summary>
         public static Vector3 DashEnd(Vector3 from, Vector3 toward, float maxDist, Func<Vector2Int, bool> blocked)
         {
@@ -78,20 +78,27 @@ namespace RTS
                 bool crossX = nextX <= nextZ + tie, crossZ = nextZ <= nextX + tie;
                 var next = new Vector2Int(cell.x + (crossX ? stepX : 0), cell.y + (crossZ ? stepZ : 0));
                 bool hit = blocked(next) || (crossX && crossZ && (blocked(new Vector2Int(cell.x + stepX, cell.y)) || blocked(new Vector2Int(cell.x, cell.y + stepZ))));
-                if (hit) return InsideCell(from + dir * Mathf.Max(0f, t - 0.01f), cell);
+                if (hit) return from + dir * Mathf.Max(0f, t - BackOff(dir, crossX, crossZ));
                 cell = next;
                 if (crossX) nextX += deltaX;
                 if (crossZ) nextZ += deltaZ;
             }
         }
 
-        /// <summary>Keeps a point just inside a cell, so rounding can never leave it on the blocked side of a border.</summary>
-        static Vector3 InsideCell(Vector3 p, Vector2Int cell)
+        /// <summary>
+        /// How far back along the ray to stop from the border of a blocked cell. The end stays on the ray, so the
+        /// straight path to it only crosses cells already checked free (clamping it into the last cell could move it
+        /// off the ray and across a blocked one). The step is at least 0.01, and long enough that the end is
+        /// 0.001 clear of each crossed border, so rounding can never leave it on the blocked side, even on a
+        /// path that meets the border at a shallow angle.
+        /// </summary>
+        static float BackOff(Vector3 dir, bool crossX, bool crossZ)
         {
-            const float m = 0.001f;
-            p.x = Mathf.Clamp(p.x, cell.x + m, cell.x + 1 - m);
-            p.z = Mathf.Clamp(p.z, cell.y + m, cell.y + 1 - m);
-            return p;
+            const float step = 0.01f, margin = 0.001f;
+            float back = step;
+            if (crossX) back = Mathf.Max(back, margin / Mathf.Abs(dir.x));
+            if (crossZ) back = Mathf.Max(back, margin / Mathf.Abs(dir.z));
+            return back;
         }
 
         public static float Tick(float timer, float dt) => Mathf.Max(0f, timer - dt);
