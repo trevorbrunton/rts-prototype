@@ -139,6 +139,10 @@ namespace RTS.Tests
             Assert.IsFalse(m.HasMoorSite);
             Assert.IsTrue(w.grid.IsBlocked(29, 29), "the other structure keeps its cells");
             Assert.IsFalse(w.grid.IsBlocked(28, 28));
+            // CodeRabbit on PR #7: it used to finish the trip to the site centre and hover over the newcomer's footprint
+            var rest = w.grid.WorldToCell(m.Center);
+            Assert.IsFalse(w.grid.IsBlocked(rest), "it came to rest over open ground, at " + m.Center);
+            Assert.IsTrue(w.grid.OnMainGround(rest), "on the main ground");
         }
 
         [Test]
