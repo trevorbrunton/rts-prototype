@@ -7,6 +7,8 @@
 
 **Health.** Round 3: 0 exceptions, 0 incomplete batches, 1 timeout. Median length 540 s (range 358-1500 s). Round 3b: 0 exceptions, 0 incomplete batches, 4 timeouts. Median length 535 s (range 358-1500 s).
 
+**Final version: round 3c** (Deckhand 14 s, salvage 10%), run and results in [its own section](#round-3c-deckhand-14-s-the-version-to-merge) below.
+
 ## The change
 
 **Deckhand build time 13 s → 15 s.** Nothing else on the Deckhand moved. It stays at 32 HP, 7 damage, 40 ore, 5.5 range.
@@ -150,16 +152,17 @@ Trevor chose to pull the Deckhand back to 14 s, keeping salvage at 10%, because 
 | Compact vs Drift | Drift 80% | Drift 68% | Drift 41-19 (68%) |
 | Drift vs Seamkin | Drift 72% | Drift 48% | 30-30 |
 | Compact vs Seamkin | 30-30 | 30-30 | 30-30 |
+| Slot bias (p1) | 103-77 (57%) | 98-82 (54%) | 99-81 (55%); Easy 35-25, Normal 33-27, Hard 31-29 |
 | Difficulty order (cross) | 166 of 180 | 173 of 180 | 169 of 180 |
 
 - **Hard is fixed.** The Drift goes from 35% back to 48%, close to even; Seamkin from 70% to 62%.
 - **Overall share holds** at 59% (58% in 3b), and Drift vs Seamkin stays even.
-- **Normal reads 75%**, down from 85%. Each Normal row is 40 Drift matches, and no stat probe moved Normal before, so treat this as noise around the known AI scouting problem (round 4, item 1) rather than a gain from the build time.
+- **Normal reads 75%**, down from 85%. Each Normal row is 40 Drift matches, and no stat probe moved Normal before, so treat it as borderline (4 wins, just past the ±3 noise band above), likely noise around the known AI scouting problem (round 4, item 1) rather than a gain from the build time.
 - Easy is unchanged.
 
-This supersedes the recommendation below: merge 3c (Deckhand 14 s, salvage 10%).
+**Recommendation: merge round 3c (Deckhand 14 s, salvage 10%).** This replaces the round 3b recommendation below, which is kept for the record.
 
-## Recommendation
+## Round 3b recommendation (superseded by 3c above)
 
 **Commit round 3b: Deckhand build time 15 s and salvage 10%.** Both are on balance-round-3.
 
@@ -177,6 +180,6 @@ Round 3 alone (Deckhand 15 s, salvage 15%) is the other variant: Drift 62% overa
 ## Proposals for round 4
 
 1. **The Normal AI against the Drift.** Find out why Normal sides never locate the Drift main. Then let a lost scout count as news, and send an army-sized look rather than single slow units. Measure the Normal mirrors first. Until that is fixed, Normal numbers don't tell us much about Drift balance.
-2. **Hard is now tilted against the Drift (35%).** If the AI fix brings Normal into line, consider 14 s rather than 15 s for the Deckhand, or give Hard back what it lost elsewhere. Re-measure Hard first.
+2. **Hard.** Done in round 3c: 14 s brought the Hard Drift back from 35% to 48%. Hard Seamkin now leads at 62%; re-measure Hard after the Normal AI fix before touching it.
 3. **The map.** Find what makes (110, 110) the better start. Check the ore-arc cells and the expansion order first. Until then, every round's slot numbers carry about a 57-43 tilt; swapping sides each match keeps faction shares fair.
 4. **The light-unit test.** `LightUnitsTradeRoughlyEvenlyForTheirCost` leaves no room to trim the Deckhand's stats. If a stat trim is wanted, the test's tolerance or its pairing needs a decision first.

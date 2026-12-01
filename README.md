@@ -249,6 +249,6 @@ Build a development player with `-executeMethod RTS.EditorTools.BuildTools.Build
 - The alert stings were picked by name and haven't been listened to and tuned yet.
 - Unit models are 5,000 to 8,500 triangles at full detail. Unity's Mesh LOD (generated on import) draws simpler versions when units are small on screen.
 - Phone UI has only been checked in desktop windows that emulate phone sizes, DPI and notches. It hasn't run on a real device yet.
-- Faction balance in AI-vs-AI mirror-difficulty matches, after balance round 3 ([docs/selfplay/round-3.md](docs/selfplay/round-3.md)): Drift 58%, Seamkin 51%, Compact 41%, but uneven by difficulty. The Drift win 85% of Normal mirrors, where opponents' scouts rarely find the Drift main base, and only 35% of Hard ones. The far start corner wins about 57% of matches on Ridgeline.
+- Faction balance in AI-vs-AI mirror-difficulty matches, after balance round 3 ([docs/selfplay/round-3.md](docs/selfplay/round-3.md)): Drift 59%, Seamkin 50%, Compact 41%, but uneven by difficulty. The Drift win 75% of Normal mirrors, where opponents' scouts rarely find the Drift main base, and 48% of Hard ones. The far start corner wins about 57% of matches on Ridgeline.
 - One special ability per unit type.
 - No accounts, cloud saves or subscriptions yet; one local save slot.
