@@ -1,6 +1,6 @@
 # Self-play round 1: what 120 AI-vs-AI matches say
 
-**Setup.** 120 skirmishes on Ridgeline, all three difficulties against each other and themselves (20 matches per pairing, factions swapped every other match), fixed 1/30 s step, seeded and repeatable. Same seed, same result line. Full numbers: [round-1-data.md](round-1-data.md). Logs: `Logs/selfplay/round-1/` (not committed). Re-run with `tools/selfplay.sh round-1 20 8`.
+**Setup.** 120 skirmishes on Ridgeline, all three difficulties against each other and themselves (20 matches per pairing, factions swapped every other match), fixed 1/30 s step, seeded and repeatable. Same seed, same result line. Full numbers: [round-1-data.md](round-1-data.md). Logs: `Logs/selfplay/round-1/` (not committed). The data was produced by the code at commit `0cae3af` (harness from `3e08c3d`); to reproduce it, check that commit out first (`git checkout 0cae3af`) and run `tools/selfplay.sh round-1 20 8` there. Later code plays differently, and from round 1b the harness splits factions evenly by slot and no longer counts the 6 starting workers as trained (the worker counts in round 1 include them).
 
 **Health.** Every match finished with a base destroyed (no timeouts), no exceptions, median length 8 min 48 s (6:27 to 13:41).
 

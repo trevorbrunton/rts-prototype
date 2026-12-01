@@ -111,6 +111,19 @@ def main():
     md = sum(1 for h, s, _ in mirror if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "compact")
     mt = sum(1 for h, s, _ in mirror if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "drift")
     w(f"**Faction balance in mirror-difficulty matches:** Compact {md} wins, Drift {mt} wins ({pct(md, md + mt)} Compact).")
+    # slot bias: in a mirror both sides play by the same rules, so p0 against p1 should be even
+    def slot_split(ms):
+        return (sum(1 for h, _, _ in ms if h["winner"] == "p0"), sum(1 for h, _, _ in ms if h["winner"] == "p1"))
+    per_diff = []
+    for d in ("easy", "normal", "hard"):
+        ms = [m for m in mirror if m[1]["p0"]["difficulty"] == d]
+        if ms:
+            a, b = slot_split(ms)
+            per_diff.append(f"{d} {a}-{b}")
+    s0, s1 = slot_split(mirror)
+    p0_compact = sum(1 for _, s, _ in matches if s["p0"]["faction"] == "compact")
+    w(f"**p0 vs p1 by slot (mirror matches):** p0 {s0} wins, p1 {s1} wins ({pct(s0, s0 + s1)} p0; " + ", ".join(per_diff) + "). "
+      f"Slot 0 played the Compact in {p0_compact} of {n} matches.")
     cross = [m for m in matches if m[1]["p0"]["difficulty"] != m[1]["p1"]["difficulty"]]
     upsets = [m for m in cross if m[0]["winner"] == "p1"]
     w(f"**Difficulty order in cross matches:** the higher difficulty (p0) won {len(cross) - len(upsets) - sum(1 for h,_,_ in cross if h['winner']=='draw')} of {len(cross)}; upsets: {len(upsets)}"
@@ -245,6 +258,10 @@ def main():
     w(f"- Sides supply-blocked for over a minute: {len(blocked)}.")
     if missing:
         w(f"- Processes with no result line (crash or time limit): {', '.join(missing)}")
+    incomplete = os.path.join(log_dir, "incomplete.txt")
+    if os.path.exists(incomplete):
+        w("- **Incomplete batches** (fewer result lines than matches asked for): "
+          + "; ".join(l.strip() for l in open(incomplete) if l.strip()))
     w("")
     open(out_path, "w").write("\n".join(lines) + "\n")
     print(f"wrote {out_path}: {n} matches")

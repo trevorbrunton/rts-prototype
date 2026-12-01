@@ -50,8 +50,11 @@ namespace RTS
         {
             var hq = f.Building(f.hq);
             int builders = BaseRecovery.Builders(workers.Count, expandBuilder != null, false /* ScoutHome put a worker scout back in workers */);
+            bool underway = pendingBases > 0 || expandSite >= 0;
+            // pick the site first: cancelling the queue is pointless with nowhere to build
+            int pick = builders > 0 && !underway ? PickRebuildSite(true) : -1;
             // short of a new base's price: queued units and research are refunded in full when cancelled
-            if (builders > 0 && pendingBases == 0 && expandSite < 0 && me.ore < hq.ore && BaseRecovery.CanRaise(me.ore, QueuedOre(), hq)) RaiseFunds();
+            if (BaseRecovery.ShouldRaiseFunds(builders, underway, me.ore, QueuedOre(), hq, pick >= 0)) RaiseFunds();
             switch (BaseRecovery.WhenNoBase(pendingBases + (expandSite >= 0 ? 1 : 0), builders, me.ore, me.flux, hq))
             {
                 case NoBaseAction.WaitForBase:
@@ -60,7 +63,6 @@ namespace RTS
                     break;
                 case NoBaseAction.RebuildBase:
                     stats.plan = "rebuild";
-                    int pick = PickRebuildSite();
                     if (pick < 0 || !StartExpansion(pick)) { stats.plan = "all-in"; AllIn(); }
                     else rebuildTrip = true;
                     break;
@@ -72,15 +74,22 @@ namespace RTS
         }
 
         /// <summary>
-        /// A site for a new main base: the nearest free one on our side, else anywhere free, else (when the rest are
-        /// ruled out by recent failures or enemies seen near them) any site with ore and no known enemy structure.
+        /// A site for a new main base: the nearest free one on our side, else anywhere free. Only with no base left
+        /// (<paramref name="noBaseLeft"/>), when the rest are ruled out by recent failures or enemies seen near them,
+        /// any site with ore and no known enemy structure (BaseRecovery.RebuildSite).
         /// </summary>
-        int PickRebuildSite()
+        int PickRebuildSite(bool noBaseLeft)
         {
             MarkFreeSites(false);
             int pick = ExpansionPlanner.ChooseSite(sites, siteFree, homePos, EnemyHome());
             if (pick < 0) pick = ExpansionPlanner.ChooseSite(sites, siteFree, homePos, null);
-            if (pick >= 0) return pick;
+            return BaseRecovery.RebuildSite(pick, noBaseLeft, relaxedSitePick ??= RelaxedRebuildSite);
+        }
+
+        System.Func<int> relaxedSitePick;   // cached, so picking a site doesn't allocate
+
+        int RelaxedRebuildSite()
+        {
             MarkFreeSites(true);
             return ExpansionPlanner.ChooseSite(sites, siteFree, homePos, null);
         }
@@ -256,11 +265,11 @@ namespace RTS
             var hqDef = f.Building(f.hq);
             bool waiting = false;
             if (expandSite >= 0) ContinueExpansion(hqDef);
-            else if (BaseRecovery.EvacuateNow(pendingBases, false, keepRebuildFunds, me.ore, hqDef, workers.Count))
+            else if (BaseRecovery.EvacuateNow(pendingBases, overrun, me.ore, hqDef, workers.Count))
             {
                 // the last base is falling: start the next one somewhere safer while we can still pay for it
-                int pick = PickRebuildSite();
-                if (pick >= 0 && StartExpansion(pick, SafestWorker(threatAt))) { rebuildTrip = true; stats.evacuations++; }
+                int pick = PickRebuildSite(false);
+                if (pick >= 0 && StartExpansion(pick, SafestWorker(main.Center))) { rebuildTrip = true; stats.evacuations++; }
             }
             else if (ExpansionPlanner.ShouldExpand(workers.Count, completeBases, pendingBases, profile, now, me.ore, threat))
             {
