@@ -393,8 +393,8 @@ namespace RTS
             if (touch && helpTouch != null) return helpTouch;
             if (!touch && helpDesk != null) return helpDesk;
             string common = "<b>Goal:</b> workers gather ore (blue crystals) and flux (green vents). Spend them on structures and units. Every unit uses supply, so build supply structures as you grow.\n\n";
-            string desk = "<b>Mouse and keyboard</b>\nLeft-click select, drag to box-select, double-click or Ctrl-click to select all of a type on screen, Shift to add.\nRight-click to move, attack, gather, build or set a rally point.\nA attack-move, S stop, H hold. Q W E R T: build or train (shown on buttons). C cancel.\nCtrl+1-5 set group, 1-5 select group (twice to jump). F1 idle worker, F2 whole army, Space last alert, Backspace home.\nArrow keys, screen edges or middle-drag to pan; mouse wheel to zoom. Esc pause.";
-            string tch = "<b>Touch</b>\nTap a unit to select it; double-tap or long-press for all of that type on screen.\nWith units selected, tap the ground to move, an enemy to attack, a crystal to gather.\nLong-press the ground to attack-move. Drag to pan, pinch to zoom.\nHold a finger still for a moment, then drag, to draw a selection box (or press Box first). The type buttons above the selection panel select every unit of that type; press twice to jump to them. Set + a number saves a group; a number recalls it.\nWhen placing a structure, drag the outline and lift your finger to build.";
+            string desk = "<b>Mouse and keyboard</b>\nLeft-click select, drag to box-select, double-click or Ctrl-click to select all of a type on screen, Shift to add.\nRight-click to move, attack, gather, build or set a rally point.\nA attack-move, S stop, H hold. Q W E R T: build or train (shown on buttons). C cancel.\nCtrl+1-5 set group, 1-5 select group (twice to jump). F1 idle worker, F2 whole army, Space last alert, Backspace home.\nArrow keys, screen edges or middle-drag to pan; mouse wheel to zoom. Esc pause menu.\nP holds time while you keep giving orders; - and = slow the battle to 1/2 or 1/4 speed and back.";
+            string tch = "<b>Touch</b>\nTap a unit to select it; double-tap or long-press for all of that type on screen.\nWith units selected, tap the ground to move, an enemy to attack, a crystal to gather.\nLong-press the ground to attack-move. Drag to pan, pinch to zoom.\nHold a finger still for a moment, then drag, to draw a selection box (or press Box first). The type buttons above the selection panel select every unit of that type; press twice to jump to them. Set + a number saves a group; a number recalls it.\nWhen placing a structure, drag the outline and lift your finger to build.\nPause (top right) holds time: keep selecting and giving orders, then press Go. Speed slows the battle to 1/2 or 1/4.";
             string text = common + (touch ? tch + "\n\n" + desk : desk + "\n\n" + tch);
             if (touch) helpTouch = text; else helpDesk = text;
             return text;
@@ -440,6 +440,16 @@ namespace RTS
             var menuBtn = UIKit.Button(g, "Menu", "Menu", () => GameManager.I.Pause(), 28);
             menuBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10));
 
+            // tactical pause and slow motion: the match stays on screen and takes orders
+            holdBtn = UIKit.Button(g, "Hold Time", "Pause", () => GameManager.I.ToggleTacticalPause(), 26);
+            holdBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10 - UIKit.MinTouch - 6));
+            speedBtn = UIKit.Button(g, "Speed", "Speed 1x", () => GameManager.I.ChangeSpeed(0), 24);
+            speedBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10 - 2 * (UIKit.MinTouch + 6)));
+            speedText = UIKit.Label(g, "Speed Status", "", 24, UIKit.Gold, TextAnchor.MiddleRight, FontStyle.Bold);
+            speedText.rectTransform.Place(new Vector2(1, 1), new Vector2(560, 34), new Vector2(-12, -10 - 3 * (UIKit.MinTouch + 6)));
+            var speedShadow = speedText.gameObject.AddComponent<Shadow>();
+            speedShadow.effectColor = new Color(0, 0, 0, 0.8f); speedShadow.effectDistance = new Vector2(2, -2);
+
             // touch: fold the controls away to see more of the battlefield
             hideBtn = UIKit.Button(g, "Hide", "Hide HUD", ToggleFold, 24);
             hideBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12 - 150 - 8, -10));
@@ -459,6 +469,7 @@ namespace RTS
                 messageLines[i] = m;
             }
 
+            speedShown = (false, -1);   // the controls are new: show the current speed on them
             BuildMinimap(g);
             BuildQuickButtons(g);
             BuildCommandCard(g);
@@ -811,6 +822,21 @@ namespace RTS
         // ---------- Folding (touch) ----------
 
         RectTransform topBar, slimBar;
+        UIKit.Btn holdBtn, speedBtn;
+        Text speedText;
+        (bool, int) speedShown = (false, -1);
+
+        void RefreshSpeed(GameManager gm)
+        {
+            var key = (gm.speed.Held, gm.speed.Step);
+            if (key == speedShown) return;
+            speedShown = key;
+            holdBtn.SetText(gm.speed.Held ? "Go" : "Pause");
+            holdBtn.SetOn(gm.speed.Held);
+            speedBtn.SetText(gm.speed.Step == 0 ? "Speed 1x" : gm.speed.Step == 1 ? "Speed 1/2" : "Speed 1/4");
+            speedBtn.SetOn(gm.speed.Step != 0);
+            speedText.text = gm.speed.Label;
+        }
         UIKit.Btn hideBtn, slimArmy, slimIdle;
 
         /// <summary>For automated screenshots: fold or unfold the touch HUD.</summary>
@@ -905,6 +931,7 @@ namespace RTS
             }
 
             RefreshMinimap(w);
+            RefreshSpeed(gm);
 
             // quick buttons
             int idle = input.IdleWorkerCount();
