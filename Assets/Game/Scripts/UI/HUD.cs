@@ -843,6 +843,8 @@ namespace RTS
                 hint = "Placing " + input.placingDef.name + (touch ? ". Drag the outline and lift to build." : ". Left-click to build, Shift for more.");
             else if (input.mode == InputController.Mode.AttackTarget)
                 hint = touch ? "Tap the ground to attack-move." : "Left-click to attack-move.";
+            else if (input.mode == InputController.Mode.AbilityTarget && input.targetingAbility != null)
+                hint = InputController.AbilityHint(input.targetingAbility, touch);
             SetActive(hintPanel.gameObject, hint != null);
             if (hint != null) hintText.text = hint;
 
@@ -926,10 +928,17 @@ namespace RTS
 
             if (e is Unit u)
             {
-                selStats.text = "Damage " + u.def.damage + (u.def.hasBonus ? " (+" + u.def.bonusDamage + " vs " + u.def.bonusVs.ToString().ToLower() + ")" : "") + "     Range " + u.def.range + "     Speed " + u.def.speed;
+                selStats.text = "Damage " + u.Damage + (u.def.hasBonus ? " (+" + u.def.bonusDamage + " vs " + u.def.bonusVs.ToString().ToLower() + ")" : "") + "     Range " + u.Range + "     Speed " + u.def.speed;
+                if (!u.IsWorker && (u.owner.WeaponLevel > 0 || u.owner.ArmorLevel > 0))
+                    selStats.text += "     <color=#ffd27a>Weapons " + u.owner.WeaponLevel + "  Armour " + u.owner.ArmorLevel + "</color>";
                 if (mine)
                 {
                     string state = OrderText(u);
+                    if (u.Anchored) state += "     Anchored";
+                    if (u.Overclocked) state += "     Overclocked";
+                    if (u.Stunned) state += "     Stunned";
+                    else if (u.Slowed) state += "     Slowed";
+                    if (u.Ability != null) state += "     " + u.Ability.name + ": " + AbilityRules.CooldownLabel(u.Ability, u.AbilityCooldownLeft, u.Anchored);
                     if (u.carry > 0) state += "     Carrying " + u.carry + " " + u.carryType.ToString().ToLower();
                     selState.text = state;
                 }
@@ -962,7 +971,11 @@ namespace RTS
                     queueLabel.text = "Training" + (b.queue.Count > fit ? " (+" + (b.queue.Count - fit) + " more)" : "") +
                                       "<color=#6f7d88>   " + (touch ? "Tap" : "Click") + " the queue to cancel the last unit.</color>";
                 }
-                else if (mine && b.def.trains.Count > 0)
+                if (mine && b.Researching)
+                    selState.text = "Researching " + b.research.name + " " + b.ResearchLevel + ": " + Mathf.FloorToInt(b.ResearchFraction * 100f) + "%";
+                else if (mine && b.IsResearchBuilding && b.queue.Count == 0)
+                    selState.text = "Weapons " + b.owner.WeaponLevel + "/" + b.owner.faction.weapons.MaxLevel + "   Armour " + b.owner.ArmorLevel + "/" + b.owner.faction.armor.MaxLevel + ". Research upgrades here.";
+                else if (mine && b.def.trains.Count > 0 && b.queue.Count == 0)
                     selState.text = b.hasRally ? "Rally point set. New units go there." : (touch ? "Tap the ground to set a rally point." : "Right-click the ground to set a rally point.");
             }
         }
@@ -978,6 +991,7 @@ namespace RTS
                 case OrderType.ReturnCargo: return "Returning cargo";
                 case OrderType.Build: return "Building " + (u.buildTarget != null ? u.buildTarget.def.name : "");
                 case OrderType.Hold: return "Holding position";
+                case OrderType.Ability: return "Moving to use " + (u.Ability != null ? u.Ability.name : "ability");
                 default: return "Idle";
             }
         }
@@ -1008,6 +1022,7 @@ namespace RTS
                 if (sel || b.hp < b.maxHp - 0.5f) Bar(cam, top, width, b.hp / b.maxHp, b.owner == w.local ? new Color(0.3f, 1f, 0.45f) : new Color(1f, 0.35f, 0.3f));
                 if (!b.complete) Bar(cam, top + Vector3.up * 0.55f, width, b.progress, new Color(0.4f, 0.7f, 1f));
                 else if (b.Producing && b.owner == w.local) Bar(cam, top + Vector3.up * 0.55f, width, b.ProductionFraction, UIKit.Gold);
+                if (b.complete && b.Researching && b.owner == w.local) Bar(cam, top + Vector3.up * (b.Producing ? 1.1f : 0.55f), width, b.ResearchFraction, new Color(0.75f, 0.5f, 1f));
             }
             for (int i = barCount; i < bars.Count; i++) SetActive(bars[i].back.gameObject, false);
 

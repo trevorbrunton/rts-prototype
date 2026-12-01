@@ -40,9 +40,22 @@ namespace RTS
             {
                 list.Add(new CommandButton { label = "Attack", sub = "attack-move", key = KeyCode.A, tooltip = "Move and fight anything on the way", active = input.mode == InputController.Mode.AttackTarget, action = input.BeginAttackTarget });
                 list.Add(new CommandButton { label = "Stop", sub = "", key = KeyCode.S, tooltip = "Stop all orders", action = () => { foreach (var u in InputController.OwnSelectedUnits()) u.Stop(); } });
-                list.Add(new CommandButton { label = "Hold", sub = "position", key = KeyCode.H, tooltip = "Stay here and fire at enemies in range", action = () => { foreach (var u in InputController.OwnSelectedUnits()) u.HoldPosition(); } });
+                // workers-only selections trade Hold for their ability so the build menu still fits on the card
+                bool allWorkers = units.TrueForAll(u => u.IsWorker);
+                if (!allWorkers)
+                    list.Add(new CommandButton { label = "Hold", sub = "position", key = KeyCode.H, tooltip = "Stay here and fire at enemies in range", action = () => { foreach (var u in InputController.OwnSelectedUnits()) u.HoldPosition(); } });
 
-                if (units.Exists(u => u.IsWorker))
+                // one button per ability in the selection; worker abilities only when just workers are selected
+                var seen = new List<AbilityDef>();
+                foreach (var u in units)
+                {
+                    var a = u.Ability;
+                    if (a == null || seen.Contains(a) || (u.IsWorker && !allWorkers)) continue;
+                    seen.Add(a);
+                    list.Add(AbilityButton(a, units, input));
+                }
+
+                if (allWorkers)
                 {
                     foreach (var id in me.faction.buildMenu)
                     {
@@ -75,11 +88,78 @@ namespace RTS
                     btn.action = () => TrainOne(udef);
                     list.Add(btn);
                 }
+                if (first.IsResearchBuilding)
+                {
+                    foreach (var t in new[] { UpgradeType.Weapons, UpgradeType.Armor })
+                        list.Add(ResearchButton(t, buildings, me));
+                    if (buildings.Exists(b => b.Researching))
+                        list.Add(new CommandButton { label = "Stop research", sub = "full refund", key = KeyCode.V, tooltip = "Cancel the research in progress", action = () => { var b = InputController.OwnSelectedBuildings().Find(x => x.Researching); b?.CancelResearch(); } });
+                }
                 bool anyQueue = buildings.Exists(b => b.queue.Count > 0);
                 if (anyQueue)
                     list.Add(new CommandButton { label = "Cancel", sub = "last in queue", key = KeyCode.C, tooltip = "Cancel the last unit in the queue", action = () => { var b = InputController.OwnSelectedBuildings().Find(x => x.queue.Count > 0); b?.CancelLast(); } });
             }
             return list;
+        }
+
+        static CommandButton AbilityButton(AbilityDef a, List<Unit> units, InputController input)
+        {
+            var casters = AbilityOrders.Casters(units, a);
+            bool ready = false, toggledOn = false;
+            float bestCd = float.MaxValue;
+            string why = null;
+            foreach (var c in casters)
+            {
+                if (c.Anchored) toggledOn = true;
+                if (c.CanUseAbility(out var r)) { ready = true; bestCd = 0f; }
+                else if (!ready && c.AbilityCooldownLeft < bestCd) { bestCd = c.AbilityCooldownLeft; why = r; }
+            }
+            string cost = (a.flux > 0 ? "  Costs " + a.flux + " flux." : "") + (a.hpCost > 0 ? "  Costs " + a.hpCost + " health." : "") + "  Recharge " + a.cooldown + "s.";
+            var btn = new CommandButton
+            {
+                label = a.name,
+                sub = AbilityRules.CooldownLabel(a, ready ? 0f : bestCd, toggledOn),
+                key = ParseKey(a.hotkey),
+                tooltip = a.description + cost,
+                enabled = ready,
+                disabledReason = ready ? null : why,
+                active = (input.mode == InputController.Mode.AbilityTarget && input.targetingAbility == a) || (a.targeting == AbilityTargeting.Toggle && toggledOn),
+            };
+            if (a.NeedsTarget) btn.action = () => input.BeginAbilityTarget(a);
+            else btn.action = () =>
+            {
+                var r = AbilityOrders.UseInstant(InputController.OwnSelectedUnits(), a);
+                if (r != null) HUD.Message(a.name + ": " + r);
+            };
+            return btn;
+        }
+
+        static CommandButton ResearchButton(UpgradeType t, List<Building> buildings, Player me)
+        {
+            var up = me.faction.Upgrade(t);
+            int level = me.Level(t);
+            var btn = new CommandButton { label = UpgradeRules.Label(up, level), key = ParseKey(up.hotkey), tooltip = up.description, sub = "researched" };
+            if (level < up.MaxLevel)
+            {
+                UpgradeRules.Cost(up, level + 1, out int ore, out int flux, out float time);
+                btn.sub = Cost(ore, flux);
+                btn.tooltip += "  Takes " + time + "s.";
+            }
+            btn.active = buildings.Exists(b => b.research == up);
+            string why = null;
+            btn.enabled = false;
+            foreach (var b in buildings)
+            {
+                if (b.CanResearch(t, out var r)) { btn.enabled = true; break; }
+                why ??= r;
+            }
+            if (!btn.enabled) btn.disabledReason = why;
+            btn.action = () =>
+            {
+                foreach (var b in InputController.OwnSelectedBuildings())
+                    if (b.CanResearch(t, out _)) { b.TryResearch(t, out _); return; }
+            };
+            return btn;
         }
 
         /// <summary>Queues one unit at the least busy selected building that can make it.</summary>

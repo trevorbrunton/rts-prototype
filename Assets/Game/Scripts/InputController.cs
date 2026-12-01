@@ -11,10 +11,11 @@ namespace RTS
     public class InputController : MonoBehaviour
     {
         public static InputController I;
-        public enum Mode { Normal, Placing, AttackTarget }
+        public enum Mode { Normal, Placing, AttackTarget, AbilityTarget }
 
         public Mode mode = Mode.Normal;
         public BuildingDef placingDef;
+        public AbilityDef targetingAbility;   // the ability waiting for a target in Mode.AbilityTarget
         public bool boxArmed;          // touch: the next drag draws a selection box
         public bool setGroupArmed;     // touch: the next group button assigns instead of recalls
         public readonly List<Entity>[] groups = { new List<Entity>(), new List<Entity>(), new List<Entity>(), new List<Entity>(), new List<Entity>() };
@@ -139,6 +140,7 @@ namespace RTS
         {
             if (mode == Mode.Placing) { TryPlace(shift); return; }
             if (mode == Mode.AttackTarget) { IssueAttackMove(mp); if (!shift) mode = Mode.Normal; return; }
+            if (mode == Mode.AbilityTarget) { CastTargetedAbility(mp, shift); return; }
 
             var e = PickEntity(mp);
             if (e == null) { if (!shift) ClearSelection(); return; }
@@ -249,6 +251,7 @@ namespace RTS
         void Tap(Vector2 pos)
         {
             if (mode == Mode.AttackTarget) { IssueAttackMove(pos); mode = Mode.Normal; return; }
+            if (mode == Mode.AbilityTarget) { CastTargetedAbility(pos, false); return; }
             var e = PickEntity(pos);
             bool haveOwn = W.selection.Exists(x => x.owner == W.local);
             if (e != null && e.owner == W.local)
@@ -377,6 +380,58 @@ namespace RTS
             HUD.Message(Touch ? "Tap where to attack-move" : "Left-click where to attack-move");
         }
 
+        /// <summary>Waits for a ground or unit target for a targeted ability (click or tap), like attack-move.</summary>
+        public void BeginAbilityTarget(AbilityDef a)
+        {
+            if (a == null || OwnSelectedUnits().Count == 0) return;
+            CancelMode();
+            mode = Mode.AbilityTarget;
+            targetingAbility = a;
+            HUD.Message(AbilityHint(a, Touch));
+        }
+
+        public static string AbilityHint(AbilityDef a, bool touch)
+        {
+            string what = a.targeting == AbilityTargeting.Point ? "where to " + a.name.ToLower()
+                        : a.targeting == AbilityTargeting.Enemy ? "an enemy for " + a.name
+                        : "a damaged friendly unit or structure for " + a.name;
+            return (touch ? "Tap " : "Left-click ") + what + (touch ? "." : ". Right-click to cancel.");
+        }
+
+        /// <summary>Uses the pending targeted ability at a screen point. Shift keeps targeting for another use.</summary>
+        public void CastTargetedAbility(Vector2 screen, bool keep)
+        {
+            var a = targetingAbility;
+            if (a == null) { CancelMode(); return; }
+            var units = OwnSelectedUnits();
+            string why;
+            if (a.targeting == AbilityTargeting.Point)
+            {
+                if (!CameraRig.I.ScreenToGround(screen, out var g)) return;
+                why = AbilityOrders.UseAtPoint(units, a, g);
+                if (why == null) Effect.Marker(g, new Color(0.4f, 0.9f, 1f));
+            }
+            else
+            {
+                var e = PickEntity(screen);
+                if (e == null) why = a.targeting == AbilityTargeting.Enemy ? "Pick an enemy" : "Pick a friendly unit or structure";
+                else
+                {
+                    why = AbilityOrders.UseOn(units, a, e);
+                    if (why == null) Effect.Marker(e.Pos, a.targeting == AbilityTargeting.Enemy ? new Color(1f, 0.3f, 0.25f) : new Color(0.3f, 1f, 0.4f));
+                }
+            }
+            if (why != null)
+            {
+                HUD.Message(a.name + ": " + why);
+                Audio.UI(Sfx.Error);
+                // a bad target leaves targeting on to try again; nothing ready ends it
+                if (why.StartsWith("Recharging") || why.StartsWith("Not enough") || why == "Stunned") CancelMode();
+                return;
+            }
+            if (!keep) CancelMode();
+        }
+
         public void BeginPlacement(BuildingDef def)
         {
             CancelMode();
@@ -404,6 +459,7 @@ namespace RTS
         {
             mode = Mode.Normal;
             placingDef = null;
+            targetingAbility = null;
             if (ghost != null) ghost.SetActive(false);
         }
 
