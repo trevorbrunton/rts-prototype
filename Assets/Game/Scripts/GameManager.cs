@@ -94,6 +94,7 @@ namespace RTS
 
         /// <summary>What the last mission brought home, for the ship screen (null until a mission ends).</summary>
         public Tally? lastTally;
+        bool lossTallied, wonBefore;
 
         public bool SaveShip()
         {
@@ -292,6 +293,8 @@ namespace RTS
             scenario = ScenarioId.Campaign;
             mutation = null;
             missionIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1);
+            lossTallied = false;   // a new attempt
+            wonBefore = Progress.IsCompleted(missionIndex);
             BeginMatch(null);
             OfferDoctrine();
             return true;
@@ -436,6 +439,7 @@ namespace RTS
             difficulty = (Difficulty)Mathf.Clamp(save.difficulty, 0, System.Enum.GetValues(typeof(Difficulty)).Length - 1);
             fogEnabled = save.fog;
             armySize = save.armySize == (int)ArmySize.Squad ? ArmySize.Squad : ArmySize.Full;
+            if (!resumingCheckpoint && sc == ScenarioId.Campaign) { lossTallied = false; wonBefore = Progress.IsCompleted(mi); }   // a loaded mission is a new attempt; a checkpoint retry is not
             mutation = sc == ScenarioId.Holdout ? WeeklyMutations.ById(save.mutation) : null;
             mutationWeek = save.mutationWeek ?? "";
             try
@@ -591,11 +595,24 @@ namespace RTS
                 bool written = SaveStore.CommitMissionWin(Progress, mission.index, mission.def.id, w.elapsed, mission.BonusEarned, out progress, out var notice);
                 if (!written) detail += "\n<color=#ff8a80>" + notice + "</color>";
             }
-            // the homecoming tally: won or lost, something comes home
-            var tally = Homecoming.For(mission.def, mission.Won, w.local != null ? w.local.kills : 0);
-            Homecoming.Apply(Ship, tally);
-            SaveShip();
-            lastTally = tally;
+            // the homecoming tally: a recorded win (a win whose progress didn't save keeps its mission save, and its tally,
+            // for the win that does), or the first defeat of this attempt (retrying from a checkpoint pays no more)
+            lastTally = null;
+            bool tallyNow = mission.Won ? Progress.IsCompleted(mission.index) : !lossTallied;
+            if (tallyNow)
+            {
+                var tally = Homecoming.For(mission.def, mission.Won, w.local != null ? w.local.kills : 0, mission.Won && wonBefore);
+                Homecoming.Apply(Ship, tally);
+                if (!SaveShip()) detail += "\n<color=#ff8a80>" + SaveStore.ShipNotice + "</color>";
+                lastTally = tally;
+                if (!mission.Won)
+                {
+                    lossTallied = true;
+                    var came = new System.Text.StringBuilder("Came home: +" + tally.salvage + " salvage");
+                    foreach (var (id, n) in tally.items) came.Append(", ").Append(ShipItems.Name(id));
+                    detail += "\n<color=#9aa8b4>" + came + "</color>";
+                }
+            }
             End(mission.Won, detail);
         }
 

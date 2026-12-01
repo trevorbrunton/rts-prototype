@@ -42,6 +42,7 @@ namespace RTS
             shipContinue = UIKit.Button(footer, "Continue", "Continue", ShipContinue, 32);
             shipContinue.Rt.Place(new Vector2(1, 0.5f), new Vector2(460, 90), new Vector2(-20, 0));
             shipContinue.SetOn(true);
+            BestFit(shipContinue.label, 16);
             var camp = UIKit.Button(footer, "Campaign", "Campaign", ShowCampaign, 28);
             camp.Rt.Place(new Vector2(0, 0.5f), new Vector2(300, UIKit.MinTouch), new Vector2(20, 0));
             shipScreen.SetActive(false);
@@ -80,9 +81,9 @@ namespace RTS
             var hold = new StringBuilder();
             hold.Append("Salvage ").Append(log.salvage).Append("    Missions flown ").Append(log.missionsPlayed);
             if (log.seamDamage > 0) hold.Append("    <color=#ff8a80>Seam Damage ").Append(log.seamDamage).Append("</color>");
-            hold.Append('\n');
-            foreach (var s in log.items) hold.Append(ShipItems.Name(s.id)).Append(" x").Append(s.count).Append("   ");
-            if (log.items.Count == 0) hold.Append("The hold is empty.");
+            if (SaveStore.ShipNotice != null) hold.Append("\n<color=#ff8a80>").Append(SaveStore.ShipNotice).Append("</color>");
+            foreach (var s in log.items) hold.Append('\n').Append(ShipItems.Name(s.id)).Append("  x").Append(s.count);
+            if (log.items.Count == 0) hold.Append("\nThe hold is empty.");
             shipHold.text = hold.ToString();
             shipContinue.SetText(shipNext >= 0 ? "Next: " + CampaignDefs.Missions[shipNext].title : "Mission select");
         }

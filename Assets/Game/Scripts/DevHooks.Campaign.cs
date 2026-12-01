@@ -420,6 +420,7 @@ namespace RTS
                 if (i + 1 < CampaignDefs.Missions.Count) Check(!gm.Progress.IsUnlocked(i + 1), "mission " + (i + 2) + " still locked");
                 // the new chapters' shells: defeat is reachable too
                 if (CampaignDefs.Missions[i].chapter > 1) yield return LoseCheck(i);
+                int playedBefore = gm.Ship.missionsPlayed;
                 if (!gm.StartMission(i)) { Check(false, "mission " + (i + 1) + " starts"); break; }
                 Time.timeScale = 6f;
                 yield return new WaitForSecondsRealtime(0.5f);
@@ -444,7 +445,8 @@ namespace RTS
                 if (i + 1 < CampaignDefs.Missions.Count) Check(gm.Progress.IsUnlocked(i + 1), "mission " + (i + 2) + " unlocked after a win");
                 Debug.Log("RTS campaign test: mission " + (i + 1) + " ended " + (gm.won ? "in victory" : "in defeat") + " at game time " + World.I.elapsed.ToString("0"));
                 // the homecoming: the tally reached the ship log on disk, and Continue goes home before the next briefing
-                Check(gm.lastTally.HasValue && gm.lastTally.Value.won && gm.Ship.missionsPlayed > 0 && File.Exists(SaveStore.ShipPath), "mission " + (i + 1) + ": the tally is in the ship log");
+                Check(gm.lastTally.HasValue && gm.lastTally.Value.won && gm.Ship.missionsPlayed == playedBefore + 1 && File.Exists(SaveStore.ShipPath),
+                      "mission " + (i + 1) + ": the tally is in the ship log, once (" + playedBefore + " -> " + gm.Ship.missionsPlayed + ")");
                 yield return new WaitForSecondsRealtime(0.5f);
                 if (i == 0)
                 {
@@ -490,6 +492,7 @@ namespace RTS
             yield return DriveLandfall();
             yield return WaitForEnd(30f);
             Check(gm.state == GameState.Ended && gm.won, "failed-write case: mission 1 won");
+            Check(!gm.lastTally.HasValue && gm.Ship.missionsPlayed == 0, "failed-write case: no tally until a win is recorded");
             Check(!gm.Progress.IsCompleted(0) && !gm.Progress.IsUnlocked(1), "failed-write case: progress unchanged, mission 2 still locked");
             Check(saved != null && File.Exists(SaveStore.SavePath) && File.ReadAllText(SaveStore.SavePath) == saved, "failed-write case: the mission 1 save is kept unchanged");
             HUD.DebriefContinue();

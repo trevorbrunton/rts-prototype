@@ -31,6 +31,59 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void EveryMissionHasItsOwnDropList()
+        {
+            foreach (var m in CampaignDefs.Missions) Assert.IsTrue(Homecoming.HasDrops(m.id), m.id + " has a drop list (not the fallback)");
+        }
+
+        [Test]
+        public void AReplayedWinPaysHalfTheSalvageAndNoItems()
+        {
+            var m = CampaignDefs.Missions[0];
+            var first = Homecoming.For(m, true, 10);
+            var again = Homecoming.For(m, true, 10, replay: true);
+            Assert.AreEqual(first.salvage / 2, again.salvage);
+            Assert.AreEqual(0, again.items.Count);
+        }
+
+        [Test]
+        public void AnUnreadableLogIsKeptAndNeverWrittenOver()
+        {
+            string keep = SaveStore.Directory;
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rts-ship-test-" + System.Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                SaveStore.Directory = dir;
+                System.IO.File.WriteAllText(SaveStore.ShipPath, "{ broken");
+                var log = SaveStore.LoadShip(out var error);
+                Assert.IsNotNull(error);
+                Assert.AreEqual(0, log.salvage, "a fresh log for now");
+                Assert.IsNotNull(SaveStore.ShipNotice, "the player is told");
+                Assert.AreEqual(1, System.IO.Directory.GetFiles(dir, "ship.bad-*.json").Length, "a copy is kept");
+                log.salvage = 99;
+                Assert.IsFalse(SaveStore.SaveShip(log, out _), "the file on disk is never written over this session");
+                Assert.AreEqual("{ broken", System.IO.File.ReadAllText(SaveStore.ShipPath));
+                // a good file loads and can be saved again
+                System.IO.File.WriteAllText(SaveStore.ShipPath, ShipLog.ToJson(new ShipLog { salvage = 7 }));
+                Assert.AreEqual(7, SaveStore.LoadShip(out error).salvage);
+                Assert.IsNull(error);
+                Assert.IsTrue(SaveStore.SaveShip(new ShipLog { salvage = 8 }, out _));
+                // another version is refused the same way
+                System.IO.File.WriteAllText(SaveStore.ShipPath, "{\"version\": 99}");
+                SaveStore.LoadShip(out error);
+                StringAssert.Contains("version", error);
+                Assert.IsFalse(SaveStore.SaveShip(new ShipLog(), out _));
+            }
+            finally
+            {
+                SaveStore.Directory = keep;
+                SaveStore.LoadShip(out _);   // clear the unwritable state for the rest of the run
+                System.IO.Directory.Delete(dir, true);
+            }
+        }
+
+        [Test]
         public void EveryMissionDropsKnownItems()
         {
             foreach (var m in CampaignDefs.Missions)

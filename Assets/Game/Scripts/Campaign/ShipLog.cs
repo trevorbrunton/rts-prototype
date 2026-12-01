@@ -100,11 +100,15 @@ namespace RTS
             { "under_gate_3", (new[] { "lattice_shard", "signal_coil" }, new[] { "lattice_shard" }) },
         };
 
-        public static Tally For(MissionDef m, bool won, int kills)
+        public static bool HasDrops(string missionId) => drops.ContainsKey(missionId);
+
+        /// <param name="replay">A win of a mission already won: half the salvage and no items (they came home the first time).</param>
+        public static Tally For(MissionDef m, bool won, int kills, bool replay = false)
         {
             int k = Mathf.Clamp(kills, 0, KillCap);
             var t = new Tally { won = won, salvage = won ? 60 + k * 2 : 20 + k / 2, items = new List<(string, int)>() };
-            if (m != null && drops.TryGetValue(m.id, out var d))
+            if (won && replay) t.salvage /= 2;
+            else if (m != null && drops.TryGetValue(m.id, out var d))
                 foreach (var id in won ? d.win : d.loss) t.items.Add((id, 1));
             else t.items.Add(("anchor_bolt", 1));   // a mission without its own list still brings something home
             t.line = won ? "Varga: \"Good haul. The Lamplighter will put every piece of it to use.\""
