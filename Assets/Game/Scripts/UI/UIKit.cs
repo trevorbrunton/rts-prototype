@@ -44,7 +44,7 @@ namespace RTS.UI
             }
         }
 
-        /// <summary>Titles, headers and button labels: Kenney Future (all capitals).</summary>
+        /// <summary>Big titles and section headers only: Kenney Future (all capitals; its K and X are too stylised for small labels).</summary>
         public static Font DisplayFont
         {
             get
@@ -226,7 +226,6 @@ namespace RTS.UI
             }
             b.label = Label(b.bg.transform, "Label", text, fontSize, Text, TextAnchor.MiddleCenter, FontStyle.Bold);
             b.label.rectTransform.Stretch(6, 6, 4, 4);
-            b.label.Disp();
             b.label.resizeTextForBestFit = true;
             b.label.resizeTextMinSize = Mathf.Max(12, fontSize / 2);
             b.label.resizeTextMaxSize = fontSize;

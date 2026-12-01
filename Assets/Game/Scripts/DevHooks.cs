@@ -35,6 +35,7 @@ namespace RTS
                 Shot(shots, "1-menu");
                 gm.scenario = start == "holdout" ? ScenarioId.Holdout : ScenarioId.Skirmish;
                 gm.StartGame();
+                yield return new WaitForSecondsRealtime(1.5f);   // let the world count supply first
                 // show a busy main base: selected, with workers queued
                 var hq = World.I.MainBase(World.I.local);
                 if (hq != null)
@@ -44,7 +45,7 @@ namespace RTS
                     for (int q = 0; q < 2; q++)
                         if (!hq.Enqueue(World.I.local.faction.WorkerDef, out var why)) Debug.Log("RTS screenshot run: could not queue a worker: " + why);
                 }
-                yield return new WaitForSecondsRealtime(4f);
+                yield return new WaitForSecondsRealtime(3f);
                 Shot(shots, start == "holdout" ? "4-holdout" : "2-skirmish-early");
                 if (start != "holdout")
                 {
@@ -65,8 +66,15 @@ namespace RTS
             {
                 gm.scenario = start == "holdout" ? ScenarioId.Holdout : ScenarioId.Skirmish;
                 gm.StartGame();
-                if (fast != null) Time.timeScale = float.Parse(fast, System.Globalization.CultureInfo.InvariantCulture);
+                float speed = fast != null ? float.Parse(fast, System.Globalization.CultureInfo.InvariantCulture) : 1f;
+                Time.timeScale = speed;
                 Battle();
+                // open and close the pause screen once so its UI is exercised too
+                yield return new WaitForSecondsRealtime(6f);
+                gm.Pause();
+                yield return new WaitForSecondsRealtime(1f);
+                gm.Resume();
+                Time.timeScale = speed;
             }
         }
 

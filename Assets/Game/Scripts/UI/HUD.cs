@@ -316,7 +316,7 @@ namespace RTS
             // top bar
             var top = UIKit.Panel(g, "Top Bar");
             top.Place(new Vector2(0.5f, 1f), new Vector2(860, 64), new Vector2(0, -10));
-            resourcesText = UIKit.Label(top, "Resources", "", 28, UIKit.Text, TextAnchor.MiddleCenter, FontStyle.Bold).Disp();
+            resourcesText = UIKit.Label(top, "Resources", "", 28, UIKit.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
             resourcesText.rectTransform.Stretch(16, 16, 0, 0);
 
             var menuBtn = UIKit.Button(g, "Menu", "Menu", () => GameManager.I.Pause(), 28);
@@ -442,7 +442,7 @@ namespace RTS
             selIcon.preserveAspect = true;
             selHpFill = UIKit.Bar(singleView, "HP", new Color(0.3f, 1f, 0.45f), out var hpBack);
             hpBack.rectTransform.Place(new Vector2(0, 1), new Vector2(120, 10), new Vector2(0, -126));
-            selName = UIKit.Label(singleView, "Name", "", 32, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
+            selName = UIKit.Label(singleView, "Name", "", 32, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold);
             selName.rectTransform.Place(new Vector2(0, 1), new Vector2(700, 42), new Vector2(136, 0));
             selHealth = UIKit.Label(singleView, "Health", "", 22, UIKit.Text);
             selHealth.rectTransform.Place(new Vector2(0, 1), new Vector2(700, 30), new Vector2(136, -44));
@@ -465,8 +465,9 @@ namespace RTS
                 b.icon.rectTransform.Stretch(4, 4, 4, 22);
                 queueBtns[i] = b;
             }
-            selHint = UIKit.Label(singleView, "Hint", "", 18, UIKit.TextDim, TextAnchor.LowerLeft);
-            selHint.rectTransform.Place(new Vector2(0, 0), new Vector2(760, 26), new Vector2(136, 0));
+            // beside the queue buttons, so it never covers them
+            selHint = UIKit.Label(singleView, "Hint", "", 18, UIKit.TextDim, TextAnchor.MiddleLeft);
+            selHint.rectTransform.Place(new Vector2(0, 0), new Vector2(260, UIKit.MinTouch), new Vector2(136 + 5 * 110 + 10, 0));
 
             multiView = UIKit.Rect("Multi", selPanel).Stretch(12, 12, 12, 12);
             moreText = UIKit.Label(selPanel, "More", "", 20, UIKit.TextDim, TextAnchor.LowerRight);
