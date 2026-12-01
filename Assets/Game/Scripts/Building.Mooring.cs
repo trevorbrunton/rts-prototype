@@ -174,10 +174,20 @@ namespace RTS
             arrivalChecked = true;
             var grid = World.I.grid;
             if (CanStopAt(grid, grid.WorldToCell(Center))) return;
+            MoveToValidStop();
+        }
+
+        /// <summary>
+        /// The one stay-put rule, shared by a refused landing and a hulk whose stop turned out to be taken: head for the
+        /// nearest valid stop (already checked, so no further arrival check), or stay where it is if there is none.
+        /// </summary>
+        void MoveToValidStop()
+        {
             var r = Reachable(Center);
-            if (r == null || (r.Value - Center).sqrMagnitude < 0.0001f) return;
-            Aim(r.Value);
-            arrivalChecked = true;   // one retarget: the new point was just validated
+            // Deliberate: with no open main-ground cell within 24 cells (a 49x49 area packed solid) there is no better
+            // spot, and an adrift hulk claims no cells, so it simply stays put rather than search further or retry.
+            Aim(r ?? Center);
+            arrivalChecked = true;
         }
 
         /// <summary>Claims the mooring site if it is still open; otherwise stays adrift and drops the site.</summary>
@@ -187,9 +197,8 @@ namespace RTS
             if (!w.CanLand(this, moorSite, out var why))
             {
                 hasMoorSite = false;
-                // don't finish the trip to the refused site (it would hover over whatever took it): stop at the nearest
-                // open, reachable spot instead, or stay where it is
-                Aim(Reachable(Center) ?? Center);
+                // don't finish the trip to the refused site (it would hover over whatever took it)
+                MoveToValidStop();
                 if (owner == w.local) HUD.Message(def.name + " can't moor there: " + why);
                 return;
             }
