@@ -15,8 +15,13 @@ namespace RTS
     ///   -rts-touch on|off             touch controls on or off
     ///   -rts-safe L,R,T,B             pretend safe-area insets in pixels, to preview a phone notch
     ///   -rts-dpi N                    pretend screen DPI, to preview phone UI scaling
+    ///   -rts-start mission1|2|3       start a campaign mission straight away
+    ///   -rts-campaigntest             play each campaign mission to victory by script, check unlocks, log PASS/FAIL, quit
+    ///   -rts-savetest                 save, clear, load and compare a skirmish and a campaign mission, log PASS/FAIL, quit
+    ///   -rts-campaignshots DIR        save screenshots of the campaign screens into DIR, then quit
+    /// The campaign hooks use a temporary save folder, never the player's own saves.
     /// </summary>
-    public class DevHooks : MonoBehaviour
+    public partial class DevHooks : MonoBehaviour
     {
         static string Arg(string name)
         {
@@ -29,7 +34,7 @@ namespace RTS
         {
             var gm = GameManager.I;
             string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
-            if (start == null && shots == null && quit == null && stress == null && Arg("-rts-touch") == null) { Destroy(this); yield break; }
+            if (start == null && shots == null && quit == null && stress == null && Arg("-rts-touch") == null && !CampaignHooksRequested()) { Destroy(this); yield break; }
             if (Arg("-rts-touch") != null) gm.touchMode = Arg("-rts-touch") == "on";
             var insets = Arg("-rts-safe");
             if (insets != null)
@@ -41,6 +46,7 @@ namespace RTS
             var quality = Arg("-rts-quality");
             if (quality != null) QualityTier.Force(quality == "low" ? Tier.Low : Tier.High);
             if (stress != null) { yield return StressTest(int.Parse(stress), Arg("-rts-stress-shot")); yield break; }
+            if (CampaignHooksRequested()) { yield return RunCampaignHooks(); yield break; }
             if (fac != null) gm.factionIndex = Mathf.Clamp(int.Parse(fac), 0, 1);
             if (quit != null) StartCoroutine(QuitAfter(float.Parse(quit, System.Globalization.CultureInfo.InvariantCulture)));
 
@@ -97,8 +103,12 @@ namespace RTS
 
             if (start != null)
             {
-                gm.scenario = start == "holdout" ? ScenarioId.Holdout : ScenarioId.Skirmish;
-                gm.StartGame();
+                if (start.StartsWith("mission")) { UseTempSaves(); gm.StartMission(int.Parse(start.Substring(7)) - 1); }
+                else
+                {
+                    gm.scenario = start == "holdout" ? ScenarioId.Holdout : ScenarioId.Skirmish;
+                    gm.StartGame();
+                }
                 float speed = fast != null ? float.Parse(fast, System.Globalization.CultureInfo.InvariantCulture) : 1f;
                 Time.timeScale = speed;
                 Battle();

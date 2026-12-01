@@ -3,8 +3,9 @@
 # 1. batch compile + project setup (fails on any compile error or any warning from Assets/Game)
 # 2. EditMode unit tests (Assets/Game/Tests/EditMode)
 # 3. development macOS player build
-# 4. headless smoke test of both scenarios (20 s each, 4x speed, staged battle, pause/resume): fails on any exception
-# 5. with --bench: 150-a-side stress benchmark in a 1920x1080 window, High and Low tiers
+# 4. headless smoke test of both scenarios and campaign mission 3 (20 s each, 4x speed, staged battle, pause/resume): fails on any exception
+# 5. headless campaign test (each mission scripted to victory, unlocks checked) and save test (save, clear, load, compare)
+# 6. with --bench: 150-a-side stress benchmark in a 1920x1080 window, High and Low tiers
 # Unity must not have this project open. Output goes to Logs/ and Builds/verify/.
 set -u
 UNITY=${UNITY:-/Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity}
@@ -39,12 +40,21 @@ PLAYER=$(ls "$OUT/RTS.app/Contents/MacOS/"* 2>/dev/null | head -1)
 [ -n "$PLAYER" ] || { echo "build failed"; exit 1; }
 
 echo "== smoke tests"
-for sc in skirmish holdout; do
+for sc in skirmish holdout mission3; do
   perl -e 'alarm 120; exec @ARGV' "$PLAYER" -batchmode -nographics -logFile "$ROOT/Logs/verify-$sc.log" -rts-start $sc -rts-fast 4 -rts-quit-after 20 > /dev/null 2>&1
   ex=$(grep -c "Exception" "$ROOT/Logs/verify-$sc.log")
   done_line=$(grep "RTS smoke test" "$ROOT/Logs/verify-$sc.log")
   echo "$sc: $ex exception lines | ${done_line:-NO COMPLETION LINE}"
   [ "$ex" = 0 ] && [ -n "$done_line" ] || { fail=1; grep -B2 -A8 "Exception" "$ROOT/Logs/verify-$sc.log" | head -30; }
+done
+
+echo "== campaign and save checks"
+for t in campaigntest savetest; do
+  perl -e 'alarm 300; exec @ARGV' "$PLAYER" -batchmode -nographics -logFile "$ROOT/Logs/verify-$t.log" -rts-$t > /dev/null 2>&1
+  ex=$(grep -c "Exception" "$ROOT/Logs/verify-$t.log")
+  res=$(grep -E "RTS (campaign|save) test: (PASS|FAIL)" "$ROOT/Logs/verify-$t.log" | head -1)
+  echo "$t: $ex exception lines | ${res:-NO RESULT LINE}"
+  [ "$ex" = 0 ] && echo "$res" | grep -q PASS || { fail=1; grep -E "FAIL|Exception" "$ROOT/Logs/verify-$t.log" | head -20; }
 done
 
 if [ "${1:-}" = "--bench" ]; then
