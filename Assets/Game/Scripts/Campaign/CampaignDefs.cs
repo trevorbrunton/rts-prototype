@@ -10,6 +10,8 @@ namespace RTS
         public string defeat;
         /// <summary>The chapter (ChapterDef.number) this mission belongs to.</summary>
         public int chapter;
+        /// <summary>The monthly drop (ContentDrop.id) that adds this mission; null for the base game. Hidden until the drop is out.</summary>
+        public string drop;
         /// <summary>Faction ids (Factions.ById): who the player commands and who they face.</summary>
         public string playerFaction, enemyFaction;
         public List<ObjectiveDef> objectives = new List<ObjectiveDef>();
@@ -292,14 +294,30 @@ namespace RTS
         public static ChapterDef Chapter(int number) => Chapters.Find(c => c.number == number);
 
         /// <summary>True for the last mission of its chapter.</summary>
+        /// <summary>
+        /// Missions that are out: the base game plus every monthly drop whose date has passed. Drops are appended in
+        /// release order (ContentDrops.Validate), so the released missions are always the first ones in the list.
+        /// </summary>
+        public static int ReleasedCount
+        {
+            get
+            {
+                int n = 0;
+                while (n < Missions.Count && ContentDrops.IsReleased(Missions[n])) n++;
+                return n;
+            }
+        }
+
+        public static bool IsReleased(int index) => index >= 0 && index < ReleasedCount;
+
         public static bool IsLastInChapter(int index) =>
-            index >= 0 && index < Missions.Count && (index + 1 == Missions.Count || Missions[index + 1].chapter != Missions[index].chapter);
+            index >= 0 && index < Missions.Count && (index + 1 >= ReleasedCount || Missions[index + 1].chapter != Missions[index].chapter);
 
         /// <summary>Where a mission sits in its chapter: (1-based position, missions in the chapter).</summary>
         public static (int position, int count) PlaceInChapter(int index)
         {
             int chapter = Missions[index].chapter, pos = 0, count = 0;
-            for (int i = 0; i < Missions.Count; i++)
+            for (int i = 0, n = ReleasedCount; i < n; i++)
             {
                 if (Missions[i].chapter != chapter) continue;
                 count++;
