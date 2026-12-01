@@ -112,7 +112,7 @@ namespace RTS
 
         void Update()
         {
-            if (GM == null || W == null || GM.state != GameState.Playing)
+            if (GM == null || W == null || GM.state != GameState.Playing || GM.doctrinePending)   // the opening pick holds orders too
             {
                 pDown = dragging = boxing = pinching = false;
                 if (ghost != null) ghost.SetActive(false);

@@ -111,6 +111,9 @@ RUN_TIMEOUT=120 run_player commanders "RTS commander test: PASS" -batchmode -nog
 echo "== weekly mutations (each one: mutators applied, a wave scaled, a scored end)"
 RUN_TIMEOUT=180 run_player mutations "RTS mutation test: PASS" -batchmode -nographics -rts-mutationtest
 
+echo "== opening doctrine (the pick holds the match, applies, survives a load)"
+run_player doctrine "RTS doctrine test: PASS" -batchmode -nographics -rts-doctrinetest
+
 echo "== campaign and save checks"
 RUN_TIMEOUT=360 run_player campaigntest "RTS campaign test: PASS" -batchmode -nographics -rts-campaigntest
 RUN_TIMEOUT=240 run_player savetest "RTS save test: PASS" -batchmode -nographics -rts-savetest

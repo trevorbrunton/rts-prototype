@@ -35,6 +35,7 @@ namespace RTS
             BuildMenu();
             BuildGame();
             BuildPause();
+            BuildDoctrine();
             BuildEnd();
             BuildHelp();
             BuildCampaignScreens();
@@ -184,6 +185,7 @@ namespace RTS
             SetActive(game, !inMenu && World.I != null);
             RefreshPauseSave(gm.state == GameState.Paused && !pause.activeSelf);
             SetActive(pause, gm.state == GameState.Paused);
+            SetActive(doctrineScreen, gm.state == GameState.Playing && gm.doctrinePending);
             SetActive(end, gm.state == GameState.Ended && !CampaignEnded(gm));
             RefreshCampaignScreens(gm);
             if (help.activeSelf && gm.state == GameState.Playing) help.SetActive(false);
@@ -1291,6 +1293,33 @@ namespace RTS
             bk.rectTransform.sizeDelta = new Vector2(width, 9);
             fl.fillAmount = Mathf.Clamp01(frac);
             fl.color = c;
+        }
+
+        // ---------- Opening doctrine (Civ report, feature E) ----------
+
+        GameObject doctrineScreen;
+
+        void BuildDoctrine()
+        {
+            var gm = GameManager.I;
+            var backdrop = UIKit.Image(canvas.transform, "Doctrine", new Color(0, 0, 0, 0.55f), true);
+            backdrop.rectTransform.Stretch();
+            doctrineScreen = backdrop.gameObject;
+            var p = UIKit.Panel(backdrop.transform, "Panel");
+            p.Place(new Vector2(0.5f, 0.5f), new Vector2(1200, 470), Vector2.zero);
+            var title = UIKit.Label(p, "Title", "CHOOSE YOUR DOCTRINE", 40, UIKit.Text, TextAnchor.UpperCenter, FontStyle.Bold).Disp();
+            title.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(1100, 56), new Vector2(0, -24));
+            float w = (1200f - 40f - 2 * 20f) / 3f;
+            for (int i = 0; i < Doctrines.Cards.Length; i++)
+            {
+                var d = Doctrines.Cards[i];
+                var card = BigChoice(p, Doctrines.Name(d), Doctrines.Describe(d), new Vector2(20 + i * (w + 20), -100), w, 250, () => gm.PickDoctrine(d));
+                card.sub.fontSize = 22;
+                BestFit(card.sub, 14);
+            }
+            var skip = UIKit.Button(p, "Skip", "No doctrine", () => gm.PickDoctrine(Doctrine.None), 24);
+            skip.Rt.Place(new Vector2(0.5f, 0), new Vector2(300, UIKit.MinTouch), new Vector2(0, 16));
+            doctrineScreen.SetActive(false);
         }
 
         // ---------- Pause ----------
