@@ -56,10 +56,11 @@ def screen_per_pairing(n):
     return m + (m % 2)
 
 
-def screen(phase, n=40, difficulty="normal"):
+def screen(phase, n=40, difficulty="normal", confirm=False):
     """A quick look at one tweak: mirror-difficulty matches over every faction pairing. For the AI and exploit
     phases slot 0 carries the tweak (or the exploit build) and slot 1 is the untweaked AI."""
-    return jobs_for(FACTION_PAIRS, [(difficulty, difficulty)], screen_per_pairing(n), first_seed=FIRST_SEED + 500)
+    # confirms play on seeds the screen never saw, so a lucky screen can't confirm itself
+    return jobs_for(FACTION_PAIRS, [(difficulty, difficulty)], screen_per_pairing(n), first_seed=FIRST_SEED + (2000 if confirm else 500))
 
 
 def count(jobs):

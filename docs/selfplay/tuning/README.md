@@ -7,13 +7,13 @@ Self-play tells us what is out of balance. This loop asks a model for tweaks, te
 `tools/tune.sh round --round N --phase balance|ai|exploit --provider claude-cli|anthropic|replay:FILE --budget 6`
 
 1. **Baseline.** 360 matches (every faction pairing × every difficulty pairing × 20) with everything accepted so far in force (`accepted.tuning`).
-2. **Proposals.** The model gets the baseline report, the phase's goal, every key it may change with its current value (`catalog.txt`, written by the player), and what earlier rounds tried. It returns about 20 proposals of 1 to 3 changes each. Unknown keys, wrong-phase keys, jumps over 35%, fractional whole numbers and duplicates are refused before any match is played.
+2. **Proposals.** The model gets the baseline report, the numbers in force (compiled values with `accepted.tuning` applied), the phase's goal, every key it may change (`catalog.txt`, written by the player), and what earlier rounds tried. It returns about 20 proposals of 1 to 3 changes each. Unknown keys, wrong-phase keys, jumps over 35%, fractional whole numbers and duplicates are refused before any match is played.
 3. **Screen.** Each proposal plays about 40 Normal-vs-Normal matches over every faction pairing, on the same seeds and perturbations as a baseline screen. Positive gains are ranked.
-4. **Confirm.** The best 3 are played again on more seeds, paired with the baseline: a full 360 for balance; three times the screen head to head for AI and exploits (and, for AI tweaks that win, a full 360 to check balance and the difficulty order).
+4. **Confirm.** The best 3 are played again on more seeds (never the screen's), paired with the baseline, and count only if at least 95% of the planned matches finished: a full 360 for balance; three times the screen head to head for AI and exploits (and, for AI tweaks that win, a full 360 to check balance and the difficulty order).
 5. **Accept.** A tweak is accepted only if it improved on the same seeds with p < 0.05 (sign test on the matches whose result changed), the difficulty order still holds, and (balance) the faction furthest from 50% moved toward it. Non-overlapping accepted tweaks are combined if a combined full run is at least as good as the best alone.
 6. **Report.** `round-N.md` and `round-N.json` here; `accepted.tuning` grows. Accepted tweaks still have to be ported into `Defs.cs` / `AIProfile.cs` in a normal PR.
 
-`tools/tune.sh estimate --phase balance` prints the worst-case match count and Mac time first. At 6 matches at once a balance round is up to about 2,700 matches (about 5 hours); `--confirm 2` and `--par 8` bring it to about 3. AI rounds cost more because winning AI tweaks get a full run too. The budget is a hard cap: the loop refuses a model call once the round's spending reaches it.
+`tools/tune.sh estimate --phase balance` prints the worst-case match count and Mac time first. At 6 matches at once a balance round is up to about 2,700 matches (about 5 hours); `--confirm 2` and `--par 8` bring it to about 3. AI rounds cost more because winning AI tweaks get a full run too. The budget caps the model's cost per round: no call starts once spending reaches it, `claude-cli` passes what is left as `--max-budget-usd`, and the `anthropic` provider limits each reply's length so a full-length reply fits in what is left (the prompt's size is estimated, so treat it as a close cap, not an exact one). Failed and refused calls still count.
 
 ### Phases (from the plan)
 
@@ -33,7 +33,7 @@ Every report checks them: no faction above 55% in mirror-difficulty matches; eac
 |---|---|
 | `map` | 0-4 extra rocks, each with its mirrored twin, at least 13 cells from every base site, never cutting a site off |
 | `starts` | the two slots swap corners half the time (separates slot bias from map bias) |
-| `resources` | starting ore 30-90 per side; ore at each base site pair ×0.9-1.1 (mains) or ×0.75-1.25 (expansions), alike for both sides' copies |
+| `resources` | starting ore 30-90 per side; ore crystals at each base site pair ×0.9-1.1 (mains) or ×0.75-1.25 (expansions), alike for both sides' copies (flux vents unchanged) |
 | `noise` | human-like slips per side, one sloppiness level 0-1: up to 1.5 s extra reaction time, misclicked attack orders (up to 25%, within 4 cells), skipped micro and abilities (up to 40% of decisions), forgotten workers (up to 30%) |
 | `builds` | an opening per side from a pool: standard, fast-expand, two-rax, tech, turtle |
 | `personality` | aggression, risk and patience dials per side, each -1..1 (`-rts-personality0 A,R,P` to set them, e.g. for a named commander) |

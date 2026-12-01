@@ -80,6 +80,7 @@ namespace RTS
             if (v.Has(PerturbKind.Resources))
                 foreach (var n in w.resources)
                 {
+                    if (n.type != ResourceType.Ore) continue;   // ore varies by site; flux vents stay as they are
                     int best = 0; float bestD = float.MaxValue;
                     for (int i = 0; i < w.expansionSites.Count; i++)
                     {

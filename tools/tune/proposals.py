@@ -1,5 +1,6 @@
 """Asking the model for tweaks, and checking what comes back before any match is played."""
 import json
+import math
 import re
 
 MAX_CHANGES = 3          # changes per proposal: small, so a result can be read
@@ -79,6 +80,26 @@ class Catalog(dict):
         self.types = {}
 
 
+def apply_accepted(catalog_text, accepted_text):
+    """The catalogue with accepted changes applied in file order (as the player applies them), so proposals are
+    judged against the numbers really in force. slot keys are left out: they never reach the shared game."""
+    cat = parse_catalog(catalog_text)
+    for raw in (accepted_text or "").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        scale = k.endswith("*")
+        k, v = k.rstrip("*").strip(), float(v)
+        keys = [k.replace("ai.all.", f"ai.{d}.", 1) for d in DIFFS] if k.startswith("ai.all.") else [k]
+        for key in keys:
+            if key in cat:
+                cat[key] = cat[key] * v if scale else v
+                if cat.types[key] in ("int", "bool"):
+                    cat[key] = float(round(cat[key]))
+    return "\n".join(f"{k}={fmt(cat[k]) if cat.types[k] != 'float' else repr(round(cat[k], 6))}  # {cat.types[k]}" for k in cat) + "\n"
+
+
 def phase_keys(catalog_text, phase):
     """The catalogue lines the model sees in this phase."""
     lines = [l for l in catalog_text.splitlines() if "=" in l]
@@ -117,6 +138,10 @@ def extract_json(text):
 
 def _check_change(key, value, cat, phase):
     """None if fine, else the reason it is refused."""
+    if not math.isfinite(value):
+        return f"{key}: not a finite number"
+    if value < 0:
+        return f"{key}: out of range (negative)"
     if phase == "exploit":
         if not key.startswith("slot0."):
             return f"{key}: wrong phase (exploit builds use slot0.<field>)"

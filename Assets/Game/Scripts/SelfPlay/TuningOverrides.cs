@@ -41,8 +41,8 @@ namespace RTS
                 bool scale = line[eq - 1] == '*';
                 string key = line.Substring(0, scale ? eq - 1 : eq).Trim();
                 string val = line.Substring(eq + 1).Trim();
-                if (!float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
-                    throw new System.FormatException("tuning value is not a number: " + raw.Trim());
+                if (!float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || float.IsNaN(v) || float.IsInfinity(v))
+                    throw new System.FormatException("tuning value is not a finite number: " + raw.Trim());
                 list.Add(new Override { key = key, scale = scale, value = v });
             }
             return list;

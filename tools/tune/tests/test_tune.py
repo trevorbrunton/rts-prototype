@@ -159,6 +159,24 @@ class ProposalsTest(unittest.TestCase):
         for word in ("unknown", "range", "phase", "duplicate", "whole", "no changes"):
             self.assertIn(word, reasons)
 
+    def test_rejects_negative_and_non_finite_values(self):
+        raw = {"proposals": [{"id": "neg", "rationale": "", "changes": [{"key": "ai.normal.maxBarracks", "value": -1}]},
+                             {"id": "nan", "rationale": "", "changes": [{"key": "drift.deckhand.hp", "value": float("nan")}]},
+                             {"id": "inf", "rationale": "", "changes": [{"key": "slot0.attackPowerRatio", "value": float("inf")}]}]}
+        self.assertEqual(proposals.validate(raw, self.cat, "ai")[0], [])
+        self.assertEqual(proposals.validate(raw, self.cat, "balance")[0], [])
+        self.assertEqual(proposals.validate(raw, self.cat, "exploit")[0], [])
+
+    def test_catalogue_reflects_accepted_changes(self):
+        cat = proposals.parse_catalog(CATALOG.replace("ai.normal.attackPowerRatio=1.25", "ai.normal.attackPowerRatio=1.25\nai.hard.attackPowerRatio=1.3"))
+        text = proposals.apply_accepted(CATALOG + "ai.hard.attackPowerRatio=1.3\n", "# round 1\ndrift.deckhand.hp = 30\nai.all.attackPowerRatio *= 2\nslot0.harass = 1")
+        cat = proposals.parse_catalog(text)
+        self.assertEqual(cat["drift.deckhand.hp"], 30)
+        self.assertAlmostEqual(cat["ai.normal.attackPowerRatio"], 2.5)
+        self.assertAlmostEqual(cat["ai.hard.attackPowerRatio"], 2.6)
+        self.assertEqual(cat.types["drift.deckhand.hp"], "int")
+        self.assertIn("drift.deckhand.hp=30", text)
+
     def test_ai_phase_takes_profile_keys_and_screens_them_on_one_slot(self):
         raw = {"proposals": [{"id": "x", "rationale": "", "changes": [{"key": "ai.normal.attackPowerRatio", "value": 1.1}, {"key": "ai.normal.harass", "value": 1}]}]}
         ok, rejected = proposals.validate(raw, self.cat, "ai")
@@ -197,6 +215,11 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(all(j.d0 == j.d1 == "normal" for j in plan.screen("balance", 40)))
         ex = plan.screen("exploit", 40)
         self.assertTrue(all(j.d0 == "normal" and j.d1 == "normal" for j in ex))
+
+    def test_confirm_seeds_differ_from_screen_seeds(self):
+        a = {j.seed for j in plan.screen("ai", 40)}
+        b = {j.seed for j in plan.screen("ai", 120, confirm=True)}
+        self.assertFalse(a & b)
 
     def test_args(self):
         j = plan.Job("normal", "hard", 0, 2, 1000, 5)

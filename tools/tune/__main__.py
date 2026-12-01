@@ -55,6 +55,9 @@ def main(argv=None):
             r.add_argument("--out", default=os.path.join(ROOT, "docs", "selfplay", "tuning"))
             r.add_argument("--report", default=None, help="extra markdown for the model, e.g. the last selfplay data report")
     a = ap.parse_args(argv)
+    for name in ("out", "app", "report"):
+        if getattr(a, name, None):
+            setattr(a, name, os.path.abspath(getattr(a, name)))
 
     if a.cmd == "build":
         build(a.app)

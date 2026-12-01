@@ -201,8 +201,11 @@ namespace RTS
             foreach (var part in s.Split(','))
             {
                 var bits = part.Trim().Split('@');
-                if (bits.Length != 2 || !System.Enum.TryParse<MatchEventKind>(bits[0], true, out var kind) ||
-                    !float.TryParse(bits[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var t))
+                // names only: Enum.TryParse would also take "99" or "1"
+                bool named = bits.Length == 2 && bits[0].Trim().Length > 0 && !char.IsDigit(bits[0].Trim()[0]) && bits[0].Trim()[0] != '-';
+                if (!named || !System.Enum.TryParse<MatchEventKind>(bits[0].Trim(), true, out var kind) || !System.Enum.IsDefined(typeof(MatchEventKind), kind) ||
+                    !float.TryParse(bits[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var t) ||
+                    float.IsNaN(t) || float.IsInfinity(t))
                     throw new System.ArgumentException("bad event '" + part + "' (windfall|depletion|reinforcements@seconds)");
                 list.Add(new MatchEvent(kind, t));
             }

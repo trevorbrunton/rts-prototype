@@ -33,10 +33,12 @@ class GameRunner:
     def __init__(self, player, log_root, parallel=6, timeout=1800):
         self.player, self.log_root, self.parallel, self.timeout = player, log_root, parallel, timeout
         self.runs = 0
+        self.stamp = time.strftime("%Y%m%d-%H%M%S")
 
     def __call__(self, jobs, tuning_text, perturb):
         self.runs += 1
-        d = os.path.join(self.log_root, f"run{self.runs:03d}")
+        # a fresh folder per invocation and per run, so a job that fails to start can never be read from an old log
+        d = os.path.join(self.log_root, self.stamp, f"run{self.runs:03d}")
         os.makedirs(d, exist_ok=True)
         tuning_path = None
         if tuning_text and tuning_text.strip():
@@ -46,11 +48,15 @@ class GameRunner:
 
         def one(job):
             log = os.path.join(d, job.name + ".log")
+            if os.path.exists(log):
+                os.remove(log)
             try:
                 subprocess.run([self.player, "-logFile", log] + job.args(tuning_path, perturb),
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=self.timeout)
             except subprocess.TimeoutExpired:
                 pass
+            if not os.path.exists(log):
+                return job, []
             with open(log, errors="replace") as f:
                 text = f.read()
             if "RTS aitest error:" in text:
@@ -98,6 +104,11 @@ def judge_balance(base, new, target, direction):
             "faction": sn.faction, "order": sn.order, "target": target}
 
 
+def enough_pairs(got, planned, share=0.95):
+    """A confirm only counts if nearly every planned match finished in both runs (crashes would bias it)."""
+    return planned > 0 and got >= share * planned
+
+
 def judge_head_to_head(base, new):
     """Slot 0 carries the tweak (or exploit): its paired change in results against the untweaked slot 1."""
     c = stats.paired(base, new, lambda m: metrics.score_for(m, "p0"))
@@ -112,6 +123,7 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
     budget = budget or Budget(cfg.budget)
     started = time.time()
     phase = cfg.phase
+    catalog_text = proposals.apply_accepted(catalog_text, accepted_text)   # the numbers really in force
     cat = proposals.parse_catalog(catalog_text)
     base_tuning = accepted_text.strip() or None
 
@@ -164,10 +176,11 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
             if new is None:
                 continue
             j = judge_balance(base_full, new, target, direction)
-            j["passes"] = j["gain"] > 0 and j["toward_half"] > 0 and j["p"] < SIGNIFICANCE and metrics.order_holds(j["order"])
+            j["passes"] = j["gain"] > 0 and j["toward_half"] > 0 and j["p"] < SIGNIFICANCE and metrics.order_holds(j["order"]) and \
+                enough_pairs(j["pairs"], sum(1 for m in base_full if m.d0 == m.d1 and metrics.outcome_for_faction(m, target) is not None))
         else:
             diff = proposals.difficulty_of(p)
-            jobs = plan.screen(phase, cfg.screen_matches * 3, diff)
+            jobs = plan.screen(phase, cfg.screen_matches * 3, diff, confirm=True)
             key = ("confirm", diff)
             if key not in base_screens:
                 base_screens[key] = runner(jobs, base_tuning, cfg.perturb)
@@ -175,6 +188,8 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
             if new is None:
                 continue
             j = judge_head_to_head(base_screens[key], new)
+            if not enough_pairs(j["pairs"], plan.count(jobs)):
+                j["gain"] = min(j["gain"], 0.0)   # too many matches missing to trust it
             if phase == "ai" and not (j["gain"] > 0 and j["p"] < SIGNIFICANCE):
                 j["passes"] = False
             elif phase == "ai":

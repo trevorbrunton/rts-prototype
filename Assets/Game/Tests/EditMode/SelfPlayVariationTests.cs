@@ -241,6 +241,8 @@ namespace RTS.Tests
             Assert.IsTrue(Personality.TryParse("0.5,-1,2", out var p));
             Assert.AreEqual(0.5f, p.aggression); Assert.AreEqual(-1f, p.risk); Assert.AreEqual(1f, p.patience);
             Assert.IsFalse(Personality.TryParse("1,2", out _));
+            Assert.IsFalse(Personality.TryParse("0,NaN,0", out _));
+            Assert.IsFalse(Personality.TryParse("Infinity,0,0", out _));
         }
 
         // ---------- Stat jitter ----------
@@ -251,15 +253,15 @@ namespace RTS.Tests
             var factions = Factions.All;
             var picket = factions[0].Unit("picket");
             float hp = picket.hp, dmg = picket.damage; int ore = picket.ore;
+            var before = new Dictionary<UnitDef, float>();
+            foreach (var f in factions) foreach (var u in f.units.Values) before[u] = u.hp;
             var undo = StatJitter.Apply(factions, new System.Random(9), 0.05f);
-            bool changed = false;
-            foreach (var f in factions)
-                foreach (var u in f.units.Values)
-                    if (u.hp != 0f) changed |= true;
+            int changed = 0;
+            foreach (var kv in before) if (kv.Key.hp != kv.Value) changed++;
             Assert.That(picket.hp, Is.InRange(hp * 0.95f - 0.001f, hp * 1.05f + 0.001f));
             Assert.That(picket.damage, Is.InRange(dmg * 0.95f - 0.001f, dmg * 1.05f + 0.001f));
             Assert.That(picket.ore, Is.InRange(Mathf.FloorToInt(ore * 0.95f), Mathf.CeilToInt(ore * 1.05f)));
-            Assert.IsTrue(changed);
+            Assert.Greater(changed, before.Count / 2, "most units' health moved");
             undo.Restore();
             Assert.AreEqual(hp, picket.hp); Assert.AreEqual(dmg, picket.damage); Assert.AreEqual(ore, picket.ore);
         }
@@ -281,6 +283,9 @@ namespace RTS.Tests
             Assert.AreEqual(MatchEventKind.Windfall, forced[0].kind); Assert.AreEqual(0f, forced[0].time);
             Assert.AreEqual(MatchEventKind.Depletion, forced[1].kind); Assert.AreEqual(600f, forced[1].time);
             Assert.Throws<System.ArgumentException>(() => MatchEvents.Parse("meteor@10"));
+            Assert.Throws<System.ArgumentException>(() => MatchEvents.Parse("99@10"), "numbers are not event kinds");
+            Assert.Throws<System.ArgumentException>(() => MatchEvents.Parse("1@10"));
+            Assert.Throws<System.ArgumentException>(() => MatchEvents.Parse("windfall@NaN"));
         }
 
         // ---------- Tuning overrides ----------
@@ -293,6 +298,8 @@ namespace RTS.Tests
             Assert.AreEqual("drift.deckhand.hp", t[0].key); Assert.IsFalse(t[0].scale); Assert.AreEqual(30f, t[0].value);
             Assert.IsTrue(t[1].scale); Assert.AreEqual(0.5f, t[1].value);
             Assert.Throws<System.FormatException>(() => TuningOverrides.Parse("drift.deckhand.hp 30"));
+            Assert.Throws<System.FormatException>(() => TuningOverrides.Parse("ai.all.thinkInterval = NaN"));
+            Assert.Throws<System.FormatException>(() => TuningOverrides.Parse("drift.deckhand.hp *= Infinity"));
         }
 
         [Test]

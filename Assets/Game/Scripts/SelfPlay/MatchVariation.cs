@@ -202,7 +202,7 @@ namespace RTS
             if (parts.Length != 3) return false;
             var v = new float[3];
             for (int i = 0; i < 3; i++)
-                if (!float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i])) return false;
+                if (!float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]) || float.IsNaN(v[i]) || float.IsInfinity(v[i])) return false;
             p = new Personality(v[0], v[1], v[2]);
             return true;
         }
