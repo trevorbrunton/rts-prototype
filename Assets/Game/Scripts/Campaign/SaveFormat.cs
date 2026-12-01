@@ -93,6 +93,8 @@ namespace RTS
         public bool fog = true;
         /// <summary>The weekly mutation (MutationDef id) and its week, for a holdout played as one. Missing: a plain holdout.</summary>
         public string mutation, mutationWeek;
+        /// <summary>The opening doctrine card (Doctrine name). Missing or unknown: none.</summary>
+        public string doctrine;
         /// <summary>ArmySize (0 Full, 1 Squad: the phone army cap). Saves without it load as Full.</summary>
         public int armySize;
         public float elapsed;
