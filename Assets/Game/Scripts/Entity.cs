@@ -6,6 +6,9 @@ namespace RTS
     public abstract class Entity : MonoBehaviour
     {
         public Player owner;
+        /// <summary>Unique number for this entity within the session (for AI memory keyed by entity).</summary>
+        public readonly int uid = ++lastUid;
+        static int lastUid;
         public float hp, maxHp, armor;
         public ArmorType armorType;
         public float vision = 8f;

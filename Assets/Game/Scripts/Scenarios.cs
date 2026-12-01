@@ -16,8 +16,7 @@ namespace RTS
             var me = w.AddPlayer("You", gm.PlayerFaction, PlayerBlue, true);
             var foe = w.AddPlayer("Computer", gm.EnemyFaction, EnemyRed, false);
             gm.enemy = foe;
-            me.ore = foe.ore = 50;
-            if (gm.difficulty == Difficulty.Easy) foe.gatherMultiplier = 0.8f;
+            me.ore = foe.ore = 50;   // the AI's difficulty profile sets its own mining rate
             gm.objective = "Destroy every enemy structure. The enemy base is in the far corner.";
 
             Ground(w, new Color(0.22f, 0.25f, 0.22f));
@@ -211,6 +210,7 @@ namespace RTS
         /// <summary>Resource layout around a 4x4 HQ footprint at 'hqCell' (the HQ itself is not placed).</summary>
         static void Expansion(World w, Vector2Int hqCell, Vector2 resourceDir, int orePerCrystal = 900)
         {
+            w.expansionSites.Add(hqCell);
             Vector2 c = new Vector2(hqCell.x + 2, hqCell.y + 2);
             Vector2 dir = resourceDir.normalized;
             float baseAngle = Mathf.Atan2(dir.y, dir.x);
