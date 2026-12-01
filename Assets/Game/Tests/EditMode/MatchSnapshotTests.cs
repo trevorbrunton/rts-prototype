@@ -230,7 +230,13 @@ namespace RTS.Tests
             Assert.IsTrue(b.Anchored, "the anchored state comes back with its Hold");
             Assert.AreEqual(OrderType.Hold, b.order);
             Assert.Greater(b.AbilityCooldownLeft, 0f, "the Brace recharge is saved too (version 4)");
-            b.RestoreAbilityCooldown(0f);   // as if the recharge ran out
+
+            // once the recharge has run out, it unanchors
+            foreach (var us in save.units) us.abilityCd = 0f;
+            var w2b = NewWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2b, save));
+            b = w2b.units.Find(u => u.def.id == "gantry");
+            Assert.IsTrue(b.Anchored);
             Assert.IsTrue(b.TryUseAbility(out why), "unanchor: " + why);
             Assert.IsFalse(b.Anchored);
             Assert.AreEqual(OrderType.Idle, b.order, "the anchor's Hold goes with it, so AllIn can order it");
