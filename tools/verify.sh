@@ -1,0 +1,90 @@
+#!/bin/zsh
+# Green check for this project on macOS, run from anywhere:  tools/verify.sh [--bench]
+#  1. batch compile (fails on any compile error, any warning from Assets/Game, or a Unity failure exit)
+#  2. EditMode unit tests (Assets/Game/Tests/EditMode)
+#  3. development macOS player build (must log "RTS build: Succeeded")
+#  4. headless smoke test of both scenarios (20 s, 4x speed, staged battle, pause/resume): no exceptions, must finish
+#  5. phone-layout run: touch on, phone DPI and notch, Low tier, screenshots incl. the folded HUD: no exceptions
+#  6. short stress run (50 a side): no exceptions, must finish
+#  7. with --bench: the 150-a-side benchmark on High and Low (numbers only)
+# Unity must not have this project open. Output: Logs/verify-*.log, Builds/verify/. Old output is removed first,
+# so a failed step can never be hidden by an earlier run's files.
+set -u
+UNITY=${UNITY:-/Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+OUT=$ROOT/Builds/verify
+rm -rf "$OUT" "$ROOT"/Logs/verify-*
+mkdir -p "$ROOT/Logs" "$OUT"
+fail=0
+step_fail() { echo "FAILED: $1"; fail=1; }
+
+if pgrep -f "Unity.app/Contents/MacOS/Unity.*-projectPath $ROOT( |$)" > /dev/null; then
+  echo "Unity has this project open; close it first."; exit 2
+fi
+
+echo "== compile"
+perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -quit -logFile "$ROOT/Logs/verify-compile.log"
+code=$?
+errs=$(grep -c "error CS" "$ROOT/Logs/verify-compile.log")
+warns=$(grep -E "warning CS" "$ROOT/Logs/verify-compile.log" | grep "Assets/Game" | sort -u | wc -l | tr -d ' ')
+echo "unity exit $code, compile errors: $errs, warnings in Assets/Game: $warns"
+grep -E "error CS|warning CS.*Assets/Game" "$ROOT/Logs/verify-compile.log" | sort -u | head -20
+[ $code = 0 ] && [ "$errs" = 0 ] && [ "$warns" = 0 ] || step_fail compile
+[ $fail = 0 ] || { echo "== NOT GREEN"; exit 1; }
+
+echo "== EditMode tests"
+if [ -d "$ROOT/Assets/Game/Tests" ]; then
+rm -f "$ROOT/Logs/verify-tests.xml"
+perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -runTests -testPlatform EditMode -testResults "$ROOT/Logs/verify-tests.xml" -logFile "$ROOT/Logs/verify-tests.log"
+code=$?
+if [ -f "$ROOT/Logs/verify-tests.xml" ]; then
+  summary=$(grep -m1 -o '<test-run[^>]*>' "$ROOT/Logs/verify-tests.xml")
+  total=$(echo "$summary" | sed -n 's/.* total="\([0-9]*\)".*/\1/p'); failed=$(echo "$summary" | sed -n 's/.* failed="\([0-9]*\)".*/\1/p')
+  echo "unity exit $code, tests: $total run, $failed failed"
+  [ "$failed" = 0 ] && [ "${total:-0}" -gt 0 ] && [ $code = 0 ] || { step_fail tests; grep -B1 -A6 'result="Failed"' "$ROOT/Logs/verify-tests.xml" | grep -E "fullname|message" | head -20; }
+else
+  step_fail "tests (no results file, unity exit $code)"
+fi
+else
+  echo "no tests folder; skipped"
+fi
+
+echo "== player build"
+perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -quit -logFile "$ROOT/Logs/verify-build.log" -executeMethod RTS.EditorTools.BuildTools.BuildMac -rts-out "$OUT/RTS.app"
+code=$?
+grep -q "RTS build: Succeeded" "$ROOT/Logs/verify-build.log" && [ $code = 0 ] || { step_fail "player build (unity exit $code)"; echo "== NOT GREEN"; exit 1; }
+PLAYER=$(ls "$OUT/RTS.app/Contents/MacOS/"* | head -1)
+echo "built $PLAYER"
+
+# run_player NAME COMPLETION-PATTERN ARGS...  (fails on a missing log, any exception, or no completion line)
+run_player() {
+  local name=$1 pattern=$2; shift 2
+  perl -e 'alarm 150; exec @ARGV' "$PLAYER" -logFile "$ROOT/Logs/verify-$name.log" "$@" > /dev/null 2>&1
+  local log="$ROOT/Logs/verify-$name.log"
+  [ -f "$log" ] || { step_fail "$name (no log)"; return; }
+  local ex=$(grep -c "Exception" "$log") done_line=$(grep -m1 -E "$pattern" "$log")
+  echo "$name: $ex exception lines | ${done_line:-NO COMPLETION LINE}"
+  [ "$ex" = 0 ] && [ -n "$done_line" ] || { step_fail $name; grep -B2 -A8 "Exception" "$log" | head -30; }
+}
+
+echo "== smoke tests"
+for sc in skirmish holdout; do
+  run_player $sc "RTS smoke test" -batchmode -nographics -rts-start $sc -rts-fast 4 -rts-quit-after 20
+done
+
+echo "== phone layout (touch, iPhone 15 DPI and notch, Low tier)"
+run_player phone "RTS screenshot: .*6-folded" -screen-fullscreen 0 -screen-width 1278 -screen-height 590 -rts-start skirmish -rts-touch on -rts-dpi 230 -rts-safe 88,88,0,32 -rts-quality low -rts-shots "$OUT/phone-shots"
+
+echo "== short stress run (50 a side)"
+run_player stress "RTS stress test" -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -rts-stress 50
+
+if [ "${1:-}" = "--bench" ]; then
+  echo "== benchmark (150 a side, 1920x1080; desktop Low has no 70% render scale, that's phones only)"
+  for q in high low; do
+    perl -e 'alarm 150; exec @ARGV' "$PLAYER" -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -logFile "$ROOT/Logs/verify-bench-$q.log" -rts-stress 150 -rts-quality $q > /dev/null 2>&1
+    grep "RTS stress" "$ROOT/Logs/verify-bench-$q.log" || echo "bench $q: no result"
+  done
+fi
+
+[ $fail = 0 ] && echo "== GREEN" || echo "== NOT GREEN"
+exit $fail

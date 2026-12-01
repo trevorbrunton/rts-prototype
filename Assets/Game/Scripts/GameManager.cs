@@ -42,7 +42,7 @@ namespace RTS
         {
             I = this;
             touchMode = Application.isMobilePlatform;
-            Application.targetFrameRate = 60;
+            QualityTier.Apply();
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             gameObject.AddComponent<CameraRig>();
             gameObject.AddComponent<InputController>();
@@ -51,6 +51,7 @@ namespace RTS
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             gameObject.AddComponent<DevHooks>();   // test hooks exist only in the editor and development builds
 #endif
+            gameObject.AddComponent<PerfMonitor>();
             EnsureLight();
         }
 

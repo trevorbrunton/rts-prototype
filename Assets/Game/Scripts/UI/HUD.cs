@@ -110,26 +110,69 @@ namespace RTS
 
         CanvasScaler[] scalers;
 
+        /// <summary>Pretend screen DPI for previewing phone scaling on a desktop window (0 = use the real one).</summary>
+        public static float DebugDpi;
+
+        /// <summary>
+        /// Desktop: scale with the screen from a 1920x1080 reference.
+        /// Touch on a phone (or with a preview DPI): size by physical size so the smallest button (84 units) is about
+        /// 7 mm, Apple's 44 pt, but never so large that the HUD stops fitting (at least 640 units tall).
+        /// Touch on a desktop without a DPI: a 1280x720 reference.
+        /// </summary>
         void UpdateScaling()
         {
-            // phones get a smaller reference so every button stays at least about 44 pt
             bool touch = GameManager.I != null && GameManager.I.touchMode;
-            var reference = touch ? new Vector2(1280, 720) : new Vector2(1920, 1080);
-            float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 1.77f;
-            float match = aspect >= reference.x / reference.y ? 1f : 0f;
+            float dpi = DebugDpi > 0f ? DebugDpi : Screen.dpi;
+            bool physical = touch && dpi > 0f && (Application.isMobilePlatform || DebugDpi > 0f);
             scalers ??= new[] { scaler, worldScaler };
             foreach (var cs in scalers)
             {
+                if (physical)
+                {
+                    float sf = Mathf.Min(0.27f * dpi / UIKit.MinTouch, Screen.height / 640f);
+                    if (cs.uiScaleMode != CanvasScaler.ScaleMode.ConstantPixelSize) cs.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+                    cs.scaleFactor = sf;
+                    continue;
+                }
+                if (cs.uiScaleMode != CanvasScaler.ScaleMode.ScaleWithScreenSize) cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                var reference = touch ? new Vector2(1280, 720) : new Vector2(1920, 1080);
+                float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 1.77f;
                 if (cs.referenceResolution != reference) cs.referenceResolution = reference;
-                cs.matchWidthOrHeight = match;
+                cs.matchWidthOrHeight = aspect >= reference.x / reference.y ? 1f : 0f;
             }
         }
+
+        /// <summary>
+        /// Narrow screens (most phones in landscape) get a compact layout: a smaller minimap and narrower
+        /// command buttons, which leaves the selection panel room. The in-game HUD is rebuilt when this flips.
+        /// </summary>
+        void UpdateLayout()
+        {
+            float usable = root.rect.width;
+            if (usable <= 0f) return;
+            bool want = usable < 1850f;   // the centred 860-wide top bar meets the objective panel below about 1804
+            if (want == compact && game != null) return;
+            compact = want;
+            MinimapSize = compact ? 236f : 300f;
+            CardW = compact ? 104f : 130f;
+            bool wasActive = game != null && game.activeSelf;
+            if (game != null) Destroy(game);
+            tiles.Clear();
+            hoveredCard = -1;
+            BuildGame();
+            game.SetActive(wasActive);
+        }
+
+        bool compact;
+        string Gap => compact ? "   " : "      ";
+        float ObjectiveW => compact ? 330f : 460f;
 
         // ---------- Frame ----------
 
         void Update()
         {
             UpdateScaling();
+            UpdateLayout();
             var gm = GameManager.I;
             if (gm == null) return;
             bool inMenu = gm.state == GameState.Menu;
@@ -154,7 +197,23 @@ namespace RTS
 
         // ---------- Menu ----------
 
-        UIKit.Btn skirmishBtn, holdoutBtn, easyBtn, normalBtn, touchBtn, fogBtn;
+        UIKit.Btn skirmishBtn, holdoutBtn, easyBtn, normalBtn, touchBtn, fogBtn, gfxBtn;
+
+        static void CycleGraphics() => QualityTier.Setting = (QualityTier.Choice)(((int)QualityTier.Setting + 1) % 3);
+
+        static string gfxLabel;
+        static (QualityTier.Choice, Tier) gfxLabelFor;
+
+        static string GraphicsLabel()
+        {
+            var key = (QualityTier.Setting, QualityTier.Current);
+            if (gfxLabel == null || key != gfxLabelFor)
+            {
+                gfxLabelFor = key;
+                gfxLabel = "Graphics: " + (key.Item1 == QualityTier.Choice.Auto ? "auto (" + key.Item2.ToString().ToLower() + ")" : key.Item1.ToString().ToLower());
+            }
+            return gfxLabel;
+        }
         readonly UIKit.Btn[] factionBtns = new UIKit.Btn[2];
 
         void BuildMenu()
@@ -169,8 +228,8 @@ namespace RTS
 
             var safe = UIKit.Rect("Safe", backdrop.transform).Stretch();
             safe.gameObject.AddComponent<SafeAreaFit>();
-            var col = UIKit.Rect("Column", safe);
-            col.Place(new Vector2(0.5f, 0.5f), new Vector2(1240, 1040), Vector2.zero);
+            var col = UIKit.Rect("Column", UIKit.Scroller(safe, 1040f));
+            col.Place(new Vector2(0.5f, 1f), new Vector2(1240, 1040), Vector2.zero);
 
             float y = 0f;
             var title = UIKit.Label(col, "Title", "PROJECT RTS", 68, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
@@ -199,11 +258,12 @@ namespace RTS
             y -= 140f;
 
             Header(col, "OPTIONS", ref y);
-            float q = (1240f - 30f) / 4f;
+            float q = (1240f - 40f) / 5f;
             easyBtn = Small(col, "Easy", new Vector2(0, y), q, () => gm.difficulty = Difficulty.Easy);
             normalBtn = Small(col, "Normal", new Vector2(q + 10, y), q, () => gm.difficulty = Difficulty.Normal);
             touchBtn = Small(col, "Touch controls", new Vector2(2 * (q + 10), y), q, () => gm.touchMode = !gm.touchMode);
             fogBtn = Small(col, "Fog of war", new Vector2(3 * (q + 10), y), q, () => gm.fogEnabled = !gm.fogEnabled);
+            gfxBtn = Small(col, "Graphics", new Vector2(4 * (q + 10), y), q, CycleGraphics);
             y -= 104f;
 
             Header(col, "AUDIO", ref y);
@@ -272,6 +332,7 @@ namespace RTS
             normalBtn.SetOn(gm.difficulty == Difficulty.Normal);
             touchBtn.SetOn(gm.touchMode); touchBtn.SetText("Touch controls: " + (gm.touchMode ? "on" : "off"));
             fogBtn.SetOn(gm.fogEnabled); fogBtn.SetText("Fog of war: " + (gm.fogEnabled ? "on" : "off"));
+            gfxBtn.SetText(GraphicsLabel());
         }
 
         // ---------- Help ----------
@@ -283,8 +344,10 @@ namespace RTS
             var backdrop = UIKit.Image(canvas.transform, "Help", new Color(0, 0, 0, 0.6f), true);
             backdrop.rectTransform.Stretch();
             help = backdrop.gameObject;
-            var p = UIKit.Panel(backdrop.transform, "Panel");
-            p.Place(new Vector2(0.5f, 0.5f), new Vector2(1300, 900), Vector2.zero);
+            var helpSafe = UIKit.Rect("Safe", backdrop.transform).Stretch();
+            helpSafe.gameObject.AddComponent<SafeAreaFit>();
+            var p = UIKit.Panel(UIKit.Scroller(helpSafe, 920f), "Panel");
+            p.Place(new Vector2(0.5f, 1f), new Vector2(1300, 900), new Vector2(0, -10));
             var t = UIKit.Label(p, "Title", "HOW TO PLAY", 40, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
             t.rectTransform.Place(new Vector2(0, 1), new Vector2(1000, 56), new Vector2(36, -28));
             helpText = UIKit.Label(p, "Body", "", 24, UIKit.Text);
@@ -332,17 +395,32 @@ namespace RTS
 
             // top bar
             var top = UIKit.Panel(g, "Top Bar");
-            top.Place(new Vector2(0.5f, 1f), new Vector2(860, 64), new Vector2(0, -10));
+            topBar = top;
+            if (compact)
+            {
+                // between the objective panel and the Menu button, so they never overlap on a narrow screen
+                top.anchorMin = new Vector2(0, 1); top.anchorMax = new Vector2(1, 1); top.pivot = new Vector2(0.5f, 1);
+                top.offsetMin = new Vector2(12 + ObjectiveW + 12, -74); top.offsetMax = new Vector2(-(12 + 150 + 12), -10);
+            }
+            else top.Place(new Vector2(0.5f, 1f), new Vector2(860, 64), new Vector2(0, -10));
             resourcesText = UIKit.Label(top, "Resources", "", 28, UIKit.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
             resourcesText.rectTransform.Stretch(16, 16, 0, 0);
+            resourcesText.resizeTextForBestFit = true; resourcesText.resizeTextMinSize = 14; resourcesText.resizeTextMaxSize = 28;
+            resourcesText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            if (compact) resourcesText.lineSpacing = 0.9f;
 
             var menuBtn = UIKit.Button(g, "Menu", "Menu", () => GameManager.I.Pause(), 28);
             menuBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10));
 
+            // touch: fold the controls away to see more of the battlefield
+            hideBtn = UIKit.Button(g, "Hide", "Hide HUD", ToggleFold, 24);
+            hideBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12 - 150 - 8, -10));
+
             objectivePanel = UIKit.Panel(g, "Objective");
-            objectivePanel.Place(new Vector2(0, 1), new Vector2(460, 92), new Vector2(12, -10));
+            objectivePanel.Place(new Vector2(0, 1), new Vector2(ObjectiveW, 92), new Vector2(12, -10));
             objectiveText = UIKit.Label(objectivePanel, "Text", "", 22, UIKit.TextDim);
             objectiveText.rectTransform.Stretch(18, 14, 10, 8);
+            BestFit(objectiveText, 15);
 
             for (int i = 0; i < messageLines.Length; i++)
             {
@@ -357,6 +435,7 @@ namespace RTS
             BuildQuickButtons(g);
             BuildCommandCard(g);
             BuildSelectionPanel(g);
+            BuildSlimBar(g);
         }
 
         void BuildQuickButtons(Transform g)
@@ -391,7 +470,8 @@ namespace RTS
             baseBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x + 3 * (t + 6), y));
         }
 
-        const float CardW = 130f, CardH = 112f, CardGap = 6f;
+        float CardW = 130f;
+        const float CardH = 112f, CardGap = 6f;
 
         void BuildCommandCard(Transform g)
         {
@@ -472,35 +552,53 @@ namespace RTS
             selHpFill = UIKit.Bar(singleView, "HP", new Color(0.3f, 1f, 0.45f), out var hpBack);
             hpBack.rectTransform.Place(new Vector2(0, 1), new Vector2(120, 10), new Vector2(0, -126));
             selName = UIKit.Label(singleView, "Name", "", 32, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold);
-            selName.rectTransform.Place(new Vector2(0, 1), new Vector2(700, 42), new Vector2(136, 0));
+            TopRow(selName.rectTransform, 0, 42);
             selHealth = UIKit.Label(singleView, "Health", "", 22, UIKit.Text);
-            selHealth.rectTransform.Place(new Vector2(0, 1), new Vector2(700, 30), new Vector2(136, -44));
+            TopRow(selHealth.rectTransform, -44, 30);
             selStats = UIKit.Label(singleView, "Stats", "", 20, UIKit.TextDim);
-            selStats.rectTransform.Place(new Vector2(0, 1), new Vector2(760, 28), new Vector2(136, -74));
+            TopRow(selStats.rectTransform, -74, 28);
             selState = UIKit.Label(singleView, "State", "", 20, UIKit.TextDim);
-            selState.rectTransform.Place(new Vector2(0, 1), new Vector2(760, 28), new Vector2(136, -102));
+            TopRow(selState.rectTransform, -102, 28);
             selDesc = UIKit.Label(singleView, "Desc", "", 20, UIKit.TextDim);
-            selDesc.rectTransform.Place(new Vector2(0, 1), new Vector2(760, 52), new Vector2(136, -130));
+            TopRow(selDesc.rectTransform, -130, 52);
 
             queueRow = UIKit.Rect("Queue", singleView);
-            queueRow.Place(new Vector2(0, 0), new Vector2(760, 120), new Vector2(136, 0));
+            queueRow.anchorMin = new Vector2(0, 0); queueRow.anchorMax = new Vector2(1, 0); queueRow.pivot = new Vector2(0, 0);
+            queueRow.offsetMin = new Vector2(136, 0); queueRow.offsetMax = new Vector2(0, 120);
             queueLabel = UIKit.Label(queueRow, "Label", "Training", 20, UIKit.TextDim, TextAnchor.UpperLeft);
-            queueLabel.rectTransform.Place(new Vector2(0, 1), new Vector2(400, 26), Vector2.zero);
+            queueLabel.rectTransform.anchorMin = new Vector2(0, 1); queueLabel.rectTransform.anchorMax = new Vector2(1, 1); queueLabel.rectTransform.pivot = new Vector2(0, 1);
+            queueLabel.rectTransform.offsetMin = new Vector2(0, -26); queueLabel.rectTransform.offsetMax = Vector2.zero;
             for (int i = 0; i < 5; i++)
             {
                 var b = UIKit.Button(queueRow, "Q" + i, "", () => SelectedBuilding()?.CancelLast(), 16, true);
-                b.Rt.Place(new Vector2(0, 1), new Vector2(104, UIKit.MinTouch), new Vector2(i * 110, -28));
+                b.Rt.Place(new Vector2(0, 1), new Vector2(QueueStep - 6, UIKit.MinTouch), new Vector2(i * QueueStep, -28));
                 b.label.alignment = TextAnchor.LowerCenter;
                 b.icon.rectTransform.Stretch(4, 4, 4, 22);
                 queueBtns[i] = b;
             }
-            // beside the queue buttons, so it never covers them
-            selHint = UIKit.Label(singleView, "Hint", "", 18, UIKit.TextDim, TextAnchor.MiddleLeft);
-            selHint.rectTransform.Place(new Vector2(0, 0), new Vector2(260, UIKit.MinTouch), new Vector2(136 + 5 * 110 + 10, 0));
 
+            foreach (var t in new[] { selHealth, selStats, selState, selDesc, queueLabel }) BestFit(t, 14);
             multiView = UIKit.Rect("Multi", selPanel).Stretch(12, 12, 12, 12);
             moreText = UIKit.Label(selPanel, "More", "", 20, UIKit.TextDim, TextAnchor.LowerRight);
             moreText.rectTransform.Stretch(12, 16, 12, 10);
+        }
+
+        const float QueueStep = 98f;
+        (int, bool) queueLabelFor = (-1, false);
+
+        /// <summary>Shrinks a label's text (down to minSize) instead of cutting it off on narrow screens.</summary>
+        static void BestFit(Text t, int minSize)
+        {
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = minSize;
+            t.resizeTextMaxSize = t.fontSize;
+        }
+
+        /// <summary>A text row in the single-selection view: from beside the icon to the panel's right edge.</summary>
+        static void TopRow(RectTransform rt, float y, float h)
+        {
+            rt.anchorMin = new Vector2(0, 1); rt.anchorMax = new Vector2(1, 1); rt.pivot = new Vector2(0, 1);
+            rt.offsetMin = new Vector2(136, y - h); rt.offsetMax = new Vector2(0, y);
         }
 
         Building SelectedBuilding()
@@ -511,7 +609,7 @@ namespace RTS
 
         // ---------- Minimap ----------
 
-        const float MinimapSize = 300f;
+        float MinimapSize = 300f;
         RawImage minimapImage;
         RectTransform minimapRect;
         readonly Image[] viewFrame = new Image[4];
@@ -640,6 +738,73 @@ namespace RTS
 
         // ---------- Refresh: in-game ----------
 
+        // ---------- Folding (touch) ----------
+
+        RectTransform topBar, slimBar;
+        UIKit.Btn hideBtn, slimArmy, slimIdle;
+
+        /// <summary>For automated screenshots: fold or unfold the touch HUD.</summary>
+        public static void SetFolded(bool v) { FoldPref = v; if (I != null) I.peekSuppressedVersion = -1; }
+
+        /// <summary>Folded: the selection panel, command card and quick buttons give way to one slim bar. Remembered between sessions.</summary>
+        static int foldPref = -1;   // cached; -1 = not read yet
+        public static bool FoldPref
+        {
+            get { if (foldPref < 0) foldPref = PlayerPrefs.GetInt("hud_folded", 0); return foldPref == 1; }
+            set { foldPref = value ? 1 : 0; PlayerPrefs.SetInt("hud_folded", foldPref); PlayerPrefs.Save(); }
+        }
+
+        // while folded, selecting something opens the controls ("peek") until the selection empties again;
+        // pressing Hide during a peek closes them until the player changes the selection (units dying doesn't count)
+        int peekSuppressedVersion = -1;
+        int lastSlimIdle = -1, lastIdle = -1;
+        bool folded;
+
+        void ToggleFold()
+        {
+            var w = World.I;
+            if (folded) { FoldPref = false; peekSuppressedVersion = -1; return; }
+            FoldPref = true;
+            peekSuppressedVersion = InputController.SelectionVersion;
+        }
+
+        void BuildSlimBar(Transform g)
+        {
+            var input = (System.Func<InputController>)(() => InputController.I);
+            slimBar = UIKit.Panel(g, "Slim Bar");
+            slimBar.Place(new Vector2(1, 0), new Vector2(3 * 160 + 2 * 6 + 16, UIKit.MinTouch + 16), new Vector2(-12, 12));
+            slimArmy = UIKit.Button(slimBar, "Army", "Army", () => input().SelectArmy(), 26);
+            slimArmy.Rt.Place(new Vector2(0, 0.5f), new Vector2(160, UIKit.MinTouch), new Vector2(8, 0));
+            slimIdle = UIKit.Button(slimBar, "Idle", "Idle: 0", () => input().SelectIdleWorker(), 24);
+            slimIdle.Rt.Place(new Vector2(0, 0.5f), new Vector2(160, UIKit.MinTouch), new Vector2(8 + 166, 0));
+            var show = UIKit.Button(slimBar, "Show", "Show HUD", ToggleFold, 24);
+            show.Rt.Place(new Vector2(0, 0.5f), new Vector2(160, UIKit.MinTouch), new Vector2(8 + 2 * 166, 0));
+            show.SetOn(true);
+        }
+
+        void RefreshFold(World w, InputController input, bool touch, int idle)
+        {
+            int selCount = w.selection.Count;
+            if (peekSuppressedVersion >= 0 && InputController.SelectionVersion != peekSuppressedVersion) peekSuppressedVersion = -1;
+            bool peek = (selCount > 0 || input.mode != InputController.Mode.Normal) && peekSuppressedVersion < 0;
+            folded = touch && FoldPref && !peek;
+
+            bool full = !folded;
+            SetActive(selPanel.gameObject, full);
+            SetActive(cardPanel.gameObject, full);
+            SetActive(armyBtn.bg.gameObject, full);
+            SetActive(idleBtn.bg.gameObject, full);
+            foreach (var b in groupBtns) SetActive(b.bg.gameObject, full);
+            touchOnlyBtns ??= new[] { setBtn, boxBtn, clearBtn, baseBtn };
+            foreach (var b in touchOnlyBtns) SetActive(b.bg.gameObject, full && touch);
+            if (!full) { SetActive(hintPanel.gameObject, false); SetActive(tooltipPanel.gameObject, false); }
+            SetActive(slimBar.gameObject, folded);
+            SetActive(hideBtn.bg.gameObject, touch && !folded);
+            if (idle != lastSlimIdle) { lastSlimIdle = idle; slimIdle.SetText("Idle: " + idle); }
+            slimIdle.SetOn(idle > 0);
+            if (compact) topBar.offsetMax = new Vector2(-(12 + 150 + 12 + (touch ? 158 : 0)), -10);
+        }
+
         UIKit.Btn[] touchOnlyBtns;
 
         void RefreshGame(GameManager gm)
@@ -650,9 +815,9 @@ namespace RTS
 
             bool blocked = me.supplyUsed >= me.SupplyLimit && me.SupplyLimit < Player.MaxSupply;
             int mins = Mathf.FloorToInt(w.elapsed / 60f), secs = Mathf.FloorToInt(w.elapsed % 60f);
-            resourcesText.text = "<color=#80d9ff>ORE</color> " + Mathf.FloorToInt(me.ore) + "      <color=#a8ff80>FLUX</color> " + Mathf.FloorToInt(me.flux) +
-                                 "      " + (blocked ? "<color=#ff7a6b>" : "") + "SUPPLY " + me.supplyUsed + "/" + me.SupplyLimit + (blocked ? "</color>" : "") +
-                                 "      <color=#9aa8b4>" + mins + ":" + secs.ToString("00") + "</color>";
+            resourcesText.text = "<color=#80d9ff>ORE</color> " + Mathf.FloorToInt(me.ore) + Gap + "<color=#a8ff80>FLUX</color> " + Mathf.FloorToInt(me.flux) +
+                                 Gap + (blocked ? "<color=#ff7a6b>" : "") + "SUPPLY " + me.supplyUsed + "/" + me.SupplyLimit + (blocked ? "</color>" : "") +
+                                 Gap + "<color=#9aa8b4>" + mins + ":" + secs.ToString("00") + "</color>";
 
             objectiveText.text = gm.scenario == ScenarioId.Holdout && gm.waves != null
                 ? "<color=#e6eef5><b>Wave " + gm.waves.wave + " / " + gm.waves.totalWaves + "</b></color>\n" + (gm.waves.wave < gm.waves.totalWaves ? "Next wave in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s" : "Final wave") + ". Raiders left: " + gm.waves.Remaining
@@ -671,7 +836,7 @@ namespace RTS
 
             // quick buttons
             int idle = input.IdleWorkerCount();
-            idleBtn.SetText("Idle workers: " + idle);
+            if (idle != lastIdle) { lastIdle = idle; idleBtn.SetText("Idle workers: " + idle); }
             idleBtn.SetOn(idle > 0);
             for (int i = 0; i < 5; i++)
             {
@@ -680,13 +845,14 @@ namespace RTS
                 groupBtns[i].SetEnabled(n > 0 || gm.touchMode && input.setGroupArmed);
             }
             bool touch = gm.touchMode;
-            touchOnlyBtns ??= new[] { setBtn, boxBtn, clearBtn, baseBtn };
-            foreach (var b in touchOnlyBtns) SetActive(b.bg.gameObject, touch);
+
             setBtn.SetOn(input.setGroupArmed);
             boxBtn.SetOn(input.boxArmed);
             armyBtn.key.text = touch ? "" : "F2";
             idleBtn.key.text = touch ? "" : "F1";
 
+            RefreshFold(w, input, touch, idle);
+            if (folded) return;
             RefreshCommandCard(input, touch);
             RefreshSelection(w, input, touch);
         }
@@ -806,7 +972,7 @@ namespace RTS
             selHpFill.color = Color.Lerp(new Color(1f, 0.3f, 0.3f), new Color(0.3f, 1f, 0.45f), frac);
             var icon = Portraits.For(e);
             selIcon.sprite = icon; selIcon.enabled = icon != null;
-            selStats.text = selState.text = selDesc.text = selHint.text = "";
+            selStats.text = selState.text = selDesc.text = "";
             SetActive(queueRow.gameObject, false);
 
             if (e is Unit u)
@@ -831,10 +997,11 @@ namespace RTS
                 if (mine && b.queue.Count > 0)
                 {
                     SetActive(queueRow.gameObject, true);
+                    int fit = Mathf.Clamp(Mathf.FloorToInt((queueRow.rect.width + 6) / QueueStep), 1, queueBtns.Length);
                     for (int i = 0; i < queueBtns.Length; i++)
                     {
                         var qb = queueBtns[i];
-                        bool show = i < b.queue.Count;
+                        bool show = i < b.queue.Count && i < fit;
                         SetActive(qb.bg.gameObject, show);
                         if (!show) continue;
                         var qd = b.queue[i];
@@ -843,7 +1010,13 @@ namespace RTS
                         qb.SetText(i == 0 ? Mathf.FloorToInt(b.ProductionFraction * 100f) + "%" : (qi != null ? "" : qd.name));
                         qb.SetOn(i == 0);
                     }
-                    selHint.text = touch ? "Tap the queue to cancel the last unit." : "Click the queue to cancel the last unit.";
+                    var qkey = (b.queue.Count > fit ? b.queue.Count - fit : 0, touch);
+                    if (qkey != queueLabelFor || queueLabel.text.Length == 0)
+                    {
+                        queueLabelFor = qkey;
+                        queueLabel.text = "Training" + (qkey.Item1 > 0 ? " (+" + qkey.Item1 + " more)" : "") +
+                                          "<color=#6f7d88>   " + (touch ? "Tap" : "Click") + " the queue to cancel the last unit.</color>";
+                    }
                 }
                 else if (mine && b.def.trains.Count > 0)
                     selState.text = b.hasRally ? "Rally point set. New units go there." : (touch ? "Tap the ground to set a rally point." : "Right-click the ground to set a rally point.");
@@ -934,7 +1107,7 @@ namespace RTS
 
         // ---------- Pause ----------
 
-        UIKit.Btn pauseTouchBtn;
+        UIKit.Btn pauseTouchBtn, pauseGfxBtn;
         Text pauseHelp;
 
         void BuildPause()
@@ -945,8 +1118,8 @@ namespace RTS
             pause = backdrop.gameObject;
             var safe = UIKit.Rect("Safe", backdrop.transform).Stretch();
             safe.gameObject.AddComponent<SafeAreaFit>();
-            var p = UIKit.Panel(safe, "Panel");
-            p.Place(new Vector2(0.5f, 0.5f), new Vector2(1500, 900), Vector2.zero);
+            var p = UIKit.Panel(UIKit.Scroller(safe, 920f), "Panel");
+            p.Place(new Vector2(0.5f, 1f), new Vector2(1500, 900), new Vector2(0, -10));
             var t = UIKit.Label(p, "Title", "PAUSED", 56, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
             t.rectTransform.Place(new Vector2(0, 1), new Vector2(560, 70), new Vector2(40, -30));
             float y = -120f, w = 560f;
@@ -955,7 +1128,9 @@ namespace RTS
             var restart = UIKit.Button(p, "Restart", "Restart scenario", gm.StartGame, 30);
             restart.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); y -= 100;
             pauseTouchBtn = UIKit.Button(p, "Touch", "Touch controls", () => { gm.touchMode = !gm.touchMode; InputController.I.CancelMode(); }, 30);
-            pauseTouchBtn.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); y -= 100;
+            pauseTouchBtn.Rt.Place(new Vector2(0, 1), new Vector2(w * 0.5f - 5, 90), new Vector2(40, y));
+            pauseGfxBtn = UIKit.Button(p, "Graphics", "Graphics", CycleGraphics, 26);
+            pauseGfxBtn.Rt.Place(new Vector2(0, 1), new Vector2(w * 0.5f - 5, 90), new Vector2(40 + w * 0.5f + 5, y)); y -= 100;
             var quit = UIKit.Button(p, "Quit", "Quit to menu", gm.QuitToMenu, 30);
             quit.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); y -= 120;
             var audioHeader = UIKit.Label(p, "AudioHeader", "AUDIO", 24, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold).Disp();
@@ -976,6 +1151,7 @@ namespace RTS
         {
             pauseTouchBtn.SetText("Touch controls: " + (gm.touchMode ? "on" : "off"));
             pauseTouchBtn.SetOn(gm.touchMode);
+            pauseGfxBtn.SetText(GraphicsLabel());
             var ht = HelpText(gm.touchMode);
             if (!ReferenceEquals(pauseHelp.text, ht)) pauseHelp.text = ht;
         }

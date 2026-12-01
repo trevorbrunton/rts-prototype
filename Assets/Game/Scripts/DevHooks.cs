@@ -11,6 +11,11 @@ namespace RTS
     ///   -rts-fast N                   run the simulation N times faster (for smoke tests)
     ///   -rts-shots DIR                save screenshots of the menu and the match into DIR, then quit
     ///   -rts-quit-after SECONDS       quit after this much real time
+    ///   -rts-stress N                 big-battle benchmark with N units per side
+    ///   -rts-quality high|low         force a graphics tier for this run
+    ///   -rts-touch on|off             touch controls on or off
+    ///   -rts-safe L,R,T,B             pretend safe-area insets in pixels, to preview a phone notch
+    ///   -rts-dpi N                    pretend screen DPI, to preview phone UI scaling
     /// </summary>
     public class DevHooks : MonoBehaviour
     {
@@ -29,8 +34,19 @@ namespace RTS
         IEnumerator Start()
         {
             var gm = GameManager.I;
-            string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction");
-            if (start == null && shots == null && quit == null) { Destroy(this); yield break; }
+            string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
+            if (start == null && shots == null && quit == null && stress == null && Arg("-rts-touch") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null) { Destroy(this); yield break; }
+            if (Arg("-rts-touch") != null) gm.touchMode = Arg("-rts-touch") == "on";
+            var insets = Arg("-rts-safe");
+            if (insets != null)
+            {
+                var v = System.Array.ConvertAll(insets.Split(','), x => FloatArg(x, 0f));
+                UI.SafeAreaFit.DebugInsets = new Vector4(v[0], v[1], v[2], v[3]);
+            }
+            if (Arg("-rts-dpi") != null) HUD.DebugDpi = FloatArg(Arg("-rts-dpi"), 0f);
+            var quality = Arg("-rts-quality");
+            if (quality != null) QualityTier.Force(quality == "low" ? Tier.Low : Tier.High);
+            if (stress != null) { yield return StressTest(IntArg(stress, 100), Arg("-rts-stress-shot")); yield break; }
             if (fac != null) gm.factionIndex = Mathf.Clamp(IntArg(fac, 0), 0, 1);
             if (quit != null) StartCoroutine(QuitAfter(FloatArg(quit, 20f)));
 
@@ -62,6 +78,24 @@ namespace RTS
                     InputController.I.Select(mine.ConvertAll(u => (Entity)u));
                     yield return new WaitForSecondsRealtime(1.5f);
                     Shot(shots, "3-battle");
+                    if (gm.touchMode)
+                    {
+                        // the folded touch HUD with nothing selected
+                        yield return new WaitForSecondsRealtime(0.3f);
+                        InputController.I.ClearSelection();
+                        bool userFold = HUD.FoldPref;   // put the player's own setting back afterwards
+                        HUD.SetFolded(true);
+                        yield return new WaitForSecondsRealtime(0.5f);
+                        Shot(shots, "6-folded");
+                        yield return new WaitForSecondsRealtime(0.3f);
+                        HUD.SetFolded(userFold);
+                    }
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    gm.Pause();
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    Shot(shots, "5-pause");
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    gm.Resume();
                 }
                 yield return new WaitForSecondsRealtime(1f);
                 Application.Quit();
@@ -82,6 +116,61 @@ namespace RTS
                 gm.Resume();
                 Time.timeScale = speed;
             }
+        }
+
+        /// <summary>
+        /// Big-battle benchmark: about N units of each faction meet in the open with the camera on them.
+        /// Frame times are recorded for 12 seconds after a 2 second warm-up, uncapped and logged, then the game quits.
+        /// </summary>
+        IEnumerator StressTest(int perSide, string shotPath)
+        {
+            var gm = GameManager.I;
+            PerfMonitor.Visible = true;
+            gm.fogEnabled = false;
+            gm.scenario = ScenarioId.Skirmish;
+            gm.StartGame();
+            // measure raw frame cost, not the display's refresh rate
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            StressBattle(perSide);
+            int unitsAtStart = World.I.units.Count;
+            yield return new WaitForSecondsRealtime(2f);
+            PerfMonitor.I.StartRecording();
+            yield return new WaitForSecondsRealtime(5f);
+            if (shotPath != null) yield return ShotRoutine(shotPath);
+            yield return new WaitForSecondsRealtime(7f);
+            Debug.Log("RTS stress test (" + perSide + " per side, " + Screen.width + "x" + Screen.height + ", " + QualityTier.Current + "): " + PerfMonitor.I.StopRecording() +
+                      "; units at start " + unitsAtStart + ", at end " + World.I.units.Count + "\nRTS stress counters: " + PerfMonitor.I.CounterSummary());
+            Application.Quit();
+        }
+
+        /// <summary>Spawns two armies facing each other in open ground and sends them at each other. Also used by the F9 debug key.</summary>
+        public static void StressBattle(int perSide)
+        {
+            var w = World.I;
+            if (w == null || GameManager.I.enemy == null) return;
+            Vector3 c = new Vector3(w.width * 0.5f, 0f, w.height * 0.28f);
+            var sides = new[] { w.local, GameManager.I.enemy };
+            for (int s = 0; s < 2; s++)
+            {
+                var p = sides[s];
+                var f = p.faction;
+                var pool = new System.Collections.Generic.List<UnitDef>();
+                foreach (var b in new[] { f.Building(f.barracks), f.Building(f.foundry) })
+                    foreach (var id in b.trains) pool.Add(f.Unit(id));
+                int cols = Mathf.CeilToInt(Mathf.Sqrt(perSide * 2f));
+                for (int i = 0; i < perSide; i++)
+                {
+                    var def = pool[i % pool.Count];
+                    var pos = c + new Vector3((i % cols - cols * 0.5f) * 1.1f, 0f, (s == 0 ? -9f : 9f) + (i / cols) * (s == 0 ? -1.1f : 1.1f));
+                    var cell = w.grid.WorldToCell(pos);
+                    if (w.grid.IsBlocked(cell)) pos = MapGrid.CellCenter(w.grid.NearestFree(cell, 8));
+                    var u = w.SpawnUnit(def, p, pos);
+                    u.AttackMoveTo(c + new Vector3(0f, 0f, s == 0 ? 12f : -12f));
+                    u.SetVisible(true);
+                }
+            }
+            CameraRig.I.JumpTo(c);
         }
 
         /// <summary>Drops a few units of each side next to each other near the camera so combat code runs.</summary>
