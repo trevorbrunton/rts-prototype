@@ -48,7 +48,7 @@ namespace RTS
         void HandleNoBase()
         {
             var hq = f.Building(f.hq);
-            switch (BaseRecovery.WhenNoBase(pendingBases + (expandSite >= 0 ? 1 : 0), workers.Count + (expandBuilder != null ? 1 : 0), me.ore, me.flux, hq))
+            switch (BaseRecovery.WhenNoBase(pendingBases + (expandSite >= 0 ? 1 : 0), BaseRecovery.Builders(workers.Count, expandBuilder != null, false /* ScoutHome put a worker scout back in workers */), me.ore, me.flux, hq))
             {
                 case NoBaseAction.WaitForBase:
                     stats.plan = "rebuild";
@@ -188,16 +188,21 @@ namespace RTS
 
         void ManageExpansion()
         {
-            saving = false;
             var hqDef = f.Building(f.hq);
-            if (expandSite >= 0) { ContinueExpansion(hqDef); return; }
-            if (!ExpansionPlanner.ShouldExpand(workers.Count, completeBases, pendingBases, profile, now, me.ore, threat)) return;
-            MarkFreeSites();
-            int pick = ExpansionPlanner.ChooseSite(sites, siteFree, homePos, EnemyHome());
-            if (pick < 0) return;
-            if (me.ore < hqDef.ore - 150) { saving = true; return; }   // set off a little before it can be paid for
-            StartExpansion(pick);
-            saving = !me.CanAfford(hqDef.ore, hqDef.flux);
+            bool waiting = false;
+            if (expandSite >= 0) ContinueExpansion(hqDef);
+            else if (ExpansionPlanner.ShouldExpand(workers.Count, completeBases, pendingBases, profile, now, me.ore, threat))
+            {
+                MarkFreeSites();
+                int pick = ExpansionPlanner.ChooseSite(sites, siteFree, homePos, EnemyHome());
+                if (pick >= 0)
+                {
+                    if (me.ore < hqDef.ore - 150) waiting = true;   // set off a little before it can be paid for
+                    else StartExpansion(pick);
+                }
+            }
+            // keep the HQ's ore for the whole trip, not just once the builder is there
+            saving = ExpansionPlanner.SavingForBase(expandSite >= 0, waiting);
         }
 
         bool StartExpansion(int site)
@@ -221,7 +226,7 @@ namespace RTS
                 if (expandBuilder.IsIdle) expandBuilder.MoveTo(sites[i]);
                 return;
             }
-            if (!me.CanAfford(hqDef.ore, hqDef.flux)) { saving = true; return; }
+            if (!me.CanAfford(hqDef.ore, hqDef.flux)) return;   // keep saving (see ManageExpansion)
             if (w.CanPlace(hqDef, siteCells[i], me, out _) && w.TryStartBuilding(expandBuilder, hqDef, siteCells[i], out _)) { expandBuilder = null; EndExpansion(); return; }
             siteBlockedUntil[i] = now + 90f;   // something we can now see is in the way
             EndExpansion();
@@ -346,7 +351,7 @@ namespace RTS
                     // keep ore for heavy units when the enemy fields armour and the foundry is waiting
                     bool heavyFirst = heavyShare >= 0.5f;
                     if (heavy != null && heavyFirst && b.def.id != f.foundry && me.flux >= heavy.flux && me.ore - pick.ore < heavy.ore && !threat) break;
-                    if (saving && !threat && me.ore - pick.ore < f.Building(f.hq).ore) break;
+                    if (!ExpansionPlanner.MaySpend(saving, threat, me.ore, pick.ore, f.Building(f.hq).ore)) break;
                     if (!b.Enqueue(pick, out _)) break;
                     if (pick.role == UnitRole.Raider) raidersHave++;
                 }
