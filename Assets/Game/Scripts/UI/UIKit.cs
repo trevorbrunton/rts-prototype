@@ -272,6 +272,28 @@ namespace RTS.UI
             return s;
         }
 
+        /// <summary>
+        /// A full-size scroll area for screens taller than a phone in landscape: content of the given height
+        /// sits centred when it fits and can be dragged up and down when it doesn't. Returns the content rect.
+        /// </summary>
+        public static RectTransform Scroller(Transform parent, float contentHeight)
+        {
+            var view = Rect("Viewport", parent).Stretch();
+            var bg = view.gameObject.AddComponent<Image>();
+            bg.color = new Color(0, 0, 0, 0);        // catches drags on empty space
+            view.gameObject.AddComponent<RectMask2D>();
+            var content = Rect("Content", view);
+            content.anchorMin = new Vector2(0, 1); content.anchorMax = new Vector2(1, 1); content.pivot = new Vector2(0.5f, 1);
+            content.sizeDelta = new Vector2(0, contentHeight);
+            var sr = view.gameObject.AddComponent<ScrollRect>();
+            sr.content = content; sr.viewport = view;
+            sr.horizontal = false; sr.vertical = true;
+            sr.movementType = ScrollRect.MovementType.Clamped;
+            sr.scrollSensitivity = 40f;
+            view.gameObject.AddComponent<CenterWhenFits>().Init(content, view, contentHeight);
+            return content;
+        }
+
         /// <summary>Thin bar with a dark back: health, progress.</summary>
         public static Image Bar(Transform parent, string name, Color c, out Image back)
         {
@@ -294,15 +316,45 @@ namespace RTS.UI
         }
     }
 
+    /// <summary>Centres scroll content vertically when the screen is tall enough, so desktop screens look unchanged.</summary>
+    public class CenterWhenFits : MonoBehaviour
+    {
+        RectTransform content, view;
+        float height;
+        ScrollRect sr;
+
+        public void Init(RectTransform c, RectTransform v, float h) { content = c; view = v; height = h; sr = GetComponent<ScrollRect>(); }
+
+        void LateUpdate()
+        {
+            float vh = view.rect.height;
+            bool fits = vh >= height;
+            sr.vertical = !fits;
+            if (fits) content.anchoredPosition = new Vector2(0, -(vh - height) * 0.5f);
+        }
+    }
+
     /// <summary>Keeps its RectTransform inside Screen.safeArea, so phone notches and rounded corners don't cover the HUD.</summary>
     public class SafeAreaFit : MonoBehaviour
     {
+        /// <summary>Pretend insets in pixels (left, right, top, bottom) to preview a phone notch on a desktop window.</summary>
+        public static Vector4 DebugInsets;
+
+        public static Rect Current
+        {
+            get
+            {
+                if (DebugInsets == Vector4.zero) return Screen.safeArea;
+                return Rect.MinMaxRect(DebugInsets.x, DebugInsets.w, Screen.width - DebugInsets.y, Screen.height - DebugInsets.z);
+            }
+        }
+
         Rect last;
         Vector2Int lastSize;
 
         void Update()
         {
-            var sa = Screen.safeArea;
+            var sa = Current;
             var size = new Vector2Int(Screen.width, Screen.height);
             if (sa == last && size == lastSize) return;
             last = sa; lastSize = size;

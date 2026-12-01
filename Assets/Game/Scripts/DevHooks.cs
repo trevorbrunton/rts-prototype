@@ -10,6 +10,11 @@ namespace RTS
     ///   -rts-fast N                   run the simulation N times faster (for smoke tests)
     ///   -rts-shots DIR                save screenshots of the menu and the match into DIR, then quit
     ///   -rts-quit-after SECONDS       quit after this much real time
+    ///   -rts-stress N                 big-battle benchmark with N units per side
+    ///   -rts-quality high|low         force a graphics tier for this run
+    ///   -rts-touch on|off             touch controls on or off
+    ///   -rts-safe L,R,T,B             pretend safe-area insets in pixels, to preview a phone notch
+    ///   -rts-dpi N                    pretend screen DPI, to preview phone UI scaling
     /// </summary>
     public class DevHooks : MonoBehaviour
     {
@@ -24,7 +29,15 @@ namespace RTS
         {
             var gm = GameManager.I;
             string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
-            if (start == null && shots == null && quit == null && stress == null) { Destroy(this); yield break; }
+            if (start == null && shots == null && quit == null && stress == null && Arg("-rts-touch") == null) { Destroy(this); yield break; }
+            if (Arg("-rts-touch") != null) gm.touchMode = Arg("-rts-touch") == "on";
+            var insets = Arg("-rts-safe");
+            if (insets != null)
+            {
+                var v = System.Array.ConvertAll(insets.Split(','), x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture));
+                UI.SafeAreaFit.DebugInsets = new Vector4(v[0], v[1], v[2], v[3]);
+            }
+            if (Arg("-rts-dpi") != null) HUD.DebugDpi = float.Parse(Arg("-rts-dpi"), System.Globalization.CultureInfo.InvariantCulture);
             var quality = Arg("-rts-quality");
             if (quality != null) QualityTier.Force(quality == "low" ? Tier.Low : Tier.High);
             if (stress != null) { yield return StressTest(int.Parse(stress), Arg("-rts-stress-shot")); yield break; }
@@ -59,6 +72,12 @@ namespace RTS
                     InputController.I.Select(mine.ConvertAll(u => (Entity)u));
                     yield return new WaitForSecondsRealtime(1.5f);
                     Shot(shots, "3-battle");
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    gm.Pause();
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    Shot(shots, "5-pause");
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    gm.Resume();
                 }
                 yield return new WaitForSecondsRealtime(1f);
                 Application.Quit();

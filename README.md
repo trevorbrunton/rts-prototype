@@ -4,6 +4,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 
 - **Phase 1** made it playable: two scenarios, two factions, economy, combat, fog of war and controls for desktop and phones.
 - **Slice 2, "Look and sound"**, added free (CC0) low-poly models, particle effects, sound effects, music, and menus and HUD rebuilt in Unity UI.
+- **Slice 3, "On your phone"** (in progress), makes it phone-ready: performance work, touch and layout polish for phone screens, graphics tiers, and phone player settings. The on-device build is still to come.
 
 ![Battle](docs/screenshots/3-battle.png)
 
@@ -35,6 +36,10 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 3. The first time it opens, Unity may say it changed **Active Input Handling** to "Both". If so, close and reopen Unity.
 4. Run **RTS > Set up project** from the menu bar. This creates `Assets/Game/Main.unity`, adds it to the build and includes the shaders phone builds need.
 5. Open `Assets/Game/Main.unity` and press **Play**. Pick a scenario, faction and difficulty, then press Start.
+
+**Graphics:** the menu and pause screen have a Graphics setting: Auto, High or Low. Low turns off shadows, uses simpler meshes sooner, shows fewer particles and, on phones, renders at 70% resolution. Auto picks Low on phones with under about 4 GB of memory.
+
+**Performance readout:** F8 shows FPS and frame times. In development builds and the editor, F9 drops a 100-a-side battle near the middle of the map.
 
 **Audio settings:** Master, Music and Effects volume sliders are on the main menu and the pause screen. They are saved between sessions.
 
@@ -80,6 +85,8 @@ To try the phone controls on your Mac, turn **Touch controls** on in the menu. T
 | `Fx.cs` | Pooled particle effects |
 | `Audio.cs` | Sound effects, alert stings, music and volume settings |
 | `DevHooks.cs` | Command-line hooks for automated smoke tests and screenshots |
+| `PerfMonitor.cs` | F8 frame-time readout and the stress-test recorder |
+| `QualityTier.cs` | High and Low graphics tiers, Auto detection on phones |
 | `FogOfWar.cs` | Fog of war for the player |
 | `CameraRig.cs` | Pan, zoom and jump camera |
 | `Visuals.cs` | Fallback shapes, materials, tracers and markers |
@@ -107,6 +114,28 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 - `-rts-fast N` speeds up the game.
 - `-rts-quit-after S` logs match stats and quits after S seconds.
 - `-rts-shots DIR` saves the screenshots above.
+- `-rts-stress N` is a big-battle benchmark: N units per side fight in the open with the frame rate uncapped. It records 12 seconds and logs frame times and engine counters. The capture is taken mid-recording, so it adds one long frame.
+- `-rts-quality high|low` forces a graphics tier.
+- `-rts-touch on` turns on touch controls.
+- `-rts-dpi N` and `-rts-safe L,R,T,B` preview a phone's UI scale and notch insets in a desktop window.
+
+### Phone previews (desktop window, touch on, phone DPI and safe area emulated)
+
+| iPhone 15 (notch insets) | iPhone SE (small screen) |
+| --- | --- |
+| ![iPhone 15](docs/screenshots/phone-iphone15-skirmish.png) | ![iPhone SE](docs/screenshots/phone-iphoneSE-battle.png) |
+| **Pixel 8 menu (scrolls on short screens)** | **300-unit stress test, Low tier** |
+| ![Pixel 8](docs/screenshots/phone-pixel8-menu.png) | ![Stress](docs/screenshots/phone-stress-300-units.png) |
+
+### Big-battle numbers (150 a side, this Mac: M5 Pro, 1920x1080, uncapped)
+
+| | Avg frame | 99th percentile | Triangles drawn | Crowding cost |
+| --- | --- | --- | --- | --- |
+| Before slice 3 | 4.00 ms | 7.17 ms | 5.39 M | 1.81 ms |
+| After, High | 2.97 ms | 4.40 ms | 2.69 M | 0.38 ms |
+| After, Low | 2.35 ms | 3.70 ms | 0.56 M | 0.39 ms |
+
+A phone CPU is several times slower than this Mac, so these numbers show the relative gain, not phone frame rates.
 
 Build a development player with `-executeMethod RTS.EditorTools.BuildTools.BuildMac -rts-out <path>`.
 
@@ -114,7 +143,9 @@ Build a development player with `-executeMethod RTS.EditorTools.BuildTools.Build
 
 - The models are stand-ins from free packs, not final art. The Directorate's trooper and mech are cartoon animal pilots.
 - The alert stings were picked by name and haven't been listened to and tuned yet.
-- Unit models use about 5,000 to 8,500 triangles each. That's fine on desktop; large armies on phones may need simpler models.
+- Unit models are 5,000 to 8,500 triangles at full detail. Unity's Mesh LOD (generated on import) draws simpler versions when units are small on screen.
+- On small phones the touch HUD covers about 40% of the screen height. A collapsible HUD would win back room.
+- Phone UI has only been checked in desktop windows that emulate phone sizes, DPI and notches. It hasn't run on a real device yet.
 - The computer opponent follows a script. It doesn't scout or adapt.
 - Only one ability per unit type (its attack). Upgrades and special abilities come later.
 - No saving, accounts or subscriptions yet.

@@ -209,6 +209,7 @@ namespace RTS
             {
                 case TouchPhase.Began:
                     if (HUD.IsPointerOverUI(p.pos)) { pDown = false; return; }
+                    CameraRig.I.StopGlide();
                     pDown = true; pStart = pLast = p.pos; pDownTime = Time.unscaledTime;
                     dragging = false; longPressFired = false;
                     boxing = boxArmed && mode == Mode.Normal;
@@ -218,7 +219,7 @@ namespace RTS
                 case TouchPhase.Moved:
                 case TouchPhase.Stationary:
                     if (!pDown) return;
-                    if (!dragging && (p.pos - pStart).magnitude > 14f) dragging = true;
+                    if (!dragging && (p.pos - pStart).magnitude > DragThresholdPx) dragging = true;
                     if (dragging)
                     {
                         if (placeDrag) SetGhostFromScreen(p.pos);
@@ -238,6 +239,7 @@ namespace RTS
                     pLast = p.pos;
                     if (placeDrag) { SetGhostFromScreen(p.pos); TryPlace(false); }
                     else if (boxing && dragging) { BoxSelect(pStart, p.pos, false); boxArmed = false; }
+                    else if (dragging) CameraRig.I.EndDrag();
                     else if (!dragging && !longPressFired) Tap(p.pos);
                     dragging = boxing = placeDrag = false;
                     break;
@@ -531,7 +533,14 @@ namespace RTS
 
         // ---------- Picking ----------
 
-        float PickRadiusPx => (Touch ? 40f : 20f) * Mathf.Max(1f, Screen.height / 720f);
+        /// <summary>Screen DPI, or a guess from the screen height when the platform doesn't report one.</summary>
+        static float Dpi => HUD.DebugDpi > 0f ? HUD.DebugDpi : Screen.dpi > 0f ? Screen.dpi : 96f * Mathf.Max(1f, Screen.height / 720f);
+
+        /// <summary>A finger must move about 2 mm before a touch counts as a drag, so taps on high-density phones stay taps.</summary>
+        static float DragThresholdPx => Mathf.Max(14f, Dpi * 0.08f);
+
+        /// <summary>Generous finger-sized pick radius (about 5 mm) on touch; a smaller one for the mouse.</summary>
+        float PickRadiusPx => Touch ? Mathf.Max(40f, Dpi * 0.2f) : 20f * Mathf.Max(1f, Screen.height / 720f);
 
         public Entity PickEntity(Vector2 screen)
         {

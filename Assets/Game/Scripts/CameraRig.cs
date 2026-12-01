@@ -13,6 +13,11 @@ namespace RTS
         public bool edgeScroll = true;
         Vector3 lastMiddleMouse;
 
+        // touch flick: the drag's last speed keeps the map gliding briefly after the finger lifts
+        Vector3 glide;
+        Vector3 dragVelocity;
+        float lastDragTime;
+
         void Awake()
         {
             I = this;
@@ -32,7 +37,7 @@ namespace RTS
             Apply();
         }
 
-        public void JumpTo(Vector3 p) { focus = new Vector3(p.x, 0, p.z); Clamp(); Apply(); }
+        public void JumpTo(Vector3 p) { glide = Vector3.zero; focus = new Vector3(p.x, 0, p.z); Clamp(); Apply(); }
 
         public void Zoom(float factor)
         {
@@ -45,6 +50,10 @@ namespace RTS
         {
             if (ScreenToGround(from, out var a) && ScreenToGround(to, out var b))
             {
+                float dt = Mathf.Max(Time.unscaledDeltaTime, 0.001f);
+                dragVelocity = Vector3.Lerp(dragVelocity, (a - b) / dt, 0.5f);
+                lastDragTime = Time.unscaledTime;
+                glide = Vector3.zero;
                 focus += a - b;
                 Clamp();
                 Apply();
@@ -97,6 +106,13 @@ namespace RTS
                 }
             }
 
+            // glide after a flick, fading out over about half a second
+            if (glide.sqrMagnitude > 0.01f)
+            {
+                focus += glide * Time.unscaledDeltaTime;
+                glide = Vector3.Lerp(glide, Vector3.zero, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
+                Clamp();
+            }
             if (move.sqrMagnitude > 0f)
             {
                 focus += move.normalized * speed * dt;
@@ -104,6 +120,17 @@ namespace RTS
             }
             Apply();
         }
+
+        /// <summary>Called when a one-finger drag ends: a quick flick keeps the map moving for a moment.</summary>
+        public void EndDrag()
+        {
+            bool recent = Time.unscaledTime - lastDragTime < 0.08f;
+            glide = recent && dragVelocity.magnitude > 4f ? Vector3.ClampMagnitude(dragVelocity, 80f) : Vector3.zero;
+            dragVelocity = Vector3.zero;
+        }
+
+        /// <summary>Stops any glide (a new touch, a jump).</summary>
+        public void StopGlide() { glide = Vector3.zero; dragVelocity = Vector3.zero; }
 
         void Clamp()
         {

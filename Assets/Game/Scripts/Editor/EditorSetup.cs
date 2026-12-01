@@ -15,6 +15,8 @@ namespace RTS.EditorTools
     public static class EditorSetup
     {
         const string ScenePath = "Assets/Game/Main.unity";
+        /// <summary>Placeholder: replace with a reverse-domain id you own before any store build.</summary>
+        const string BundleId = "com.example.shatteredmeridian";
 
         static EditorSetup()
         {
@@ -54,6 +56,17 @@ namespace RTS.EditorTools
             }
             IncludeShaders("Standard", "Sprites/Default", "Universal Render Pipeline/Lit", "Universal Render Pipeline/Unlit",
                 "Legacy Shaders/Particles/Additive", "Legacy Shaders/Particles/Alpha Blended", "UI/Default");
+            // phone builds: name, placeholder bundle id (change before publishing), landscape only
+            PlayerSettings.companyName = "Prototype";   // placeholder
+            PlayerSettings.productName = "Shattered Meridian (prototype)";
+            PlayerSettings.bundleVersion = "0.3.0";
+            PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS, BundleId);
+            PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, BundleId);
+            PlayerSettings.iOS.hideHomeButton = true;
+            PlayerSettings.iOS.deferSystemGesturesMode = UnityEngine.iOS.SystemGestureDeferMode.All;   // edge drags pan the camera, not open Control Centre
+            PlayerSettings.statusBarHidden = true;
+            PlayerSettings.Android.renderOutsideSafeArea = true;   // the HUD fits itself to the safe area
+            PlayerSettings.runInBackground = false;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = false;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
