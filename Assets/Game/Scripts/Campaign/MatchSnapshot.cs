@@ -68,6 +68,7 @@ namespace RTS
                 {
                     var t = u.target != null && u.target.alive ? u.target.Pos : u.Pos;
                     us.order = nameof(OrderType.AttackMove); us.destX = t.x; us.destZ = t.z;
+                    if (u.followsCommander) { us.squadX = t.x; us.squadZ = t.z; }   // a squad fight, not a player's attack-move: stays in the squad
                 }
                 if (u.gatherNode != null && !u.gatherNode.depleted) { us.nodeX = u.gatherNode.cell.x; us.nodeY = u.gatherNode.cell.y; }
                 if (u.buildTarget != null && u.buildTarget.alive) { us.buildX = u.buildTarget.cell.x; us.buildY = u.buildTarget.cell.y; }

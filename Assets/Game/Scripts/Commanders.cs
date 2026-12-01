@@ -94,8 +94,10 @@ namespace RTS
             foreach (var p in w.players)
             {
                 clocks[p] = new RespawnClock();
-                if (restore != null && p.id < restore.players.Count && For(p) == null) clocks[p].Restore(restore.players[p.id].commanderRespawn);
-                if (spawnMissing && For(p) == null) Spawn(p);
+                if (For(p) != null) continue;
+                float saved = restore != null && p.id < restore.players.Count ? restore.players[p.id].commanderRespawn : 0f;
+                if (saved > 0f) { clocks[p].Restore(saved); fallen.Add(p); }   // still waiting, as when saved (already announced)
+                else if (spawnMissing || restore != null) Spawn(p);           // a new match, or a save from before commanders or with none pending
             }
         }
 
@@ -117,7 +119,7 @@ namespace RTS
                 if (!clocks.TryGetValue(p, out var clock)) continue;
                 bool alive = For(p) != null;
                 if (!alive && fallen.Add(p) && p == w.local && p.faction.commander != null)
-                    HUD.Message(p.faction.commander.name + " has fallen: back at your base in " + Mathf.RoundToInt(CommanderRules.RespawnTime) + "s");
+                    HUD.Message(p.faction.commander.name + " has fallen: back at your base in " + Mathf.CeilToInt(clock.Left > 0f ? clock.Left : CommanderRules.RespawnTime) + "s");
                 if (alive) fallen.Remove(p);
                 if (clock.Tick(dt, alive))
                 {

@@ -65,7 +65,7 @@ namespace RTS
                 // workers-only selections trade Hold for their ability so the build menu still fits on the card
                 bool allWorkers = units.TrueForAll(u => u.IsWorker);
                 if (!allWorkers)
-                    list.Add(new CommandButton { label = "Hold", sub = "position", key = KeyCode.H, tooltip = "Stay here and fire at enemies in range", action = () => { foreach (var u in InputController.OwnSelectedUnits()) u.HoldPosition(); } });
+                    list.Add(new CommandButton { label = "Hold", sub = "position", key = KeyCode.H, tooltip = "Stay here and fire at enemies in range", action = () => { foreach (var u in InputController.OwnSelectedUnits()) { u.followsCommander = false; u.HoldPosition(); } } });
 
                 // squad games: units the player sent elsewhere can rejoin the commander
                 var cmd = GameManager.I != null && GameManager.I.commanders != null ? GameManager.I.commanders.For(me) : null;
@@ -255,7 +255,7 @@ namespace RTS
                     float d = Unit.Dist2D(u.Pos, b.Center);
                     if (d < bestD) { bestD = d; best = b; }
                 }
-                if (best != null) { u.Transit(best); sent++; }
+                if (best != null) { u.followsCommander = false; u.Transit(best); sent++; }
             }
             if (sent == 0) HUD.Message("Needs two finished Gate Anchors");
         }
