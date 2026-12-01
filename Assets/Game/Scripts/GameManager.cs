@@ -122,7 +122,7 @@ namespace RTS
         public void StartGame() { mutation = null; BeginMatch(null); }
 
         /// <summary>Starts this week's mutation: the holdout with its two mutators and factions, at Normal.</summary>
-        public void StartWeeklyMutation() => StartMutation(WeeklyMutations.ForDate(System.DateTime.Now), WeeklyMutations.WeekId(System.DateTime.Now));
+        public void StartWeeklyMutation() => StartMutation(WeeklyMutations.ForDate(System.DateTime.UtcNow), WeeklyMutations.WeekId(System.DateTime.UtcNow));   // UTC: the same week everywhere
 
         public void StartMutation(MutationDef def, string week)
         {
@@ -312,8 +312,9 @@ namespace RTS
             if (mutation != null && World.I != null)
             {
                 int score = WeeklyMutations.Score(victory, World.I.elapsed, World.I.local.kills);
-                bool best = WeeklyMutations.Record(mutationWeek, score);
-                detail += "\n" + mutation.name + " (" + mutationWeek + "): score " + score + (best ? ", your best this week" : ", best this week " + WeeklyMutations.Best(mutationWeek));
+                string slot = WeeklyMutations.BestSlot(mutationWeek, mutation);
+                bool best = WeeklyMutations.Record(slot, score);
+                detail += "\n" + mutation.name + " (" + mutationWeek + "): score " + score + (best ? ", your best this week" : ", best this week " + WeeklyMutations.Best(slot));
             }
             endTitle = victory ? "Victory" : "Defeat";
             endDetail = detail;

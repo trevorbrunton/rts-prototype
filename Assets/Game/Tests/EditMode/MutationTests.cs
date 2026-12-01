@@ -65,6 +65,8 @@ namespace RTS.Tests
             Assert.Greater(WeeklyMutations.Score(true, 600f, 10), WeeklyMutations.Score(false, 700f, 300), "a win beats any loss");
             Assert.Greater(WeeklyMutations.Score(true, 600f, 10), WeeklyMutations.Score(true, 650f, 10), "a faster win is better");
             Assert.Greater(WeeklyMutations.Score(false, 500f, 10), WeeklyMutations.Score(false, 400f, 10), "a longer stand is better");
+            Assert.Greater(WeeklyMutations.Score(false, 500f, 0), WeeklyMutations.Score(false, 499f, 500), "kills never outweigh a second");
+            Assert.Greater(WeeklyMutations.Score(true, 50000f, 0), WeeklyMutations.Score(false, 50000f, 999), "even a very slow win beats a loss");
         }
     }
 }

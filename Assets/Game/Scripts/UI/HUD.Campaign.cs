@@ -84,6 +84,20 @@ namespace RTS
             return string.Join(" + ", parts);
         }
 
+        UIKit.Btn weeklyBtn;
+        MutationDef weeklyShown;
+
+        /// <summary>Names this week's mutation (again when a week turns over while the menu is open or the app sleeps).</summary>
+        void RefreshWeekly()
+        {
+            if (weeklyBtn == null) return;
+            var week = WeeklyMutations.ForDate(System.DateTime.UtcNow);
+            if (week == weeklyShown) return;
+            weeklyShown = week;
+            weeklyBtn.SetText("Weekly: " + week.name);
+            weeklyBtn.sub.text = MutatorLine(week) + "  " + Mathf.RoundToInt(WeeklyMutations.ExpectedMinutes(week)) + " min";
+        }
+
         void BuildMenuCampaignRow(Transform col, float y, float half)
         {
             var gm = GameManager.I;
@@ -99,10 +113,10 @@ namespace RTS
                 if (!gm.ContinueSavedGame(out var msg)) { continueNote = "<color=#ff8a80>" + msg + "</color>"; ApplyContinue(); }
             }, 28);
             continueBtn.Rt.Place(new Vector2(0, 1), new Vector2(third, 96), new Vector2(2 * (third + 10), y));
-            var week = WeeklyMutations.ForDate(System.DateTime.Now);
-            var weekly = UIKit.Button(col, "Weekly", "Weekly: " + week.name, gm.StartWeeklyMutation, 28);
+            weeklyBtn = UIKit.Button(col, "Weekly", "", gm.StartWeeklyMutation, 28);
+            var weekly = weeklyBtn;
             weekly.Rt.Place(new Vector2(0, 1), new Vector2(third, 96), new Vector2(third + 10, y));
-            weekly.sub.text = MutatorLine(week) + "  " + Mathf.RoundToInt(WeeklyMutations.ExpectedMinutes(week)) + " min";
+            RefreshWeekly();
             weekly.sub.fontSize = 18;
             weekly.label.rectTransform.Stretch(6, 6, 4, 26);
             BestFit(weekly.label, 16); BestFit(weekly.sub, 12);

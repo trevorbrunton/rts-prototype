@@ -83,18 +83,27 @@ namespace RTS
 
         public static MutationDef ById(string id) => Rotation.Find(m => m.id == id);
 
-        /// <summary>A win beats any loss; then a faster win, or a longer stand; kills break ties.</summary>
-        public static int Score(bool won, float seconds, int kills) =>
-            won ? 1000000 - Mathf.RoundToInt(seconds) * 100 + kills : Mathf.RoundToInt(seconds) * 100 + kills;
+        /// <summary>
+        /// A win beats any loss; then a faster win, or a longer stand; kills only break ties (capped below one second's
+        /// worth). Every loss scores under 1,000,000 and every win over it.
+        /// </summary>
+        public static int Score(bool won, float seconds, int kills)
+        {
+            int secs = Mathf.Clamp(Mathf.RoundToInt(seconds), 0, 9999), k = Mathf.Clamp(kills, 0, 99);
+            return won ? 2000000 - secs * 100 + k : secs * 100 + k;
+        }
 
-        static string BestKey(string week) => "mutation_best_" + week;
-        public static int Best(string week) => PlayerPrefs.GetInt(BestKey(week), -1);
+        /// <summary>Bests are kept per week and mutation, so a rotation change mid-week can't mix two mutations' scores.</summary>
+        public static string BestSlot(string week, MutationDef m) => week + "_" + m.id;
+        static string BestKey(string slot) => "mutation_best_" + slot;
+        public static int Best(string slot) => PlayerPrefs.GetInt(BestKey(slot), -1);
+        public static void ForgetBest(string slot) => PlayerPrefs.DeleteKey(BestKey(slot));
 
         /// <summary>Records a result; true if it is this week's new best on this device.</summary>
-        public static bool Record(string week, int score)
+        public static bool Record(string slot, int score)
         {
-            if (score <= Best(week)) return false;
-            PlayerPrefs.SetInt(BestKey(week), score);
+            if (score <= Best(slot)) return false;
+            PlayerPrefs.SetInt(BestKey(slot), score);
             PlayerPrefs.Save();
             return true;
         }

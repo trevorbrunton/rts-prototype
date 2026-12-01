@@ -13,7 +13,7 @@ namespace RTS
             int fails = 0;
             void Expect(bool ok, string what) { if (!ok) { fails++; Debug.LogWarning("RTS mutation test: FAILED " + what); } }
             const string week = "TEST-W00";
-            PlayerPrefs.DeleteKey("mutation_best_" + week);
+            foreach (var d in WeeklyMutations.Rotation) WeeklyMutations.ForgetBest(WeeklyMutations.BestSlot(week, d));
             foreach (var def in WeeklyMutations.Rotation)
             {
                 gm.StartMutation(def, week);
@@ -35,12 +35,12 @@ namespace RTS
                 float until = Time.realtimeSinceStartup + 10f;
                 while (gm.state != GameState.Ended && Time.realtimeSinceStartup < until) yield return null;
                 Expect(gm.state == GameState.Ended && gm.endDetail.Contains("score"), def.id + ": the end is scored (" + gm.endDetail + ")");
-                Expect(WeeklyMutations.Best(week) >= 0, def.id + ": a best is kept");
+                Expect(WeeklyMutations.Best(WeeklyMutations.BestSlot(week, def)) >= 0, def.id + ": a best is kept");
                 gm.QuitToMenu();
                 Expect(gm.mutation == null, def.id + ": back at the menu, no mutation");
                 yield return null;
             }
-            PlayerPrefs.DeleteKey("mutation_best_" + week);
+            foreach (var d in WeeklyMutations.Rotation) WeeklyMutations.ForgetBest(WeeklyMutations.BestSlot(week, d));
             Time.timeScale = 1f;
             Debug.Log("RTS mutation test: " + (fails == 0 ? "PASS" : "FAIL (" + fails + ")") + " (" + WeeklyMutations.Rotation.Count + " mutations)");
             Application.Quit();
