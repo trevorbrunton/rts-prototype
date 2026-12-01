@@ -361,7 +361,7 @@ namespace RTS
 
         // ---------- Debrief ----------
 
-        Text debriefTitle, debriefMission, debriefDetail, debriefStats;
+        Text debriefTitle, debriefMission, debriefDetail, debriefStats, debriefNext;
         UIKit.Btn debriefContinue;
 
         void BuildDebrief()
@@ -378,7 +378,11 @@ namespace RTS
             debriefDetail.rectTransform.TopRow(-172, 130, 60, 60);
             BestFit(debriefDetail, 16);
             debriefStats = UIKit.Label(p, "Stats", "", 24, UIKit.TextDim, TextAnchor.UpperCenter);
-            debriefStats.rectTransform.TopRow(-316, 420, 60, 60);
+            debriefStats.rectTransform.TopRow(-316, 320, 60, 60);
+            debriefNext = UIKit.Label(p, "Next Up", "", 24, UIKit.Gold, TextAnchor.UpperCenter);
+            debriefNext.rectTransform.TopRow(-646, 104, 60, 60);
+            debriefNext.lineSpacing = 1.1f;
+            BestFit(debriefNext, 14);
             debriefStats.lineSpacing = 1.15f;
             BestFit(debriefStats, 15);
             debriefContinue = UIKit.Button(footer, "Continue", "Continue", DebriefContinue, 30);
@@ -437,6 +441,8 @@ namespace RTS
                 sb.Append(o.bonus ? "Bonus: " : "").Append(o.text).Append("   ").Append(mark).Append('\n');
             }
             debriefStats.text = sb.ToString();
+            var next = NextUp.AfterMission(gm.Progress, m.index, gm.won, System.DateTime.UtcNow);
+            debriefNext.text = next.next + "\n<color=#9aa8b4>" + next.chapter + "   ·   " + next.weekly + "</color>";
             bool last = m.index + 1 >= CampaignDefs.ReleasedCount;
             debriefContinue.SetText(!gm.won ? (gm.HasCheckpoint ? "From checkpoint" : "Try again") : last ? "Finish" : CampaignDefs.IsLastInChapter(m.index) ? "Next chapter" : "Next mission");
         }
