@@ -18,6 +18,21 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
   - **Thornwild:** a living swarm. Units and structures regenerate when out of combat.
 
   Each has a worker, a light ranged unit, a fast raider, a heavy unit, a main base, a supply structure, two production structures and a defensive turret.
+- **Abilities:** every unit type has one, with a recharge and sometimes a flux or health cost.
+
+  | Unit | Ability | Key | What it does |
+  | --- | --- | --- | --- |
+  | Rigger | Field Repair | D | Restores 60 health to a friendly unit or structure. 25 flux, 20 s. |
+  | Trooper | Overclock | D | Fires twice as fast for 6 s. Costs 8 health, 18 s. |
+  | Lancer | Surge Dash | F | Bursts up to 7 toward a point. 12 s. |
+  | Bastion | Anchor | G | Toggle: can't move, +3.5 range, shots splash half damage within 1.8. 1.2 s to deploy, 3 s. |
+  | Tender | Mend | D | Regrows 80 health over 6 s on a friendly unit or structure. 25 flux, 18 s. |
+  | Spiner | Barbed Volley | D | One barb for 22 damage that halves the target's speed for 4 s. Range 7, 25 flux, 15 s. |
+  | Ravager | Pounce | F | Leaps onto an enemy up to 6 away for 15 extra damage. 12 s. |
+  | Behemoth | Quake Stomp | G | 20 damage and a 1.5 s stun to enemies within 3.5. 50 flux, 20 s. |
+
+  Targeted abilities work like attack-move: press the button or key, then click or tap the target. A unit out of range walks in first.
+- **Upgrades:** the Foundry (Directorate) and Sinew Den (Thornwild) research two levels of weapons (Z) and armour (X), one research at a time per structure, in a slot separate from the unit queue. Level 1 costs 100 ore and 100 flux (40 s), level 2 costs 175 and 175 (55 s). Weapons add 1 damage per level (3 for Bastions and Behemoths); armour adds 1 per level. They apply to all combat units, existing and new. V stops a research with a full refund. All the numbers are in `Defs.cs`.
 - **Economy:** ore crystals and flux vents, worker trips, drop-off at the main base, supply cap (100 for now) and production queues of up to 5.
 - **Combat:** armor, bonus damage against light or armored targets, attack-move, hold position, auto-targeting, nearby allies joining a fight, and turrets.
 - **Map systems:** grid pathfinding (A* with path smoothing), unit crowding, fog of war, and a minimap with fog and camera frame.
@@ -56,6 +71,8 @@ To try the phone controls on your Mac, turn **Touch controls** on in the menu. T
 | Move, attack, gather, build, rally | Right-click | Tap with units selected |
 | Attack-move | A then left-click | Long-press the ground, or Attack button then tap |
 | Stop / Hold | S / H | Command card |
+| Unit ability | D (light units and workers), F (raiders), G (heavies), then click a target if it needs one | Command card, then tap a target |
+| Research weapons / armour / stop | Z / X / V on the Foundry or Sinew Den | Command card |
 | Build or train | Q W E R T (shown on buttons) | Command card |
 | Control groups | Ctrl+1–5 set, 1–5 select, twice to jump | Set then a number; a number to select |
 | Army / idle worker | F2 / F1 | Army / Idle buttons |
@@ -73,6 +90,9 @@ To try the phone controls on your Mac, turn **Touch controls** on in the menu. T
 | `World.cs` | Lists of everything in a match, queries, supply, unit crowding |
 | `MapGrid.cs` | Walkable grid, A* pathfinding, path smoothing |
 | `Unit.cs` | Orders, movement, combat, gathering, building |
+| `UnitAbilities.cs` | Unit abilities, stun, slow, dash and pounce |
+| `Abilities.cs` | Pure ability and research rules, and group ability orders |
+| `BuildingResearch.cs` | The research slot on the Foundry and Sinew Den |
 | `Building.cs` | Construction, production queues, rally points, turrets |
 | `ResourceNode.cs` | Ore crystals and flux vents |
 | `AIController.cs` | Computer opponent for the skirmish |
@@ -119,6 +139,7 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 - `-rts-stress N` is a big-battle benchmark: N units per side fight in the open with the frame rate uncapped. It records 12 seconds and logs frame times and engine counters. The capture is taken mid-recording, so it adds one long frame.
 - `-rts-quality high|low` forces a graphics tier.
 - `-rts-touch on` turns on touch controls.
+- `-rts-abilitytest` uses every unit ability and researches both upgrade lines for both factions at 10x speed (or `-rts-fast N`), with the computer opponent switched off. It logs `RTS ability test: passed; ...` or an error for each failed check, then quits. `tools/verify.sh` runs it.
 - `-rts-dpi N` and `-rts-safe L,R,T,B` preview a phone's UI scale and notch insets in a desktop window.
 
 ### Phone previews (desktop window, touch on, phone DPI and safe area emulated)
