@@ -78,6 +78,8 @@ namespace RTS
             {
                 if (b.owner == me) continue;
                 bool vis = IsVisible(b.Center) || IsVisible(b.ClosestPoint(b.Center + Vector3.one * 99f)) || IsVisible(b.ClosestPoint(b.Center - Vector3.one * 99f));
+                // a hulk adrift (Moorings) shows only while in sight, like a unit; it is remembered again once moored
+                if (b.Adrift) { b.SetVisible(vis); continue; }
                 if (vis) b.seenByLocal = true;
                 b.SetVisible(b.seenByLocal);
             }

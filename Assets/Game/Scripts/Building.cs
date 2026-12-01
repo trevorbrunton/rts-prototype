@@ -27,12 +27,17 @@ namespace RTS
         public override string Description => def.description;
         public override float SalvageValue => SalvageRules.Value(def, complete, progress);
         public int Size => def.size;
-        public Vector3 Center => new Vector3(cell.x + def.size * 0.5f, 0f, cell.y + def.size * 0.5f);
+        /// <summary>Middle of the footprint; while adrift (Moorings), wherever the hulk is.</summary>
+        public Vector3 Center => adrift ? new Vector3(transform.position.x, 0f, transform.position.z) : new Vector3(cell.x + def.size * 0.5f, 0f, cell.y + def.size * 0.5f);
         public float Range => def.range + (owner != null ? owner.faction.turretRangeBonus : 0f);
         public bool Producing => queue.Count > 0;
         public float ProductionFraction => queue.Count > 0 ? Mathf.Clamp01(prodTimer / queue[0].buildTime) : 0f;
 
-        public static Building Create(BuildingDef def, Player owner, Vector2Int cell, bool complete)
+        /// <summary>
+        /// Makes a structure. <paramref name="claimCells"/> false leaves the grid alone: for a hulk restored adrift
+        /// (Moorings), which then gets RestoreAdrift.
+        /// </summary>
+        public static Building Create(BuildingDef def, Player owner, Vector2Int cell, bool complete, bool claimCells = true)
         {
             var go = new GameObject(def.name);
             go.transform.SetParent(World.Root, false);
@@ -89,7 +94,7 @@ namespace RTS
                 b.fieldDisc = Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.012f, 0), new Vector3(def.fieldRadius * 2f, 0.004f, def.fieldRadius * 2f), Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.07f)), false);
                 b.fieldDisc.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
-            World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 2);
+            if (claimCells) World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 2);
 
             if (complete) { b.complete = true; b.progress = 1f; b.hp = b.maxHp; }
             else { b.complete = false; b.progress = 0f; b.hp = b.maxHp * 0.1f; }
@@ -102,7 +107,8 @@ namespace RTS
 
         public override Vector3 ClosestPoint(Vector3 from)
         {
-            return new Vector3(Mathf.Clamp(from.x, cell.x, cell.x + def.size), 0f, Mathf.Clamp(from.z, cell.y, cell.y + def.size));
+            Vector3 c = Center; float h = def.size * 0.5f;
+            return new Vector3(Mathf.Clamp(from.x, c.x - h, c.x + h), 0f, Mathf.Clamp(from.z, c.z - h, c.z + h));
         }
 
         void UpdateModel()
@@ -110,7 +116,9 @@ namespace RTS
             if (model == null) return;
             float k = complete ? 1f : Mathf.Lerp(0.15f, 1f, progress);
             model.localScale = new Vector3(fullScale.x, fullScale.y * k, fullScale.z);
-            model.localPosition = def.shape == Shape.Sphere || modelIsArt ? fullPos : new Vector3(fullPos.x, fullPos.y * k, fullPos.z);
+            var p = def.shape == Shape.Sphere || modelIsArt ? fullPos : new Vector3(fullPos.x, fullPos.y * k, fullPos.z);
+            if (adrift) p.y += MooringTuning.LiftHeight;   // a hulk floats
+            model.localPosition = p;
         }
 
         public void AddBuildProgress(float dt)
@@ -150,6 +158,7 @@ namespace RTS
         {
             reason = null;
             if (!complete) { reason = "Still under construction"; return false; }
+            if (adrift) { reason = "Adrift: moor it first"; return false; }
             if (queue.Count >= 5) { reason = "Queue is full"; return false; }
             if (owner.ore < u.ore) { reason = "Not enough ore"; return false; }
             if (owner.flux < u.flux) { reason = "Not enough flux"; return false; }
@@ -184,12 +193,23 @@ namespace RTS
             hasRally = true; rallyPoint = p; rallyNode = node;
         }
 
-        void Update()
+        void Update() => Step(Time.deltaTime);
+
+        /// <summary>Advances this structure by <paramref name="dt"/> seconds. Called every frame; tests call it directly.</summary>
+        public void Step(float dt)
         {
             if (!alive) return;
-            float dt = Time.deltaTime;
             if (dt <= 0f || !complete) return;
             Regenerate(dt);
+            // Moorings: a hulk only drifts; once moored it settles before anything else works (queue and research pause)
+            if (adrift) { TickDrift(dt); return; }
+            if (settleLeft > 0f)
+            {
+                settleLeft -= dt;
+                if (settleLeft > 0f) return;
+                settleLeft = 0f;
+            }
+            TickGate(dt);
             if (def.resonanceOre > 0f)
             {
                 // a Sounding Post slowly turns lattice debris into ore (counted as mined)
@@ -252,7 +272,7 @@ namespace RTS
         public override void Die()
         {
             if (!alive) return;
-            World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 0);
+            if (!adrift) World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 0);   // a hulk holds no cells
             AbortResearch();
             base.Die();
         }

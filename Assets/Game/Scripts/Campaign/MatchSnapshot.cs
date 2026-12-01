@@ -54,6 +54,13 @@ namespace RTS
                 }
                 if (u.gatherNode != null && !u.gatherNode.depleted) { us.nodeX = u.gatherNode.cell.x; us.nodeY = u.gatherNode.cell.y; }
                 if (u.buildTarget != null && u.buildTarget.alive) { us.buildX = u.buildTarget.cell.x; us.buildY = u.buildTarget.cell.y; }
+                // Gate Anchors: the anchor it is walking to, or the trip it is on (anchors never cast off, so a cell names one)
+                if (u.TransitAnchor != null && u.TransitAnchor.alive) { us.anchorX = u.TransitAnchor.cell.x; us.anchorY = u.TransitAnchor.cell.y; }
+                if (u.InGate)
+                {
+                    us.gateLeft = u.GateTimeLeft;
+                    if (u.GateDestination != null && u.GateDestination.alive) { us.gateX = u.GateDestination.cell.x; us.gateY = u.GateDestination.cell.y; }
+                }
                 s.units.Add(us);
             }
 
@@ -65,7 +72,14 @@ namespace RTS
                     def = b.def.id, owner = b.owner.id, cellX = b.cell.x, cellY = b.cell.y, hp = b.hp,
                     complete = b.complete, progress = b.progress, prodTimer = b.prodTimer, seen = b.seenByLocal,
                     hasRally = b.hasRally, rallyX = b.rallyPoint.x, rallyZ = b.rallyPoint.z,
+                    settle = b.SettleLeft, gateCd = b.GateCooldownLeft,
                 };
+                if (b.Adrift)
+                {
+                    // Moorings: where the hulk is, where it is going and where it will moor
+                    bs.adrift = true; bs.x = b.Center.x; bs.z = b.Center.z; bs.driftX = b.DriftTarget.x; bs.driftZ = b.DriftTarget.z;
+                    if (b.HasMoorSite) { bs.moorX = b.MoorSite.x; bs.moorY = b.MoorSite.y; }
+                }
                 if (b.rallyNode != null && !b.rallyNode.depleted) { bs.rallyNodeX = b.rallyNode.cell.x; bs.rallyNodeY = b.rallyNode.cell.y; }
                 foreach (var q in b.queue) bs.queue.Add(q.id);
                 s.buildings.Add(bs);
@@ -107,7 +121,12 @@ namespace RTS
                 var owner = w.players[bs.owner];
                 if (!owner.faction.buildings.TryGetValue(bs.def, out var def) || !InMap(w, bs.cellX, bs.cellY)) { skipped++; continue; }
                 var cell = new Vector2Int(bs.cellX, bs.cellY);
-                var b = w.SpawnBuilding(def, owner, cell, bs.complete);
+                // a hulk adrift claims no cells: it may hover over rocks or other structures
+                bool adrift = bs.adrift && bs.complete && def.liftSpeed > 0f;
+                var b = w.SpawnBuilding(def, owner, cell, bs.complete, !adrift);
+                if (adrift) b.RestoreAdrift(new Vector3(bs.x, 0f, bs.z), new Vector3(bs.driftX, 0f, bs.driftZ), bs.moorX >= 0 && bs.moorY >= 0, new Vector2Int(bs.moorX, bs.moorY));
+                else b.RestoreSettle(bs.settle);
+                b.RestoreGateCooldown(bs.gateCd);
                 b.hp = Mathf.Clamp(bs.hp, 1f, b.maxHp);
                 if (!bs.complete) b.SetConstructionProgress(bs.progress);
                 foreach (var q in bs.queue)
@@ -115,7 +134,7 @@ namespace RTS
                 b.prodTimer = Mathf.Max(0f, bs.prodTimer);
                 if (bs.hasRally) b.SetRally(new Vector3(bs.rallyX, 0, bs.rallyZ), Node(nodes, bs.rallyNodeX, bs.rallyNodeY));
                 b.seenByLocal = bs.seen;
-                byCell[cell] = b;
+                if (!adrift) byCell[cell] = b;
             }
 
             var restored = new List<(Unit u, UnitSave us)>();
@@ -158,7 +177,13 @@ namespace RTS
                             u.Build(site);
                         }
                         break;
+                    case OrderType.Transit:
+                        if (byCell.TryGetValue(new Vector2Int(us.anchorX, us.anchorY), out var anchor)) u.Transit(anchor);
+                        break;
                 }
+                // in a Gate Anchor: comes out at the saved anchor, or where it went in if that one is gone
+                if (us.gateLeft > 0f)
+                    u.RestoreGate(us.gateLeft, byCell.TryGetValue(new Vector2Int(us.gateX, us.gateY), out var exit) && exit.IsGate ? exit : null);
                 if (us.wave && gm.waves != null) gm.waves.Adopt(u);
                 // after its order: a unit in the Seam carries on toward where it re-emerges (orders wait until then)
                 u.RestoreAbilityCooldown(us.abilityCd);

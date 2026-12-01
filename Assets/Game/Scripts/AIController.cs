@@ -12,6 +12,8 @@ namespace RTS
         public int moveOuts, pushes;
         /// <summary>New bases started while the last one was falling, and research levels started.</summary>
         public int evacuations, researchStarted;
+        /// <summary>Main bases cast off and moved away from an attack (Moorings), and units sent through Gate Anchors.</summary>
+        public int relocations, transits;
         public bool scouted;
         public float scoutedAt = -1f;
         public float idleArmySeconds, supplyBlockedSeconds;
@@ -40,7 +42,7 @@ namespace RTS
             " cancelled=" + foundationsCancelled +
             " idleArmy=" + idleArmySeconds.ToString("0") + " supplyBlocked=" + supplyBlockedSeconds.ToString("0") +
             " moveOuts=" + moveOuts + " pushes=" + pushes + " research=" + researchStarted +
-            " abilities=" + AbilityUsesTotal + " abilityMix=" + AbilityMix();
+            " abilities=" + AbilityUsesTotal + " abilityMix=" + AbilityMix() + " relocations=" + relocations + " transits=" + transits;
     }
 
     /// <summary>
@@ -150,12 +152,15 @@ namespace RTS
             Bookkeep(step);
             // judged at the main base itself: a fight at an outlying turret or a raid elsewhere is not the main base falling
             overrun = BaseRecovery.Overrun(completeBases, threat, main.hp / Mathf.Max(1f, main.maxHp), mainThreatPower, mainThreatSupply, DefenceNear(main.Center, profile.threatRadius + 6f));
-            keepRebuildFunds = BaseRecovery.KeepRebuildFunds(overrun, pendingBases);
+            // a base that can cast off (Moorings) flies away instead, so there is no new base to save for
+            keepRebuildFunds = BaseRecovery.KeepRebuildFunds(overrun && !main.CanLift, pendingBases);
+            // while the main base is adrift it trains nothing, and nothing new goes up around a moving hulk
+            bool afloat = main.Adrift;
 
             ManageWorkers();
-            if (!keepRebuildFunds) { TrainWorkers(); ManageSupply(); }
+            if (!keepRebuildFunds && !afloat) { TrainWorkers(); ManageSupply(); }
             ManageExpansion();
-            if (!keepRebuildFunds) ManageStructures();
+            if (!keepRebuildFunds && !afloat) ManageStructures();
             ManageResearch();
             ManageProduction();
             ManageArmy();

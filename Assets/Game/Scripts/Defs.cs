@@ -45,6 +45,27 @@ namespace RTS
         public const string StopResearchHotkey = "V";
     }
 
+    /// <summary>Moorings: a cast-off structure moors again, then settles for a while before it works.</summary>
+    public static class MooringTuning
+    {
+        public const float SettleTime = 5f;
+        /// <summary>How high the model floats while adrift (looks only).</summary>
+        public const float LiftHeight = 1.4f;
+        public const string CastOffHotkey = "L", MoorHotkey = "M";
+        /// <summary>The computer moves an overrun base at most this often.</summary>
+        public const float RelocateGap = 60f;
+    }
+
+    /// <summary>Gate Anchors: the trip takes TransitDelay; each unit that steps in recharges the anchor by its supply times CooldownPerSupply.</summary>
+    public static class GateTuning
+    {
+        public const float TransitDelay = 2f;
+        public const float CooldownPerSupply = 1.5f;
+        /// <summary>A unit steps in once its edge is this close to the anchor's.</summary>
+        public const float EntryReach = 1.2f;
+        public const string TransitHotkey = "N";
+    }
+
     /// <summary>A two-level research line. Index 0 of each array is level 1.</summary>
     public class UpgradeDef
     {
@@ -109,6 +130,12 @@ namespace RTS
         public float fieldRadius;
         /// <summary>Ore per second this turns out of lattice debris once complete (the Seamkin's Sounding Posts).</summary>
         public float resonanceOre;
+        /// <summary>Moorings (the Drift): speed while cast off and drifting; 0 means it can't cast off. Rules in Building.Mooring.cs.</summary>
+        public float liftSpeed;
+        /// <summary>Gate Anchor (the Compact): links with its owner's other finished anchor. Rules in Building.Gate.cs.</summary>
+        public bool gateLink;
+        /// <summary>The most of these one player may have, finished or not (0: no limit).</summary>
+        public int maxCount;
         public bool IsTurret => damage > 0f;
     }
 
@@ -137,6 +164,8 @@ namespace RTS
         /// <summary>...and mend this share of their maximum health per second, in or out of combat (FieldRules).</summary>
         public float fieldRegenPercent;
         public string worker, hq, supply, barracks, foundry, turret;
+        /// <summary>The Gate Anchor's id for the Compact; null for factions without one.</summary>
+        public string gate;
         public Dictionary<string, UnitDef> units = new Dictionary<string, UnitDef>();
         public Dictionary<string, BuildingDef> buildings = new Dictionary<string, BuildingDef>();
         public List<string> buildMenu = new List<string>();
@@ -195,7 +224,10 @@ namespace RTS
             Add(f, new BuildingDef { id = "muster_yard", model = "Models/Kenney/hangar_smallA", name = "Muster Yard", ore = 150, buildTime = 40, hp = 1150, armor = 2, size = 3, trains = { "picket", "ringrunner" }, height = 1.8f, hotkey = "E", description = "Trains Pickets and Ringrunners." });
             Add(f, new BuildingDef { id = "machine_works", model = "Models/Kenney/machine_generatorLarge", name = "Machine Works", ore = 150, flux = 100, buildTime = 45, hp = 1250, armor = 2, size = 3, trains = { "gantry" }, requires = "muster_yard", height = 2.2f, hotkey = "R", description = "Builds Gantries and researches upgrades. Needs a Muster Yard." });
             Add(f, new BuildingDef { id = "redoubt", model = "Models/Kenney/turret_double", name = "Redoubt", ore = 100, buildTime = 25, hp = 420, armor = 2, size = 2, damage = 10, range = 7f, cooldown = 0.9f, height = 2f, shape = Shape.Cylinder, hotkey = "T", description = "Fortified gun emplacement." });
-            f.buildMenu.AddRange(new[] { "gatehouse", "bunkhouse", "muster_yard", "machine_works", "redoubt" });
+            // the signature (story step 3c): a pair of mini-gates; the worker card pages its build menu to fit it
+            Add(f, new BuildingDef { id = "gate_anchor", model = "Models/Kenney/machine_generatorLarge", modelTint = new Color(0.72f, 0.9f, 1f), name = "Gate Anchor", ore = 150, flux = 75, buildTime = 35, hp = 650, armor = 2, size = 2, height = 2.2f, shape = Shape.Cylinder, gateLink = true, maxCount = 2, requires = "muster_yard", hotkey = "Y", description = "A mini-gate. Build two: units sent into one come out of the other " + GateTuning.TransitDelay + " seconds later. Needs a Muster Yard." });
+            f.gate = "gate_anchor";
+            f.buildMenu.AddRange(new[] { "gatehouse", "bunkhouse", "muster_yard", "machine_works", "redoubt", "gate_anchor" });
 
             // abilities: D light, F raider, G heavy (D for the worker, which never shares the card with them)
             f.Unit("rigger").ability = new AbilityDef { kind = AbilityKind.Repair, name = "Field Repair", hotkey = "D", targeting = AbilityTargeting.Friendly, cooldown = 20f, flux = 25, range = 3f, amount = 60f, description = "Instantly restores 60 health to a friendly unit or structure." };
@@ -234,6 +266,13 @@ namespace RTS
             Add(f, new BuildingDef { id = "wreckyard", model = "Models/Kenney/stump_oldTall", name = "Wreckyard", ore = 150, flux = 100, buildTime = 36, hp = 950, size = 3, trains = { "rambarge" }, requires = "slipway", height = 2f, shape = Shape.Cylinder, hotkey = "R", description = "Welds Rambarges and researches upgrades. Needs a Slipway." });
             Add(f, new BuildingDef { id = "gun_mast", model = "Models/Kenney/cactus_tall", name = "Gun Mast", ore = 100, buildTime = 20, hp = 330, size = 2, damage = 10, range = 6.5f, cooldown = 0.9f, height = 2.4f, shape = Shape.Cylinder, hotkey = "T", description = "A salvaged gun on a mast." });
             f.buildMenu.AddRange(new[] { "mooring", "berth", "slipway", "wreckyard", "gun_mast" });
+            // the signature (story step 3c), Moorings: every finished structure can cast off and moor elsewhere; the big ones drift slower
+            f.Building("mooring").liftSpeed = 1.6f;
+            f.Building("berth").liftSpeed = 2.4f;
+            f.Building("slipway").liftSpeed = 2f;
+            f.Building("wreckyard").liftSpeed = 1.8f;
+            f.Building("gun_mast").liftSpeed = 2.4f;
+            f.Building("mooring").description += " Like every Drift structure it can cast off (" + MooringTuning.CastOffHotkey + ") and moor elsewhere (" + MooringTuning.MoorHotkey + ").";
 
             f.Unit("diver").ability = new AbilityDef { kind = AbilityKind.Mend, name = "Patch Up", hotkey = "D", targeting = AbilityTargeting.Friendly, cooldown = 18f, flux = 25, range = 4f, amount = 80f, duration = 6f, description = "Welds 80 health back onto a friendly unit or structure over 6 seconds." };
             f.Unit("deckhand").ability = new AbilityDef { kind = AbilityKind.Volley, name = "Harpoon", hotkey = "D", targeting = AbilityTargeting.Enemy, cooldown = 15f, flux = 25, range = 7f, amount = 22f, duration = 4f, multiplier = 0.5f, description = "A harpoon for 22 damage that halves the target's speed for 4 seconds." };

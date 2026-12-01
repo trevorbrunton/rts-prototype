@@ -23,7 +23,7 @@ namespace RTS.Tests
         public void RosterIdsMatchTheNewNames()
         {
             CollectionAssert.AreEquivalent(new[] { "rigger", "picket", "ringrunner", "gantry" }, Factions.Compact.units.Keys);
-            CollectionAssert.AreEquivalent(new[] { "gatehouse", "bunkhouse", "muster_yard", "machine_works", "redoubt" }, Factions.Compact.buildings.Keys);
+            CollectionAssert.AreEquivalent(new[] { "gatehouse", "bunkhouse", "muster_yard", "machine_works", "redoubt", "gate_anchor" }, Factions.Compact.buildings.Keys);
             CollectionAssert.AreEquivalent(new[] { "diver", "deckhand", "scrapjack", "rambarge" }, Factions.Drift.units.Keys);
             CollectionAssert.AreEquivalent(new[] { "mooring", "berth", "slipway", "wreckyard", "gun_mast" }, Factions.Drift.buildings.Keys);
         }
@@ -53,8 +53,9 @@ namespace RTS.Tests
                     StringAssert.DoesNotContain(r, f.weapons.name + f.weapons.description + f.armor.name + f.armor.description);
                     foreach (var u in f.units.Values)
                         StringAssert.DoesNotContain(r, u.name + " " + u.description + " " + u.ability.name + " " + u.ability.description, u.id);
+                    // "Anchor" was the Gantry's old ability; the Compact's Gate Anchor (story step 3c) is why it was renamed
                     foreach (var b in f.buildings.Values)
-                        StringAssert.DoesNotContain(r, b.name + " " + b.description, b.id);
+                        StringAssert.DoesNotContain(r, (b.name + " " + b.description).Replace("Gate Anchor", ""), b.id);
                 }
             }
         }

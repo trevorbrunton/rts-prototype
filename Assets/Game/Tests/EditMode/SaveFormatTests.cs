@@ -85,9 +85,9 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void TheFormatVersionWasBumpedForTheSeamkin()
+        public void TheFormatVersionWasBumpedForMooringsAndGateAnchors()
         {
-            Assert.AreEqual(4, SaveCodec.CurrentVersion);
+            Assert.AreEqual(5, SaveCodec.CurrentVersion);
             Assert.AreEqual(2, SaveMigration.OldestReadable, "version 2 and 3 saves still load");
         }
 
@@ -160,6 +160,62 @@ namespace RTS.Tests
                 s.units[0].abilityCd = bad;
                 Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "abilityCd " + bad);
             }
+        }
+
+        [Test]
+        public void MooringAndGateStateRoundTrip()
+        {
+            var s = Sample();
+            var b = s.buildings[0];
+            b.adrift = true; b.x = 18.5f; b.z = 19.25f; b.driftX = 30f; b.driftZ = 31f; b.moorX = 28; b.moorY = 29; b.settle = 0f; b.gateCd = 2.5f;
+            s.units[0].gateLeft = 1.5f; s.units[0].gateX = 4; s.units[0].gateY = 5; s.units[0].anchorX = 6; s.units[0].anchorY = 7;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            var bb = back.buildings[0];
+            Assert.IsTrue(bb.adrift);
+            Assert.AreEqual(18.5f, bb.x, 1e-4); Assert.AreEqual(19.25f, bb.z, 1e-4);
+            Assert.AreEqual(30f, bb.driftX, 1e-4); Assert.AreEqual(31f, bb.driftZ, 1e-4);
+            Assert.AreEqual(28, bb.moorX); Assert.AreEqual(29, bb.moorY);
+            Assert.AreEqual(2.5f, bb.gateCd, 1e-4);
+            Assert.AreEqual(1.5f, back.units[0].gateLeft, 1e-4);
+            Assert.AreEqual(4, back.units[0].gateX); Assert.AreEqual(7, back.units[0].anchorY);
+            Assert.AreEqual(-1, back.units[1].gateX, "a unit not in a gate");
+            Assert.AreEqual(-1, back.units[1].anchorX);
+        }
+
+        [Test]
+        public void BrokenMooringOrGateStateIsRejectedCleanly()
+        {
+            foreach (var bad in new[] { -1f, float.PositiveInfinity })
+            {
+                var s = Sample(); s.buildings[0].settle = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out var g, out _), "settle " + bad);
+                Assert.IsNull(g);
+                s = Sample(); s.buildings[0].gateCd = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "gateCd " + bad);
+                s = Sample(); s.units[0].gateLeft = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "gateLeft " + bad);
+                s = Sample(); s.buildings[0].adrift = true; s.buildings[0].x = bad == -1f ? float.NaN : bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "adrift x " + bad);
+            }
+        }
+
+        [Test]
+        public void VersionFourSavesLoadWithEverythingMooredAndNobodyInAGate()
+        {
+            var s = Sample();
+            s.version = 4;
+            // version 4 had none of these fields; whatever a writer left there is ignored
+            s.buildings[0].adrift = true; s.buildings[0].settle = 3f; s.buildings[0].gateCd = 4f; s.buildings[0].moorX = 3;
+            s.units[0].gateLeft = 1f; s.units[0].gateX = 2; s.units[0].anchorX = 2;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual(SaveCodec.CurrentVersion, back.version);
+            Assert.IsFalse(back.buildings[0].adrift);
+            Assert.AreEqual(0f, back.buildings[0].settle);
+            Assert.AreEqual(0f, back.buildings[0].gateCd);
+            Assert.AreEqual(-1, back.buildings[0].moorX);
+            Assert.AreEqual(0f, back.units[0].gateLeft);
+            Assert.AreEqual(-1, back.units[0].gateX);
+            Assert.AreEqual(-1, back.units[0].anchorX);
         }
 
         /// <summary>A version 2 save, from before the Compact and the Drift, with the old unit and structure ids.</summary>

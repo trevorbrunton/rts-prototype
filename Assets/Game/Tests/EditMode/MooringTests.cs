@@ -1,0 +1,248 @@
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace RTS.Tests
+{
+    /// <summary>
+    /// Moorings (story step 3c), the Drift's signature: a finished Drift structure casts off, drifts as a slow hulk and
+    /// moors again somewhere else. Checked in a small edit-mode world stepped by hand.
+    /// </summary>
+    public class MooringTests
+    {
+        static FactionDef D => Factions.Drift;
+
+        [TearDown]
+        public void CleanUp()
+        {
+            if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
+            LogAssert.ignoreFailingMessages = false;
+        }
+
+        /// <summary>A 40x40 world with the Drift in slot 0 and the Compact in slot 1 (no human: no HUD or sound).</summary>
+        static World NewWorld()
+        {
+            // building units removes primitive colliders with Destroy, which Unity reports as an error outside play mode
+            LogAssert.ignoreFailingMessages = true;
+            if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
+            var w = World.Create(40, 40);
+            w.AddPlayer("Drift", Factions.Drift, Color.yellow, false);
+            w.AddPlayer("Compact", Factions.Compact, Color.blue, false);
+            return w;
+        }
+
+        static void Step(Building b, float seconds, float dt = 0.1f)
+        {
+            for (float t = 0f; t < seconds - 1e-4f; t += dt) b.Step(dt);
+        }
+
+        static bool AllBlocked(World w, Vector2Int c, int size)
+        {
+            for (int y = c.y; y < c.y + size; y++)
+                for (int x = c.x; x < c.x + size; x++)
+                    if (!w.grid.IsBlocked(x, y)) return false;
+            return true;
+        }
+        static bool AllFree(World w, Vector2Int c, int size)
+        {
+            for (int y = c.y; y < c.y + size; y++)
+                for (int x = c.x; x < c.x + size; x++)
+                    if (w.grid.IsBlocked(x, y)) return false;
+            return true;
+        }
+
+        // ---------- data ----------
+
+        [Test]
+        public void EveryDriftStructureCanCastOffAndNoOtherFactionsCan()
+        {
+            foreach (var b in D.buildings.Values) Assert.Greater(b.liftSpeed, 0f, b.id);
+            foreach (var f in new[] { Factions.Compact, Factions.Seamkin })
+                foreach (var b in f.buildings.Values) Assert.AreEqual(0f, b.liftSpeed, b.id);
+            Assert.Less(D.Building(D.hq).liftSpeed, D.WorkerDef.speed, "a slow hulk");
+            Assert.Greater(MooringTuning.SettleTime, 0f);
+        }
+
+        // ---------- cells ----------
+
+        [Test]
+        public void CastingOffFreesTheCellsAndMooringClaimsTheNewOnes()
+        {
+            var w = NewWorld();
+            var from = new Vector2Int(6, 6); var to = new Vector2Int(26, 24);
+            var m = w.SpawnBuilding(D.Building(D.hq), w.players[0], from, true);
+            Assert.IsTrue(AllBlocked(w, from, 4));
+            Assert.IsTrue(m.Working);
+
+            Assert.IsTrue(m.CastOff(out var why), why);
+            Assert.IsTrue(m.Adrift);
+            Assert.IsFalse(m.Working);
+            Assert.IsTrue(AllFree(w, from, 4), "the old footprint is open ground again");
+            Assert.IsFalse(m.CastOff(out _), "already adrift");
+
+            Assert.IsTrue(m.MoorAt(to, out why), why);
+            for (int i = 0; i < 600 && m.Adrift; i++) m.Step(0.1f);
+            Assert.IsFalse(m.Adrift, "moored at the end of the trip");
+            Assert.AreEqual(to, m.cell);
+            Assert.IsTrue(AllBlocked(w, to, 4), "the new footprint is claimed");
+            Assert.IsTrue(AllFree(w, from, 4));
+            Assert.AreEqual(to.x + 2f, m.Center.x, 1e-3); Assert.AreEqual(to.y + 2f, m.Center.z, 1e-3);
+            Assert.IsTrue(m.Settling, "settles before it works again");
+            Assert.IsFalse(m.Working);
+            Step(m, MooringTuning.SettleTime + 0.2f);
+            Assert.IsTrue(m.Working);
+        }
+
+        [Test]
+        public void MooringStraightFromTheGroundCastsOffFirstAndMayOverlapItsOwnFootprint()
+        {
+            var w = NewWorld();
+            var m = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(10, 10), true);
+            Assert.IsTrue(m.MoorAt(new Vector2Int(11, 10), out var why), why);
+            Assert.IsTrue(m.Adrift);
+            Step(m, 20f);
+            Assert.IsFalse(m.Adrift);
+            Assert.IsTrue(AllBlocked(w, new Vector2Int(11, 10), 2));
+            Assert.IsFalse(w.grid.IsBlocked(10, 10), "the cell it left is free");
+        }
+
+        [Test]
+        public void AnInvalidSiteIsRefused()
+        {
+            var w = NewWorld();
+            var me = w.players[0];
+            var m = w.SpawnBuilding(D.Building(D.hq), me, new Vector2Int(6, 6), true);
+            w.SpawnBuilding(D.Building(D.barracks), me, new Vector2Int(20, 20), true);
+            w.grid.SetRect(30, 5, 3, 3, 1);   // rocks
+
+            Assert.IsFalse(m.MoorAt(new Vector2Int(19, 19), out var why), "on another structure");
+            Assert.IsFalse(string.IsNullOrEmpty(why));
+            Assert.IsFalse(m.MoorAt(new Vector2Int(29, 4), out _), "on rocks");
+            Assert.IsFalse(m.MoorAt(new Vector2Int(37, 37), out _), "off the map edge");
+            Assert.IsFalse(m.Adrift, "a refused order doesn't cast off");
+            Assert.IsTrue(AllBlocked(w, new Vector2Int(6, 6), 4));
+        }
+
+        [Test]
+        public void ASiteTakenDuringTheTripIsRefusedOnArrival()
+        {
+            var w = NewWorld();
+            var me = w.players[0];
+            var m = w.SpawnBuilding(D.Building(D.hq), me, new Vector2Int(4, 4), true);
+            var site = new Vector2Int(28, 28);
+            Assert.IsTrue(m.MoorAt(site, out var why), why);
+            w.SpawnBuilding(D.Building(D.supply), me, new Vector2Int(29, 29), true);   // put down while it drifts
+            Step(m, 60f);
+            Assert.IsTrue(m.Adrift, "it stays adrift rather than land on top of something");
+            Assert.IsFalse(m.HasMoorSite);
+            Assert.IsTrue(w.grid.IsBlocked(29, 29), "the other structure keeps its cells");
+            Assert.IsFalse(w.grid.IsBlocked(28, 28));
+        }
+
+        [Test]
+        public void OnlyFinishedStructuresCastOff()
+        {
+            var w = NewWorld();
+            var site = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(10, 10), false);
+            Assert.IsFalse(site.CastOff(out var why));
+            Assert.IsFalse(string.IsNullOrEmpty(why));
+            var other = w.SpawnBuilding(Factions.Compact.Building(Factions.Compact.supply), w.players[1], new Vector2Int(20, 20), true);
+            Assert.IsFalse(other.CastOff(out _), "the Compact's structures don't lift");
+        }
+
+        [Test]
+        public void AHulkDiesWithoutTouchingTheGridUnderIt()
+        {
+            var w = NewWorld();
+            var m = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(10, 10), true);
+            Assert.IsTrue(m.CastOff(out _));
+            m.DriftTo(new Vector3(21f, 0, 21f));
+            Step(m, 20f);
+            w.grid.SetRect(20, 20, 2, 2, 1);   // rocks under where it hovers
+            m.TakeDamage(9999f, null);
+            Assert.IsFalse(m.alive);
+            Assert.IsTrue(w.grid.IsBlocked(20, 20), "terrain under a hulk stays terrain");
+        }
+
+        // ---------- what stops while adrift ----------
+
+        [Test]
+        public void NoProductionSupplyOrDropOffWhileAdriftAndTheQueueResumes()
+        {
+            var w = NewWorld();
+            var me = w.players[0];
+            me.ore = 1000;
+            var m = w.SpawnBuilding(D.Building(D.hq), me, new Vector2Int(6, 6), true);
+            w.RecountSupply();
+            Assert.AreEqual(D.Building(D.hq).supplyProvided, me.supplyCap);
+            Assert.IsTrue(m.Enqueue(D.WorkerDef, out var why), why);
+            Step(m, 2f);
+            float timer = m.prodTimer;
+            Assert.Greater(timer, 0f);
+
+            Assert.IsTrue(m.CastOff(out why), why);
+            Assert.IsFalse(m.CanTrain(D.WorkerDef, out why), "no new units while adrift");
+            Assert.IsFalse(string.IsNullOrEmpty(why));
+            Step(m, D.WorkerDef.buildTime + 2f);
+            Assert.AreEqual(0, w.units.Count, "the queue is paused");
+            Assert.AreEqual(1, m.queue.Count);
+            Assert.AreEqual(timer, m.prodTimer, 1e-4);
+            w.RecountSupply();
+            Assert.AreEqual(0, me.supplyCap, "no supply while adrift");
+            Assert.IsNull(w.FindNearestDropOff(me, m.Center), "workers can't unload into a hulk");
+            Assert.AreSame(m, w.MainBase(me), "it is still the main base");
+
+            Assert.IsTrue(m.MoorAt(new Vector2Int(20, 20), out why), why);
+            Step(m, 40f);
+            Assert.IsFalse(m.Adrift);
+            Assert.AreEqual(1, w.units.Count, "the queue picks up where it stopped once settled");
+            Assert.AreEqual(0, m.queue.Count);
+            Assert.AreSame(m, w.FindNearestDropOff(me, m.Center));
+        }
+
+        [Test]
+        public void AGunMastHoldsFireWhileAdrift()
+        {
+            var w = NewWorld();
+            var mast = w.SpawnBuilding(D.Building(D.turret), w.players[0], new Vector2Int(10, 10), true);
+            var foe = w.SpawnUnit(Factions.Compact.Unit("picket"), w.players[1], new Vector3(14f, 0, 11f));
+            foe.HoldPosition();
+            Assert.IsTrue(mast.CastOff(out var why), why);
+            w.RefreshVisionNow();
+            float hp = foe.hp;
+            Step(mast, 5f);
+            Assert.AreEqual(hp, foe.hp, 1e-4, "no turret fire while adrift");
+            Assert.IsTrue(w.IsValidTarget(foe, mast), "a hulk can still be shot");
+        }
+
+        [Test]
+        public void ADriftingHulkIsSeenWhereItIsNow()
+        {
+            var w = NewWorld();
+            var m = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(5, 5), true);
+            var watcher = w.SpawnUnit(Factions.Compact.Unit("picket"), w.players[1], new Vector3(30f, 0, 30f));
+            watcher.HoldPosition();
+            Assert.IsTrue(m.CastOff(out _));
+            m.DriftTo(new Vector3(30f, 0, 26f));
+            Step(m, 40f);
+            w.RefreshVisionNow();
+            Assert.Less(Unit.Dist2D(m.Center, new Vector3(30f, 0, 26f)), 0.2f, "it drifted to the point");
+            Assert.IsTrue(w.CanSee(w.players[1], m), "seen where it hovers");
+            Assert.IsTrue(w.VisionOf(w.players[0]).IsVisible(new Vector3(30f, 0, 26f)), "it sees from where it is");
+            Assert.IsFalse(w.VisionOf(w.players[0]).IsVisible(new Vector3(6f, 0, 6f)), "and no longer from where it was");
+        }
+
+        // ---------- the computer ----------
+
+        [Test]
+        public void TheComputerRelocatesAnOverrunMooringInsteadOfEvacuatingAWorker()
+        {
+            Assert.IsTrue(BaseRecovery.RelocateNow(true, true, false, true, 999f, 0f));
+            Assert.IsFalse(BaseRecovery.RelocateNow(false, true, false, true, 999f, 0f), "a base that can't lift evacuates a worker instead");
+            Assert.IsFalse(BaseRecovery.RelocateNow(true, false, false, true, 999f, 0f), "not overrun");
+            Assert.IsFalse(BaseRecovery.RelocateNow(true, true, true, true, 999f, 0f), "already moving");
+            Assert.IsFalse(BaseRecovery.RelocateNow(true, true, false, false, 999f, 0f), "nowhere to go");
+            Assert.IsFalse(BaseRecovery.RelocateNow(true, true, false, true, 30f, 0f), "not again so soon after the last move");
+        }
+    }
+}

@@ -203,6 +203,96 @@ namespace RTS.Tests
             Assert.That(back.PhaseTarget.x, Is.InRange(0f, 40f)); Assert.That(back.PhaseTarget.z, Is.InRange(0f, 40f));
         }
 
+        static World DriftWorld()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
+            var w = World.Create(40, 40);
+            w.AddPlayer("A", Factions.Drift, Color.yellow, true);
+            w.AddPlayer("B", Factions.Compact, Color.blue, false);
+            return w;
+        }
+
+        [Test]
+        public void ALiftedStructureIsSavedAdriftAndComesBackAdrift()
+        {
+            var w = DriftWorld();
+            var me = w.players[0]; var f = me.faction;
+            me.ore = 500;
+            var hq = w.SpawnBuilding(f.Building(f.hq), me, new Vector2Int(4, 4), true);
+            w.RecountSupply();
+            Assert.IsTrue(hq.Enqueue(f.WorkerDef, out var why), why);
+            hq.prodTimer = 3f;
+            Assert.IsTrue(hq.MoorAt(new Vector2Int(26, 24), out why), why);
+            for (int i = 0; i < 40; i++) hq.Step(0.1f);   // part of the way
+            var at = hq.Center;
+            Assert.IsTrue(hq.Adrift);
+            var berth = w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(10, 30), true);
+            Assert.IsTrue(berth.MoorAt(new Vector2Int(11, 30), out why), why);
+            for (int i = 0; i < 30 && berth.Adrift; i++) berth.Step(0.1f);
+            Assert.IsTrue(berth.Settling, "the second one has moored and is settling");
+            float settle = berth.SettleLeft;
+            var save = RoundTrip(w);
+
+            var w2 = DriftWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
+            var back = w2.buildings.Find(b => b.def.id == f.hq);
+            Assert.IsTrue(back.Adrift);
+            Assert.AreEqual(at.x, back.Center.x, 1e-3); Assert.AreEqual(at.z, back.Center.z, 1e-3);
+            Assert.IsTrue(back.HasMoorSite);
+            Assert.AreEqual(new Vector2Int(26, 24), back.MoorSite);
+            Assert.AreEqual(1, back.queue.Count, "the paused queue is kept");
+            Assert.AreEqual(3f, back.prodTimer, 1e-3);
+            Assert.IsFalse(w2.grid.IsBlocked(5, 5), "the old footprint stays open");
+            for (int y = 0; y < 40; y++)
+                for (int x = 0; x < 40; x++)
+                    Assert.IsFalse(w2.grid.Kind(x, y) == 2 && Unit.Dist2D(new Vector3(x + 0.5f, 0, y + 0.5f), back.Center) < 1.5f, "a hulk claims no cells");
+            var b2 = w2.buildings.Find(b => b.def.id == f.supply);
+            Assert.IsFalse(b2.Adrift);
+            Assert.IsTrue(b2.Settling);
+            Assert.AreEqual(settle, b2.SettleLeft, 1e-3);
+            Assert.AreEqual(new Vector2Int(11, 30), b2.cell);
+
+            for (int i = 0; i < 400 && back.Adrift; i++) back.Step(0.1f);
+            Assert.IsFalse(back.Adrift, "it carries on and moors where it was going");
+            Assert.AreEqual(new Vector2Int(26, 24), back.cell);
+            Assert.IsTrue(w2.grid.IsBlocked(27, 25));
+        }
+
+        [Test]
+        public void AUnitInAGateAndAnAnchorsCooldownAreSaved()
+        {
+            var w = NewWorld();
+            var me = w.players[0]; var f = me.faction;
+            var gate = f.Building(f.gate);
+            var a = w.SpawnBuilding(gate, me, new Vector2Int(5, 5), true);
+            var b = w.SpawnBuilding(gate, me, new Vector2Int(30, 30), true);
+            var rider = w.SpawnUnit(f.Unit("picket"), me, new Vector3(8f, 0, 6f));
+            var walker = w.SpawnUnit(f.Unit("picket"), me, new Vector3(15f, 0, 15f));
+            Assert.IsTrue(a.TryAccept(rider, out var why), why);
+            walker.Transit(b);
+            rider.Step(0.5f);
+            float left = rider.GateTimeLeft, cd = a.GateCooldownLeft;
+            var save = RoundTrip(w);
+
+            var w2 = NewWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
+            var a2 = w2.buildings.Find(x => x.cell == new Vector2Int(5, 5));
+            var b2 = w2.buildings.Find(x => x.cell == new Vector2Int(30, 30));
+            Assert.AreEqual(cd, a2.GateCooldownLeft, 1e-3);
+            var r2 = w2.units.Find(u => u.InGate);
+            Assert.IsNotNull(r2, "the rider is still in the gate");
+            Assert.AreEqual(left, r2.GateTimeLeft, 1e-3);
+            Assert.AreSame(b2, r2.GateDestination);
+            Assert.IsFalse(r2.Targetable);
+            var walker2 = w2.units.Find(u => !u.InGate);
+            Assert.AreEqual(OrderType.Transit, walker2.order);
+            Assert.AreSame(b2, walker2.TransitAnchor);
+            r2.Step(left + 0.1f);
+            Assert.IsFalse(r2.InGate);
+            Assert.Less(b2.EdgeDistance(r2.Pos), 3f, "it comes out at the other anchor");
+        }
+
         [Test]
         public void OrderNamesAreWrittenNotNumbers()
         {

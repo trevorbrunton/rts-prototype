@@ -20,6 +20,28 @@ namespace RTS
     {
         public static string Cost(int ore, int flux) => flux > 0 ? ore + " ore  " + flux + " flux" : ore + " ore";
 
+        /// <summary>Structure slots on the worker card (it also holds Attack, Stop and the worker's ability).</summary>
+        public const int BuildSlots = 5;
+
+        /// <summary>
+        /// The structures on one page of the worker card. A menu of up to BuildSlots fits whole (<paramref name="paged"/>
+        /// false). A longer one is split into pages of BuildSlots - 1, the last slot turning the page; pages wrap round.
+        /// </summary>
+        public static List<string> BuildMenuPage(IReadOnlyList<string> menu, int page, out bool paged)
+        {
+            var list = new List<string>();
+            paged = menu.Count > BuildSlots;
+            if (!paged) { list.AddRange(menu); return list; }
+            int per = BuildSlots - 1, pages = (menu.Count + per - 1) / per;
+            int p = ((page % pages) + pages) % pages;
+            for (int i = p * per; i < menu.Count && i < (p + 1) * per; i++) list.Add(menu[i]);
+            return list;
+        }
+
+        /// <summary>The worker card's build menu page (More turns it).</summary>
+        public static int BuildPage;
+        public const string MorePagesHotkey = "B";
+
         public static KeyCode ParseKey(string s)
         {
             try { return (KeyCode)System.Enum.Parse(typeof(KeyCode), s); }
@@ -55,9 +77,17 @@ namespace RTS
                     list.Add(AbilityButton(a, units, input));
                 }
 
+                // Gate Anchors: send the selection through once a pair is linked (workers right-click an anchor instead:
+                // their card is full)
+                if (!allWorkers && me.faction.gate != null && LinkedAnchor(me) != null)
+                    list.Add(new CommandButton { label = "Transit", sub = "Gate Anchor", key = ParseKey(GateTuning.TransitHotkey), tooltip = "Walk to the nearest Gate Anchor and come out at the other one " + GateTuning.TransitDelay + "s later. Each unit recharges the anchor for " + GateTuning.CooldownPerSupply + "s per supply.", action = TransitSelected });
+
                 if (allWorkers)
                 {
-                    foreach (var id in me.faction.buildMenu)
+                    var page = BuildMenuPage(me.faction.buildMenu, BuildPage, out bool paged);
+                    if (paged)
+                        list.Add(new CommandButton { label = "More", sub = "structures", key = ParseKey(MorePagesHotkey), tooltip = "Show the other structures", action = () => BuildPage++ });
+                    foreach (var id in page)
                     {
                         var def = me.faction.Building(id);
                         var btn = new CommandButton { label = def.name, sub = Cost(def.ore, def.flux), key = ParseKey(def.hotkey), tooltip = def.description, building = def };
@@ -79,6 +109,14 @@ namespace RTS
                 {
                     list.Add(new CommandButton { label = "Cancel", sub = "refund 75%", key = KeyCode.C, tooltip = "Cancel construction", action = () => { foreach (var b in InputController.OwnSelectedBuildings()) b.CancelConstruction(); } });
                     return list;
+                }
+                // Moorings: cast off where it stands, or (adrift) pick open ground to moor on
+                if (first.CanLift)
+                {
+                    if (first.Adrift)
+                        list.Add(new CommandButton { label = "Moor", sub = "pick ground", key = ParseKey(MooringTuning.MoorHotkey), tooltip = "Choose open ground to moor on. It settles for " + MooringTuning.SettleTime + "s before it works again. Right-click moves it.", active = input.mode == InputController.Mode.Placing && input.mooring == first, action = () => input.BeginMooring(first) });
+                    else
+                        list.Add(new CommandButton { label = "Cast Off", sub = first.Settling ? "settling" : "lift off", key = ParseKey(MooringTuning.CastOffHotkey), tooltip = "Lift off and drift: no training, supply, cargo or fire until it moors again. Queues pause.", action = CastOffSelected });
                 }
                 foreach (var tid in first.def.trains)
                 {
@@ -177,6 +215,40 @@ namespace RTS
                     if (b.CanResearch(t, out _)) { b.TryResearch(t, out _); return; }
             };
             return btn;
+        }
+
+        /// <summary>One of the player's anchors that is linked to the other, or null.</summary>
+        static Building LinkedAnchor(Player me)
+        {
+            foreach (var b in World.I.buildings)
+                if (b.owner == me && b.alive && b.IsGate && b.GatePartner != null) return b;
+            return null;
+        }
+
+        /// <summary>Sends every selected unit to its nearest linked anchor.</summary>
+        static void TransitSelected()
+        {
+            var me = World.I.local;
+            int sent = 0;
+            foreach (var u in InputController.OwnSelectedUnits())
+            {
+                Building best = null; float bestD = float.MaxValue;
+                foreach (var b in World.I.buildings)
+                {
+                    if (b.owner != me || !b.alive || !b.IsGate || b.GatePartner == null) continue;
+                    float d = Unit.Dist2D(u.Pos, b.Center);
+                    if (d < bestD) { bestD = d; best = b; }
+                }
+                if (best != null) { u.Transit(best); sent++; }
+            }
+            if (sent == 0) HUD.Message("Needs two finished Gate Anchors");
+        }
+
+        static void CastOffSelected()
+        {
+            string why = null;
+            foreach (var b in InputController.OwnSelectedBuildings())
+                if (b.CanLift && !b.Adrift && !b.CastOff(out why)) HUD.Message(why);
         }
 
         /// <summary>Queues one unit at the least busy selected building that can make it.</summary>

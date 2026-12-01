@@ -45,7 +45,8 @@ namespace RTS
         public float PhaseTimeLeft => phased ? phaseLeft : 0f;
         /// <summary>Where a phased unit re-emerges.</summary>
         public Vector3 PhaseTarget => phaseTo;
-        public override bool Targetable => !phased;
+        /// <summary>False in the Seam (Phasing) or inside a Gate Anchor on the way to the other one.</summary>
+        public override bool Targetable => !phased && !inGate;
         /// <summary>Standing in one of its owner's resonance fields (the Seamkin trait; always false for the others).</summary>
         public bool InField => inField;
         /// <summary>Current attack range (longer while anchored).</summary>
@@ -62,14 +63,14 @@ namespace RTS
             if (!alive) { reason = "Dead"; return false; }
             reason = AbilityRules.CheckUse(Ability, abilityCd, owner.flux, hp);
             if (reason == null && stunTimer > 0f) reason = "Stunned";
-            if (reason == null && (leaping || phased)) reason = "Busy";
+            if (reason == null && (leaping || phased || inGate)) reason = "Busy";
             return reason == null;
         }
 
         public bool CanUseAbility() => AbilityReady;
 
         /// <summary>Whether the ability can be used now, checked with numbers only (no reason text). Cheap enough for every frame.</summary>
-        public bool AbilityReady => alive && owner != null && AbilityRules.IsReady(Ability, abilityCd, owner.flux, hp) && stunTimer <= 0f && !leaping && !phased;
+        public bool AbilityReady => alive && owner != null && AbilityRules.IsReady(Ability, abilityCd, owner.flux, hp) && stunTimer <= 0f && !leaping && !phased && !inGate;
 
         public bool CanUseAbilityOn(Entity t, out string reason)
         {
@@ -243,7 +244,7 @@ namespace RTS
 
         public void ApplyStun(float seconds)
         {
-            if (phased) return;
+            if (phased || inGate) return;
             stunTimer = Mathf.Max(stunTimer, seconds);
             moving = false;
         }
@@ -349,6 +350,8 @@ namespace RTS
 
             // in the Seam: no attacks and no orders until it re-emerges (orders given meanwhile wait)
             if (phased) { TickPhase(dt); return true; }
+            // inside a Gate Anchor: likewise out of reach and waiting to come out at the other end
+            if (inGate) { TickGate(dt); return true; }
 
             // a stun lands even mid-leap: the leap stops where it is, without the pounce hit
             if (leaping && stunTimer > 0f) { leaping = false; leapTarget = null; moving = false; }

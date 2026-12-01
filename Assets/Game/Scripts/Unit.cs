@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace RTS
 {
-    public enum OrderType { Idle, Move, AttackMove, Attack, Gather, ReturnCargo, Build, Hold, Ability }
+    public enum OrderType { Idle, Move, AttackMove, Attack, Gather, ReturnCargo, Build, Hold, Ability, Transit }
 
     public partial class Unit : Entity
     {
@@ -97,7 +97,7 @@ namespace RTS
 
         void ClearOrder()
         {
-            target = null; buildTarget = null; path = null; mineTimer = 0f; moving = false; abilityTarget = null;
+            target = null; buildTarget = null; path = null; mineTimer = 0f; moving = false; abilityTarget = null; transitAnchor = null;
         }
 
         public void Stop() { ClearOrder(); gatherNode = null; order = OrderType.Idle; }
@@ -195,6 +195,7 @@ namespace RTS
                 case OrderType.ReturnCargo: UpdateReturn(dt); break;
                 case OrderType.Build: UpdateBuild(dt); break;
                 case OrderType.Ability: UpdateAbilityApproach(dt); break;
+                case OrderType.Transit: UpdateTransit(dt); break;
             }
 
             CheckStuck(dt);
@@ -330,7 +331,13 @@ namespace RTS
         {
             if (carry <= 0) { order = gatherNode != null ? OrderType.Gather : OrderType.Idle; return; }
             var drop = World.I.FindNearestDropOff(owner, Pos);
-            if (drop == null) { order = OrderType.Idle; moving = false; return; }
+            if (drop == null)
+            {
+                // the base is adrift (Moorings): wait with the cargo until it moors again
+                moving = false; path = null;
+                if (!World.I.HasDropOffAdrift(owner)) order = OrderType.Idle;
+                return;
+            }
             float d = drop.EdgeDistance(Pos) - radius;
             if (d <= 0.6f)
             {

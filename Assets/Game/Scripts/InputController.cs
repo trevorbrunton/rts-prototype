@@ -16,6 +16,8 @@ namespace RTS
         public Mode mode = Mode.Normal;
         public BuildingDef placingDef;
         public AbilityDef targetingAbility;   // the ability waiting for a target in Mode.AbilityTarget
+        /// <summary>Moorings: the hulk being placed in Mode.Placing (null when placing a new structure).</summary>
+        public Building mooring;
         public bool boxArmed;          // touch: the next drag draws a selection box
         public bool setGroupArmed;     // touch: the next group button assigns instead of recalls
         public readonly List<Entity>[] groups = { new List<Entity>(), new List<Entity>(), new List<Entity>(), new List<Entity>(), new List<Entity>() };
@@ -84,7 +86,7 @@ namespace RTS
                 W.selection.Add(e);
                 e.SetSelected(true);
             }
-            if (mode == Mode.Placing && !W.selection.Exists(x => x is Unit u && u.IsWorker)) CancelMode();
+            if (mode == Mode.Placing && (mooring != null ? !W.selection.Contains(mooring) : !W.selection.Exists(x => x is Unit u && u.IsWorker))) CancelMode();
             CancelAbilityTargetIfNoCaster();
         }
 
@@ -275,7 +277,9 @@ namespace RTS
                 bool doubleTap = Time.unscaledTime - lastTapTime < 0.35f && lastTapEntity != null && SameType(lastTapEntity, e);
                 lastTapTime = Time.unscaledTime; lastTapEntity = e;
                 // tapping an unfinished building or a base with workers selected gives an order instead
-                if (haveOwn && e is Building b && OwnSelectedUnits().Exists(u => u.IsWorker) && (!b.complete || b.def.dropOff) && !W.selection.Contains(e))
+                if (haveOwn && e is Building b && !W.selection.Contains(e) &&
+                    (OwnSelectedUnits().Exists(u => u.IsWorker) && (!b.complete || b.def.dropOff) ||
+                     b.IsGate && b.GatePartner != null && OwnSelectedUnits().Count > 0))   // tapping a linked Gate Anchor sends units through
                 {
                     SmartCommand(pos);
                     return;
@@ -448,6 +452,15 @@ namespace RTS
             if (!keep) CancelMode();
         }
 
+        /// <summary>Moorings: places the outline of a hulk to choose where it moors (same controls as placing a structure).</summary>
+        public void BeginMooring(Building b)
+        {
+            if (b == null || !b.Adrift) return;
+            BeginPlacement(b.def);
+            mooring = b;
+            HUD.Message((Touch ? "Drag or tap" : "Left-click") + " open ground to moor the " + b.def.name);
+        }
+
         public void BeginPlacement(BuildingDef def)
         {
             CancelMode();
@@ -475,6 +488,7 @@ namespace RTS
         {
             mode = Mode.Normal;
             placingDef = null;
+            mooring = null;
             targetingAbility = null;
             if (ghost != null) ghost.SetActive(false);
         }
@@ -490,7 +504,8 @@ namespace RTS
         {
             if (mode != Mode.Placing || placingDef == null || ghost == null) return;
             if (!Touch) SetGhostFromScreen(Input.mousePosition);
-            ghostValid = W.CanPlace(placingDef, ghostCell, W.local, out _);
+            if (mooring != null && (!mooring.alive || !mooring.Adrift)) { CancelMode(); return; }
+            ghostValid = mooring != null ? W.CanLand(mooring, ghostCell, out _) : W.CanPlace(placingDef, ghostCell, W.local, out _);
             int s = placingDef.size;
             ghost.transform.position = new Vector3(ghostCell.x + s * 0.5f, 0.3f, ghostCell.y + s * 0.5f);
             ghostRend.sharedMaterial = Visuals.Unlit(ghostValid ? new Color(0.2f, 1f, 0.4f, 0.45f) : new Color(1f, 0.2f, 0.2f, 0.45f));
@@ -499,6 +514,13 @@ namespace RTS
         public void TryPlace(bool keepPlacing)
         {
             if (placingDef == null) return;
+            if (mooring != null)
+            {
+                if (!mooring.MoorAt(ghostCell, out var why)) { HUD.Message("Can't moor there: " + why); Audio.UI(Sfx.Error); return; }
+                Effect.Marker(new Vector3(ghostCell.x + placingDef.size * 0.5f, 0, ghostCell.y + placingDef.size * 0.5f), new Color(0.3f, 1f, 0.4f));
+                CancelMode();
+                return;
+            }
             var workers = OwnSelectedUnits().FindAll(u => u.IsWorker);
             if (workers.Count == 0) { HUD.Message("Select a worker first"); CancelMode(); return; }
             Vector3 site = new Vector3(ghostCell.x + placingDef.size * 0.5f, 0, ghostCell.y + placingDef.size * 0.5f);
@@ -529,7 +551,11 @@ namespace RTS
             var units = OwnSelectedUnits();
             if (units.Count == 0)
             {
-                foreach (var b in OwnSelectedBuildings()) if (b.def.trains.Count > 0) b.SetRally(g, null);
+                foreach (var b in OwnSelectedBuildings())
+                {
+                    if (b.Adrift) b.DriftTo(g);   // Moorings: a hulk moves like a unit
+                    else if (b.def.trains.Count > 0) b.SetRally(g, null);
+                }
                 return;
             }
             var targets = FormationPoints(g, units.Count);
@@ -551,9 +577,14 @@ namespace RTS
             if (units.Count == 0)
             {
                 var bs = OwnSelectedBuildings();
-                bool any = false;
-                foreach (var b in bs) if (b.def.trains.Count > 0) { b.SetRally(node != null ? node.Pos : ground, node); any = true; }
-                if (any) { Effect.Marker(node != null ? node.Pos : ground, new Color(0.3f, 1f, 0.4f)); HUD.Message("Rally point set"); }
+                bool any = false, drift = false;
+                foreach (var b in bs)
+                {
+                    if (b.Adrift) { b.DriftTo(ground); drift = true; }   // Moorings: a hulk moves like a unit
+                    else if (b.def.trains.Count > 0) { b.SetRally(node != null ? node.Pos : ground, node); any = true; }
+                }
+                if (drift) Effect.Marker(ground, new Color(0.3f, 1f, 0.4f));
+                else if (any) { Effect.Marker(node != null ? node.Pos : ground, new Color(0.3f, 1f, 0.4f)); HUD.Message("Rally point set"); }
                 return;
             }
 
@@ -573,6 +604,13 @@ namespace RTS
             }
             if (e is Building own && own.owner == W.local)
             {
+                // Gate Anchors: right-clicking a linked anchor sends the selection through it
+                if (own.IsGate && own.GatePartner != null)
+                {
+                    foreach (var u in units) u.Transit(own);
+                    Effect.Marker(own.Center, new Color(0.4f, 0.9f, 1f));
+                    return;
+                }
                 bool handled = false;
                 foreach (var u in units)
                 {

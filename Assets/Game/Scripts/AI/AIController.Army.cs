@@ -80,9 +80,36 @@ namespace RTS
                 ClearAttackers();
                 plans.Recall();
             }
+            ReinforceThroughGate();
             foreach (var u in home)
                 if (u.IsIdle || u.order == OrderType.Move || u.order == OrderType.AttackMove && u.target == null && Unit.Dist2D(u.destination, threatAt) > 10f)
                     u.AttackMoveTo(threatAt);
+        }
+
+        /// <summary>
+        /// Gate Anchors: with a linked pair and the fight near one of them, units far from it go in at the other anchor
+        /// when that saves a long walk (GatePlanner). Once out they are idle, and Defend sends them at the threat.
+        /// </summary>
+        void ReinforceThroughGate()
+        {
+            if (f.gate == null) return;
+            Building entry = null, exit = null;
+            foreach (var b in myBuildings)
+            {
+                if (!b.IsGate || !b.Working || b.GatePartner == null) continue;
+                exit = b; entry = b.GatePartner;
+                break;
+            }
+            if (exit == null) return;
+            if (Unit.Dist2D(entry.Center, threatAt) < Unit.Dist2D(exit.Center, threatAt)) (entry, exit) = (exit, entry);
+            if (Unit.Dist2D(exit.Center, threatAt) > 18f) return;   // the fight isn't at an anchor
+            foreach (var u in home)
+            {
+                if (u.order == OrderType.Transit || u.InGate) continue;
+                float walk = Unit.Dist2D(u.Pos, threatAt);
+                float via = Unit.Dist2D(u.Pos, entry.Center) + Unit.Dist2D(exit.Center, threatAt);
+                if (GatePlanner.ShouldTransit(walk, via)) { u.Transit(entry); stats.transits++; }
+            }
         }
 
         void AttackTick()

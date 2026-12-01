@@ -26,6 +26,11 @@ namespace RTS
         public float phaseLeft, phaseX, phaseZ;
         /// <summary>Seconds until its ability is ready again. Version 4; older saves load ready.</summary>
         public float abilityCd;
+        /// <summary>Seconds left in a Gate Anchor (0: not in one) and the cell of the anchor it comes out of (-1: none). Version 5.</summary>
+        public float gateLeft;
+        public int gateX = -1, gateY = -1;
+        /// <summary>The cell of the anchor a Transit order walks to (-1: none). Version 5.</summary>
+        public int anchorX = -1, anchorY = -1;
     }
 
     [Serializable]
@@ -38,6 +43,15 @@ namespace RTS
         public float rallyX, rallyZ;
         public int rallyNodeX = -1, rallyNodeY = -1;
         public List<string> queue = new List<string>();
+        /// <summary>Cast off (Moorings): where it hovers (x, z: its centre), where it is drifting to, and the cell it
+        /// will moor on (-1: none). Version 5.</summary>
+        public bool adrift;
+        public float x, z, driftX, driftZ;
+        public int moorX = -1, moorY = -1;
+        /// <summary>Seconds of settling left after mooring. Version 5.</summary>
+        public float settle;
+        /// <summary>Seconds until a Gate Anchor takes the next unit. Version 5.</summary>
+        public float gateCd;
     }
 
     [Serializable] public class ResourceSave { public int type, cellX, cellY, amount; public bool seen; }
@@ -70,8 +84,9 @@ namespace RTS
     public static class SaveCodec
     {
         /// <summary>Bump when the format changes in a way older code can't read. Saves of any other version are refused, not guessed at.</summary>
-        public const int CurrentVersion = 4;   // 2: mission, objectives and orders by name; 3: the Compact and the Drift ids (SaveMigration);
-                                               // 4: three factions (the enemy's faction is saved), phase and recharge state per unit
+        public const int CurrentVersion = 5;   // 2: mission, objectives and orders by name; 3: the Compact and the Drift ids (SaveMigration);
+                                               // 4: three factions (the enemy's faction is saved), phase and recharge state per unit;
+                                               // 5: Moorings (structures adrift or settling) and Gate Anchors (recharge, units in a gate or heading for one)
 
         public static string ToJson(SaveGame s) => JsonUtility.ToJson(s);
 
@@ -115,11 +130,14 @@ namespace RTS
                 if (u == null || string.IsNullOrEmpty(u.def) || u.owner < 0 || u.owner >= s.players.Count) return "The save has a unit with a bad owner or type.";
                 if (!Finite(u.phaseLeft) || u.phaseLeft < 0f || !Finite(u.phaseX) || !Finite(u.phaseZ) || !Finite(u.abilityCd) || u.abilityCd < 0f)
                     return "The save has a unit with a bad ability state.";
+                if (!Finite(u.gateLeft) || u.gateLeft < 0f) return "The save has a unit with a bad gate state.";
             }
             foreach (var b in s.buildings)
             {
                 if (b == null || string.IsNullOrEmpty(b.def) || b.owner < 0 || b.owner >= s.players.Count) return "The save has a structure with a bad owner or type.";
                 b.queue ??= new List<string>();
+                if (!Finite(b.settle) || b.settle < 0f || !Finite(b.gateCd) || b.gateCd < 0f) return "The save has a structure with a bad mooring or gate state.";
+                if (b.adrift && (!Finite(b.x) || !Finite(b.z) || !Finite(b.driftX) || !Finite(b.driftZ))) return "The save has a structure adrift at a bad position.";
             }
             foreach (var r in s.resources) if (r == null || r.amount < 0) return "The save has a bad resource node.";
             return null;
@@ -172,6 +190,13 @@ namespace RTS
                 s.enemyFactionIndex = 1 - s.factionIndex;
                 foreach (var u in s.units) { u.phaseLeft = 0f; u.abilityCd = 0f; }
                 s.version = 4;
+            }
+            if (s.version == 4)
+            {
+                // before Moorings and Gate Anchors: everything stood moored and settled, and nobody was in a gate
+                foreach (var b in s.buildings) { b.adrift = false; b.settle = 0f; b.gateCd = 0f; b.moorX = b.moorY = -1; }
+                foreach (var u in s.units) { u.gateLeft = 0f; u.gateX = u.gateY = -1; u.anchorX = u.anchorY = -1; }
+                s.version = 5;
             }
         }
     }
