@@ -64,6 +64,8 @@ namespace RTS
         public int moorX = -1, moorY = -1;
         /// <summary>Seconds of settling left after mooring. Version 5.</summary>
         public float settle;
+        /// <summary>It has cast off and moored somewhere new (Cold Salvage's Moorings objective). Missing (false) in older saves.</summary>
+        public bool relocated;
         /// <summary>Seconds until a Gate Anchor takes the next unit. Version 5.</summary>
         public float gateCd;
     }

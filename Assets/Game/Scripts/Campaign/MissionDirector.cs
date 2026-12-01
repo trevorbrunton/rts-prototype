@@ -27,6 +27,18 @@ namespace RTS
         /// <summary>Who stands on the core platform: 1 player only, -1 enemy only, 2 contested, 0 nobody.</summary>
         public int coreHolder;
 
+        /// <summary>Cold Salvage's Moorings objective: one of <paramref name="me"/>'s structures that cast off and has moored by the wrecks.</summary>
+        public static bool MooredBy(Building b, Player me) =>
+            b != null && b.alive && b.owner == me && b.complete && b.CanLift && !b.Adrift && b.Relocated &&
+            Unit.Dist2D(b.Center, Scenarios.WreckMoorSite) <= Scenarios.MoorRadius;
+
+        /// <summary>The gate's lattice glow (0 dark, 1 lit) at <paramref name="frac"/> of the charge: a relit gate brightens, one sung closed dims.</summary>
+        public static float GateGlow(bool closes, float frac)
+        {
+            frac = Mathf.Clamp01(frac);
+            return closes ? 0.6f * (1f - frac) : 0.1f + 0.9f * frac;
+        }
+
         public bool Won { get; private set; }
         public bool Lost { get; private set; }
         public string Detail { get; private set; } = "";
@@ -36,7 +48,8 @@ namespace RTS
         public MissionDirector(GameManager gm, World w, int index, GateProp gate)
         {
             this.gm = gm; this.w = w; this.index = index; this.gate = gate;
-            def = CampaignDefs.Missions[index];
+            // the text for the enemy this match really has (an old chapter 1 save is rebuilt against the Drift)
+            def = CampaignDefs.MissionFor(index, gm.enemy != null ? gm.enemy.faction.id : null);
             tracker = new ObjectiveTracker(def.objectives);
             hasCore = def.objectives.Exists(o => o.id == "capture" || o.id == "charge");
             if (Target("charge") > 0) ChargeTime = Target("charge");
@@ -106,7 +119,7 @@ namespace RTS
             coreHolder = mine > 0 && theirs == 0 ? 1 : theirs > 0 && mine == 0 ? -1 : mine > 0 ? 2 : 0;
             if (tracker.StateOf("charge") == ObjectiveState.Active && coreHolder == 1) charge = Mathf.Min(ChargeTime, charge + dt);
             gate?.SetHolder(coreHolder == 1 ? 1 : coreHolder == -1 ? -1 : 0);
-            gate?.SetCharge(0.1f + 0.9f * charge / ChargeTime);
+            gate?.SetCharge(GateGlow(def.gateCloses, charge / ChargeTime));
         }
 
         /// <summary>
@@ -164,9 +177,9 @@ namespace RTS
                 case "fast": return tracker.StateOf("charge") == ObjectiveState.Done;
                 // Gate Anchors: a finished, linked pair; then one of ours inside it on the way through
                 case "anchors": return w.buildings.Exists(b => b.alive && b.owner == me && b.IsGate && b.GatePartner != null);
-                case "transit": return w.units.Exists(u => u.alive && u.owner == me && u.InGate);
+                case "transit": return w.units.Exists(u => u.alive && u.owner == me && !u.IsWorker && u.InGate);
                 // Moorings: one of our structures moored (not adrift) by the wreck marker
-                case "moor": return w.buildings.Exists(b => b.alive && b.owner == me && b.complete && b.CanLift && !b.Adrift && Unit.Dist2D(b.Center, Scenarios.WreckMoorSite) <= Scenarios.MoorRadius);
+                case "moor": return w.buildings.Exists(b => MooredBy(b, me));
                 case "salvage": return me.salvaged >= Target(id);
                 case "phase": return w.units.Exists(u => u.alive && u.owner == me && u.Phased);
                 // resonance fields: a finished field structure (not the main base) near the gate core
@@ -204,15 +217,18 @@ namespace RTS
                 case "waves":
                     if (gm.waves == null) return "";
                     return gm.waves.wave < gm.waves.totalWaves
-                        ? "Raid " + (gm.waves.wave + 1) + " in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s"
-                        : "Last raid: " + gm.waves.Remaining + " left";
-                case "capture": return coreHolder == 2 ? "Contested" : coreHolder == -1 ? "Held by " + gm.enemy.faction.name : "";
+                        ? "Attack " + (gm.waves.wave + 1) + " in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s"
+                        : "Last attack: " + gm.waves.Remaining + " left";
+                case "capture": return coreHolder == 2 ? "Contested" : coreHolder == -1 ? "Held by " + LowerThe(gm.enemy.faction.name) : "";
                 case "charge":
                     return Mathf.FloorToInt(100f * charge / ChargeTime) + "%" + (coreHolder == 1 ? "  charging" : coreHolder != 0 ? "  paused: contested"
                         : workersOnCore > 0 ? "  paused: workers don't hold the core" : "  paused: no soldiers on the platform");
                 default: return "";
             }
         }
+
+        /// <summary>"The Seamkin" mid-sentence: "the Seamkin".</summary>
+        static string LowerThe(string name) => name.StartsWith("The ") ? "the " + name.Substring(4) : name;
 
         static string Counter(int have, int target) => Mathf.Min(have, target) + " / " + target;
 

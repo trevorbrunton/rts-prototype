@@ -169,6 +169,25 @@ namespace RTS
         }
 
         /// <summary>
+        /// Cold Salvage's Compact camp on the wrecks to the north-east. Everything in it counts as paid for, so the Drift
+        /// strip salvage from it (scenario spawns are free and give nothing otherwise). No AI: it only defends itself.
+        /// </summary>
+        public static void SalvageCamp(World w, Player foe)
+        {
+            var tf = foe.faction;
+            var built = new System.Collections.Generic.List<Entity>
+            {
+                w.SpawnBuilding(tf.Building(tf.hq), foe, new Vector2Int(76, 76), true),
+                w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(70, 82), true),
+                w.SpawnBuilding(tf.Building(tf.supply), foe, new Vector2Int(84, 70), true),
+                w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(70, 70), true),
+            };
+            for (int i = 0; i < 5; i++) built.Add(w.SpawnUnit(Role(tf, UnitRole.Light), foe, new Vector3(68 + (i % 3) * 1.4f, 0, 66 + (i / 3) * 1.4f)));
+            for (int i = 0; i < 3; i++) built.Add(w.SpawnUnit(tf.WorkerDef, foe, new Vector3(80 + i * 1.2f, 0, 74)));
+            foreach (var e in built) e.paid = true;
+        }
+
+        /// <summary>
         /// Chapter 2 shell (the Drift): Hold the Line's ground, the Long Tally in the south-west and a Compact salvage camp
         /// on the wrecks to the north-east. No AI and no raids: the camp only defends itself.
         /// </summary>
@@ -188,14 +207,7 @@ namespace RTS
             // Pike, already out on the wrecks: a Diver there means the mooring ground has been seen (Moor needs explored ground)
             w.SpawnUnit(f.WorkerDef, me, WreckMoorSite + new Vector3(-3.5f, 0, -3.5f));
 
-            // the Compact salvage camp: no AI, it only defends itself
-            var tf = foe.faction;
-            w.SpawnBuilding(tf.Building(tf.hq), foe, new Vector2Int(76, 76), true);
-            w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(70, 82), true);
-            w.SpawnBuilding(tf.Building(tf.supply), foe, new Vector2Int(84, 70), true);
-            w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(70, 70), true);
-            for (int i = 0; i < 5; i++) w.SpawnUnit(Role(tf, UnitRole.Light), foe, new Vector3(68 + (i % 3) * 1.4f, 0, 66 + (i / 3) * 1.4f));
-            for (int i = 0; i < 3; i++) w.SpawnUnit(tf.WorkerDef, foe, new Vector3(80 + i * 1.2f, 0, 74));
+            SalvageCamp(w, foe);
             CameraRig.I.distance = 30f;
             CameraRig.I.JumpTo(hq.Center + new Vector3(8, 0, 10));
             return GateProp.Create(BeltGate, 0f, 4.5f, "Gate 12");
@@ -237,7 +249,7 @@ namespace RTS
             };
             CameraRig.I.distance = 30f;
             CameraRig.I.JumpTo(new Vector3(24, 0, 26));
-            return GateProp.Create(CoreCenter, 0.6f, CoreRadius, "Gate 3");
+            return GateProp.Create(CoreCenter, MissionDirector.GateGlow(true, 0f), CoreRadius, "Gate 3");
         }
     }
 

@@ -339,6 +339,8 @@ namespace RTS.Tests
             Assert.IsTrue(b2.Settling);
             Assert.AreEqual(settle, b2.SettleLeft, 1e-3);
             Assert.AreEqual(new Vector2Int(11, 30), b2.cell);
+            Assert.IsTrue(b2.Relocated, "it has moored somewhere new (Cold Salvage's Moorings objective)");
+            Assert.IsFalse(back.Relocated, "still on its way");
 
             for (int i = 0; i < 400 && back.Adrift; i++) back.Step(0.1f);
             Assert.IsFalse(back.Adrift, "it carries on and moors where it was going");

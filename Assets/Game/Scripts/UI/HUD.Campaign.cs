@@ -253,8 +253,7 @@ namespace RTS
                 b.SetEnabled(open);
                 b.SetOn(open && !prog.IsCompleted(i));
             }
-            string note = prog.CampaignComplete ? "Every chapter so far is complete. Replay any mission to beat your best time."
-                : prog.ChapterComplete(1) && !prog.ChapterComplete(2) ? "Chapter 1 complete. Gate 7 is lit." : "";
+            string note = CampaignDefs.ProgressNote(prog);
             if (SaveStore.ProgressNotice != null) note = "<color=#ff8a80>" + SaveStore.ProgressNotice + "</color>" + (note.Length > 0 ? "\n" + note : "");
             campaignNote.text = note;
         }

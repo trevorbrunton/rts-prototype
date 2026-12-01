@@ -117,7 +117,8 @@ namespace RTS.Tests
             Assert.IsNull(error);
             Assert.IsFalse(back.IsUnlocked(1));
         }
-            /// <summary>A campaign.json written before chapters 2 and 3 existed (three missions, version 1).</summary>
+
+        /// <summary>A campaign.json written before chapters 2 and 3 existed (three missions, version 1).</summary>
         static string OldProgress(params string[] completed)
         {
             var parts = new System.Collections.Generic.List<string>();

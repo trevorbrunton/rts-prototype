@@ -183,7 +183,8 @@ namespace RTS.Tests
             var d = new ObjectiveDef { id = "ore", text = "Gather ore", target = 100 };
             Assert.AreEqual(100, d.target);
         }
-            [Test]
+
+        [Test]
         public void RestoreCountsAnObjectiveAddedSinceTheSaveAsDoneWhenTheSaveWasPastIt()
         {
             // a save from before "b" was added to the mission: it had already reached "c", so "b" is behind it

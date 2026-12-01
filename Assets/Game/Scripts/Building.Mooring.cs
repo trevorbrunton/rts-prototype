@@ -11,7 +11,7 @@ namespace RTS
     /// </summary>
     public partial class Building
     {
-        bool adrift, hasMoorSite;
+        bool adrift, hasMoorSite, relocated;
         float settleLeft;
         Vector3 driftTo;
         Vector2Int moorSite;
@@ -28,6 +28,10 @@ namespace RTS
         public bool HasMoorSite => adrift && hasMoorSite;
         public Vector2Int MoorSite => moorSite;
         public Vector3 DriftTarget => driftTo;
+        /// <summary>It has cast off and moored somewhere new at least once (Cold Salvage's Moorings objective).</summary>
+        public bool Relocated => relocated;
+        /// <summary>Puts back a saved "has moored somewhere new" (only for a structure that can cast off).</summary>
+        public void RestoreRelocated(bool value) { if (CanLift) relocated = value; }
 
         /// <summary>Centre of a footprint whose corner cell is <paramref name="c"/>.</summary>
         Vector3 SiteCenter(Vector2Int c) => new Vector3(c.x + def.size * 0.5f, 0f, c.y + def.size * 0.5f);
@@ -73,14 +77,14 @@ namespace RTS
         /// <summary>Room (cells) a stopping point must open onto, so it isn't a pocket in the rocks.</summary>
         const int ReachRoom = 20;
 
+        /// <summary>Open now, with room around it, and on the main ground (not a sealed rock pocket, however large).</summary>
+        static bool CanStopAt(MapGrid grid, Vector2Int c) => !grid.IsBlocked(c) && grid.HasWayOut(c, ReachRoom) && grid.OnMainGround(c);
+
         /// <summary>
         /// A hulk still counts as a structure for victory, so it may only stop where melee units can get under it: its
         /// centre on open ground (not rock, not another structure) joined to the rest of the map. Returns
         /// <paramref name="p"/> (kept on the map) if that holds, else the nearest cell centre that does.
         /// </summary>
-        /// <summary>Open now, with room around it, and on the main ground (not a sealed rock pocket, however large).</summary>
-        static bool CanStopAt(MapGrid grid, Vector2Int c) => !grid.IsBlocked(c) && grid.HasWayOut(c, ReachRoom) && grid.OnMainGround(c);
-
         Vector3 Reachable(Vector3 p)
         {
             var w = World.I;
@@ -155,7 +159,7 @@ namespace RTS
             cell = moorSite;
             transform.position = SiteCenter(moorSite);
             w.grid.SetRect(cell.x, cell.y, def.size, def.size, 2);
-            adrift = false; hasMoorSite = false;
+            adrift = false; hasMoorSite = false; relocated = true;
             settleLeft = MooringTuning.SettleTime;
             UpdateModel();
             Fx.Play(FxType.Dust, Center, Color.white, def.size * 0.6f, 12);

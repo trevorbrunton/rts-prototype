@@ -100,6 +100,38 @@ namespace RTS.Tests
                     if (text != null) StringAssert.DoesNotContain(other, text, m.id);
         }
 
+        [TestCase("seamkin", "Drift")]
+        [TestCase("drift", "Seamkin")]
+        public void ChapterOneTextFollowsEitherAttacker(string attacker, string other)
+        {
+            var defs = CampaignDefs.ChapterOne(attacker);
+            Assert.AreEqual(3, defs.Count);
+            for (int i = 0; i < 3; i++)
+            {
+                var m = defs[i];
+                Assert.AreEqual(CampaignDefs.Missions[i].id, m.id, "same mission ids whoever attacks");
+                CollectionAssert.AreEqual(CampaignDefs.Missions[i].objectives.ConvertAll(o => o.id), m.objectives.ConvertAll(o => o.id), m.id + ": same objective ids");
+                Assert.AreEqual(attacker, m.enemyFaction, m.id);
+                foreach (var text in Text(m)) if (text != null) StringAssert.DoesNotContain(other, text, m.id + " (" + attacker + ")");
+            }
+        }
+
+        [Test]
+        public void AMatchGetsTheTextForTheEnemyItActuallyHas()
+        {
+            // an old chapter 1 save is rebuilt against the Drift whatever the switch says: its text must say Drift
+            foreach (var attacker in new[] { "seamkin", "drift" })
+                for (int i = 0; i < 3; i++)
+                {
+                    var m = CampaignDefs.MissionFor(i, attacker);
+                    Assert.AreEqual(attacker, m.enemyFaction);
+                    Assert.AreEqual(CampaignDefs.Missions[i].id, m.id);
+                }
+            Assert.AreSame(CampaignDefs.Missions[1], CampaignDefs.MissionFor(1, CampaignDefs.ChapterOneAttacker), "the switch's own side is the listed mission");
+            int salt = CampaignDefs.IndexOf("cold_salvage");
+            Assert.AreSame(CampaignDefs.Missions[salt], CampaignDefs.MissionFor(salt, "compact"));
+        }
+
         [Test]
         public void ChapterOneTeachesTheGateAnchor()
         {
@@ -203,6 +235,19 @@ namespace RTS.Tests
                 foreach (var word in SeamkinTests.Banned)
                     Assert.IsFalse(Regex.IsMatch(text, @"\b" + word + @"\w*", RegexOptions.IgnoreCase), "\"" + text + "\" uses \"" + word + "\"");
             }
+        }
+
+        [Test]
+        public void TheCampaignNoteNamesTheLastChapterFinished()
+        {
+            var p = CampaignProgress.New();
+            Assert.AreEqual("", CampaignDefs.ProgressNote(p));
+            for (int i = 0; i < 3; i++) p.RecordVictory(i, 100f, false);
+            StringAssert.Contains("Chapter 1 complete", CampaignDefs.ProgressNote(p));
+            p.RecordVictory(CampaignDefs.IndexOf("cold_salvage"), 100f, false);
+            StringAssert.Contains("Chapter 2 complete", CampaignDefs.ProgressNote(p), "chapters 1 and 2 done, 3 to play");
+            p.RecordVictory(CampaignDefs.IndexOf("under_gate_3"), 100f, false);
+            StringAssert.Contains("Every chapter", CampaignDefs.ProgressNote(p));
         }
 
         [Test]

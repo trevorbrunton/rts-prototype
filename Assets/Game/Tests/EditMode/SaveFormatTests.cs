@@ -691,7 +691,8 @@ namespace RTS.Tests
             Assert.IsTrue(SaveStore.SaveProgress(p));
             Assert.AreEqual("garbage", File.ReadAllText(SaveStore.BadProgressPath), "saving fresh progress leaves the copy alone");
         }
-            [Test]
+
+        [Test]
         public void VersionFiveCampaignSavesPlayedTheCompactAgainstTheDrift()
         {
             // before chapters 2 and 3 every campaign mission was the Compact against the Drift, whatever the menu had picked

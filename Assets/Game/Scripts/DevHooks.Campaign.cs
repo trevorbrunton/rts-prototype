@@ -237,14 +237,19 @@ namespace RTS
         }
 
         /// <summary>
-        /// Cold Salvage (the Drift): the Slipway at home doesn't count; cast off and moored by the wrecks it does. Salvage
-        /// is credited by hand (its rule has its own tests), then the camp falls.
+        /// Cold Salvage (the Drift): the Slipway at home and a Berth built by the wrecks don't count; the Slipway cast off and
+        /// moored by the wrecks does. Then a Drift raider breaks the camp and the salvage it pays completes the objective.
         /// </summary>
         IEnumerator DriveColdSalvage()
         {
             var gm = GameManager.I; var w = World.I; var me = w.local; var f = me.faction;
             var t = gm.mission.tracker;
             Check(t.StateOf("moor") == ObjectiveState.Active, "Cold Salvage: the Slipway at home isn't moored by the wrecks (" + t.StateOf("moor") + ")");
+            // a Berth built by the wrecks never cast off: it doesn't count
+            var berth = PlaceNear(f.Building(f.supply), me, Scenarios.WreckMoorSite + new Vector3(3, 0, -4));
+            yield return new WaitForSecondsRealtime(0.5f);
+            Check(berth != null && t.StateOf("moor") == ObjectiveState.Active, "Cold Salvage: a Berth built by the wrecks isn't a mooring (" + t.StateOf("moor") + ")");
+            if (berth != null) berth.Die();
             var slip = w.buildings.Find(b => b.alive && b.owner == me && b.def.id == f.barracks);
             var site = slip != null ? FreeCellNear(slip.def, Scenarios.WreckMoorSite - new Vector3(1.5f, 0, 1.5f)) : null;
             string why = "no Slipway or no room";
@@ -253,11 +258,19 @@ namespace RTS
             while (t.StateOf("moor") != ObjectiveState.Done && Time.realtimeSinceStartup < until) yield return null;
             Check(t.StateOf("moor") == ObjectiveState.Done, "Cold Salvage: mooring by the wrecks completes the Moorings objective (" + t.StateOf("moor") + ")");
             Check(t.StateOf("salvage") == ObjectiveState.Active, "Cold Salvage: salvage is next (" + t.StateOf("salvage") + ")");
-            me.salvaged += 40f;
-            yield return new WaitForSecondsRealtime(0.5f);
-            Check(t.StateOf("salvage") == ObjectiveState.Done, "Cold Salvage: 40 ore of salvage completes the salvage objective (" + t.StateOf("salvage") + ")");
+            // a Drift raider really breaks the camp: units first, then structures, through the normal damage path
+            var raider = w.units.Find(u => u.alive && u.owner == me && !u.IsWorker);
+            Check(raider != null, "Cold Salvage: a raider to strip the camp");
+            if (raider == null) yield break;
+            float before = me.salvaged;
+            foreach (var u in w.units.ToArray())
+                if (u.alive && u.owner == gm.enemy && t.StateOf("salvage") != ObjectiveState.Done) { u.TakeDamage(u.hp + 1000f, raider); yield return new WaitForSecondsRealtime(0.3f); }
+            Check(me.salvaged > before, "Cold Salvage: killing camp units pays salvage (" + before + " -> " + me.salvaged + ")");
+            foreach (var b in w.buildings.ToArray())
+                if (b.alive && b.owner == gm.enemy && b.def.id != gm.enemy.faction.hq && t.StateOf("salvage") != ObjectiveState.Done) { b.TakeDamage(b.hp + 1000f, raider); yield return new WaitForSecondsRealtime(0.3f); }
+            Check(t.StateOf("salvage") == ObjectiveState.Done, "Cold Salvage: " + me.salvaged.ToString("0") + " ore of salvage completes the salvage objective (" + t.StateOf("salvage") + ")");
             Check(gm.state == GameState.Playing, "Cold Salvage: still playing while the camp stands");
-            foreach (var b in w.buildings.ToArray()) if (b.owner == gm.enemy) b.Die();
+            foreach (var b in w.buildings.ToArray()) if (b.alive && b.owner == gm.enemy) b.TakeDamage(b.hp + 1000f, raider);
         }
 
         /// <summary>Under Gate 3 (the Seamkin): a Sounding Post, a Purl phasing, then the core held while the song builds.</summary>
@@ -585,6 +598,8 @@ namespace RTS
             foreach (var u in w.units) if (u.alive && u.owner == gm.enemy) gotUnits++;
             foreach (var b in w.buildings) if (b.alive && b.owner == gm.enemy) gotBuildings++;
             Check(gotUnits == units && gotBuildings == buildings, label + ": enemy units " + gotUnits + "/" + units + ", structures " + gotBuildings + "/" + buildings);
+            Check(gm.mission.def.enemyFaction == CampaignDefs.DriftId && !gm.mission.def.objectives.Exists(o => (o.text ?? "").Contains("Seamkin")),
+                  label + ": its objectives name the Drift it is played against");
             var t = gm.mission.tracker;
             Check(t.StateOf("anchors") == ObjectiveState.Done && t.StateOf("transit") == ObjectiveState.Done && t.Current != null && t.Current.id == "waves",
                   label + ": the Gate Anchor objectives it never had count as done (" + ObjectiveStates(gm.mission) + ")");
