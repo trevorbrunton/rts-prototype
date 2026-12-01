@@ -23,7 +23,7 @@ namespace RTS
                 if (inst == null)
                 {
                     var go = new GameObject("Effects");
-                    Object.DontDestroyOnLoad(go);
+                    if (Application.isPlaying) Object.DontDestroyOnLoad(go);   // edit-mode tests use abilities too
                     inst = go.AddComponent<Fx>();
                 }
                 return inst;

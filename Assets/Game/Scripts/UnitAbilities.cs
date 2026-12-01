@@ -28,6 +28,17 @@ namespace RTS
         public AbilityDef Ability => def.ability;
         public float AbilityCooldownLeft => abilityCd;
         public bool Anchored => anchored;
+        /// <summary>Whether the unit was on Hold before anchoring: unanchoring keeps that Hold, otherwise it goes Idle.</summary>
+        public bool HeldBeforeAnchor => holdBeforeAnchor;
+
+        /// <summary>Loading a save: anchored again, free and without effects, on Hold as an anchored unit always is.</summary>
+        public void RestoreAnchor(bool heldBefore)
+        {
+            if (Ability == null || Ability.kind != AbilityKind.Anchor) return;
+            anchored = true; holdBeforeAnchor = heldBefore;
+            path = null; moving = false;
+            EnforceAnchorHold();
+        }
         public bool Overclocked => overclockTimer > 0f;
         public bool Slowed => slowTimer > 0f;
         public bool Stunned => stunTimer > 0f;
