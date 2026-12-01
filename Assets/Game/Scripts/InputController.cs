@@ -617,6 +617,7 @@ namespace RTS
             for (int i = 0; i < units.Count; i++)
             {
                 if (attack) units[i].AttackMoveTo(targets[i]); else units[i].MoveTo(targets[i]);
+                if (units[i].IsWorker) units[i].parkedByPlayer = true;   // sent somewhere on purpose: automation waits longer
             }
             Effect.Marker(g, attack ? new Color(1f, 0.3f, 0.25f) : new Color(0.3f, 1f, 0.4f));
         }
@@ -677,7 +678,7 @@ namespace RTS
                 if (handled) { Effect.Marker(own.Center, new Color(0.3f, 1f, 0.4f)); return; }
             }
             var targets = FormationPoints(ground, units.Count);
-            for (int i = 0; i < units.Count; i++) units[i].MoveTo(targets[i]);
+            for (int i = 0; i < units.Count; i++) { units[i].MoveTo(targets[i]); if (units[i].IsWorker) units[i].parkedByPlayer = true; }
             Effect.Marker(ground, new Color(0.3f, 1f, 0.4f));
         }
 
