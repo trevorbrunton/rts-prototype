@@ -30,15 +30,37 @@ namespace RTS.UI
         static Font font;
         static Sprite fill, frame, round;
 
+        static Font display;
+
+        /// <summary>Body text: a plain, readable sans (Resources/Fonts/Body when present, else Unity's built-in font).</summary>
         public static Font Font
         {
             get
             {
                 if (font != null) return font;
-                font = Resources.Load<Font>("Fonts/UI");
+                font = Resources.Load<Font>("Fonts/Body");
                 if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                 return font;
             }
+        }
+
+        /// <summary>Titles, headers and button labels: Kenney Future (all capitals).</summary>
+        public static Font DisplayFont
+        {
+            get
+            {
+                if (display != null) return display;
+                display = Resources.Load<Font>("Fonts/Display");
+                if (display == null) display = Font;
+                return display;
+            }
+        }
+
+        public static Text Disp(this Text t)
+        {
+            t.font = DisplayFont;
+            if (DisplayFont != Font) t.fontStyle = FontStyle.Normal;
+            return t;
         }
 
         /// <summary>Plain white sprite, tinted by Image.color.</summary>
@@ -204,6 +226,7 @@ namespace RTS.UI
             }
             b.label = Label(b.bg.transform, "Label", text, fontSize, Text, TextAnchor.MiddleCenter, FontStyle.Bold);
             b.label.rectTransform.Stretch(6, 6, 4, 4);
+            b.label.Disp();
             b.label.resizeTextForBestFit = true;
             b.label.resizeTextMinSize = Mathf.Max(12, fontSize / 2);
             b.label.resizeTextMaxSize = fontSize;

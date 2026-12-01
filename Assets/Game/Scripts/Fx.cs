@@ -105,7 +105,7 @@ namespace RTS
             {
                 case FxType.Muzzle:
                     main.startLifetime = 0.07f; main.startSpeed = 0f; main.startSize = 0.45f;
-                    r.sharedMaterial = Additive;
+                    r.sharedMaterial = Mat("muzzle", true);
                     col.color = Fade(Color.white, 1f, 0f);
                     sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 1f, 1, 0.4f));
                     break;
@@ -133,7 +133,7 @@ namespace RTS
                     main.startSpeed = 0f;
                     main.startColor = new Color(0.25f, 0.24f, 0.23f, 0.6f);
                     shape.radius = 0.3f;
-                    r.sharedMaterial = AlphaBlend;
+                    r.sharedMaterial = Mat("smoke", false);
                     col.color = Fade(Color.white, 0.6f, 0f);
                     sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 1.8f));
                     break;
@@ -143,7 +143,7 @@ namespace RTS
                     main.startColor = new Color(0.62f, 0.56f, 0.46f, 0.55f);
                     main.gravityModifier = -0.05f;
                     shape.shapeType = ParticleSystemShapeType.Hemisphere; shape.radius = 0.5f;
-                    r.sharedMaterial = AlphaBlend;
+                    r.sharedMaterial = Mat("smoke", false);
                     col.color = Fade(Color.white, 0.55f, 0f);
                     sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 1.5f));
                     break;
@@ -153,7 +153,7 @@ namespace RTS
                     main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.18f);
                     main.gravityModifier = -0.3f;
                     shape.radius = 0.3f;
-                    r.sharedMaterial = Additive;
+                    r.sharedMaterial = Mat("star", true);
                     col.color = Fade(Color.white, 1f, 0f);
                     break;
             }
@@ -207,6 +207,19 @@ namespace RTS
         static Shader ParticleShader(bool add) =>
             Shader.Find(add ? "Legacy Shaders/Particles/Additive" : "Legacy Shaders/Particles/Alpha Blended")
             ?? Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Sprites/Default");
+
+        static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
+
+        /// <summary>A particle material from Resources/Fx/&lt;name&gt;, falling back to the generated soft dot.</summary>
+        static Material Mat(string name, bool add)
+        {
+            string key = name + add;
+            if (mats.TryGetValue(key, out var m) && m != null) return m;
+            var tex = Art.Texture("Fx/" + name);
+            m = tex == null ? (add ? Additive : AlphaBlend) : new Material(ParticleShader(add)) { mainTexture = tex };
+            mats[key] = m;
+            return m;
+        }
 
         static Material Additive => additive != null ? additive : additive = new Material(ParticleShader(true)) { mainTexture = SoftDot };
         static Material sparkMat;

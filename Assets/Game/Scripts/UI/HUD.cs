@@ -170,7 +170,7 @@ namespace RTS
             col.Place(new Vector2(0.5f, 0.5f), new Vector2(1240, 1040), Vector2.zero);
 
             float y = 0f;
-            var title = UIKit.Label(col, "Title", "PROJECT RTS", 68, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold);
+            var title = UIKit.Label(col, "Title", "PROJECT RTS", 68, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
             title.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 84), new Vector2(0, y));
             var line = UIKit.Image(col, "Rule", UIKit.Accent);
             line.rectTransform.Place(new Vector2(0, 1), new Vector2(120, 4), new Vector2(0, y - 86));
@@ -216,7 +216,7 @@ namespace RTS
 
         static void Header(Transform parent, string text, ref float y)
         {
-            var h = UIKit.Label(parent, "Header", text, 24, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold);
+            var h = UIKit.Label(parent, "Header", text, 24, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold).Disp();
             h.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 34), new Vector2(0, y));
             y -= 42f;
         }
@@ -274,7 +274,7 @@ namespace RTS
             help = backdrop.gameObject;
             var p = UIKit.Panel(backdrop.transform, "Panel");
             p.Place(new Vector2(0.5f, 0.5f), new Vector2(1300, 900), Vector2.zero);
-            var t = UIKit.Label(p, "Title", "HOW TO PLAY", 40, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold);
+            var t = UIKit.Label(p, "Title", "HOW TO PLAY", 40, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
             t.rectTransform.Place(new Vector2(0, 1), new Vector2(1000, 56), new Vector2(36, -28));
             helpText = UIKit.Label(p, "Body", "", 24, UIKit.Text);
             helpText.rectTransform.Stretch(36, 36, 100, 130);
@@ -316,7 +316,7 @@ namespace RTS
             // top bar
             var top = UIKit.Panel(g, "Top Bar");
             top.Place(new Vector2(0.5f, 1f), new Vector2(860, 64), new Vector2(0, -10));
-            resourcesText = UIKit.Label(top, "Resources", "", 28, UIKit.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
+            resourcesText = UIKit.Label(top, "Resources", "", 28, UIKit.Text, TextAnchor.MiddleCenter, FontStyle.Bold).Disp();
             resourcesText.rectTransform.Stretch(16, 16, 0, 0);
 
             var menuBtn = UIKit.Button(g, "Menu", "Menu", () => GameManager.I.Pause(), 28);
@@ -442,7 +442,7 @@ namespace RTS
             selIcon.preserveAspect = true;
             selHpFill = UIKit.Bar(singleView, "HP", new Color(0.3f, 1f, 0.45f), out var hpBack);
             hpBack.rectTransform.Place(new Vector2(0, 1), new Vector2(120, 10), new Vector2(0, -126));
-            selName = UIKit.Label(singleView, "Name", "", 32, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold);
+            selName = UIKit.Label(singleView, "Name", "", 32, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
             selName.rectTransform.Place(new Vector2(0, 1), new Vector2(700, 42), new Vector2(136, 0));
             selHealth = UIKit.Label(singleView, "Health", "", 22, UIKit.Text);
             selHealth.rectTransform.Place(new Vector2(0, 1), new Vector2(700, 30), new Vector2(136, -44));
@@ -910,7 +910,7 @@ namespace RTS
             safe.gameObject.AddComponent<SafeAreaFit>();
             var p = UIKit.Panel(safe, "Panel");
             p.Place(new Vector2(0.5f, 0.5f), new Vector2(1500, 900), Vector2.zero);
-            var t = UIKit.Label(p, "Title", "PAUSED", 56, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold);
+            var t = UIKit.Label(p, "Title", "PAUSED", 56, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
             t.rectTransform.Place(new Vector2(0, 1), new Vector2(560, 70), new Vector2(40, -30));
             float y = -120f, w = 560f;
             var resume = UIKit.Button(p, "Resume", "Resume", gm.Resume, 30);
@@ -921,7 +921,7 @@ namespace RTS
             pauseTouchBtn.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); y -= 100;
             var quit = UIKit.Button(p, "Quit", "Quit to menu", gm.QuitToMenu, 30);
             quit.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); y -= 120;
-            var audioHeader = UIKit.Label(p, "AudioHeader", "AUDIO", 24, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold);
+            var audioHeader = UIKit.Label(p, "AudioHeader", "AUDIO", 24, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold).Disp();
             audioHeader.rectTransform.Place(new Vector2(0, 1), new Vector2(w, 34), new Vector2(40, y)); y -= 44;
             foreach (var (name, get, set) in new (string, System.Func<float>, UnityEngine.Events.UnityAction<float>)[]
                      { ("Master", () => Audio.Master, v => Audio.Master = v), ("Music", () => Audio.MusicVol, v => Audio.MusicVol = v), ("Effects", () => Audio.EffectsVol, v => Audio.EffectsVol = v) })
@@ -954,7 +954,7 @@ namespace RTS
             end = backdrop.gameObject;
             var p = UIKit.Panel(backdrop.transform, "Panel");
             p.Place(new Vector2(0.5f, 0.5f), new Vector2(900, 640), Vector2.zero);
-            endTitle = UIKit.Label(p, "Title", "", 80, UIKit.Text, TextAnchor.UpperCenter, FontStyle.Bold);
+            endTitle = UIKit.Label(p, "Title", "", 80, UIKit.Text, TextAnchor.UpperCenter, FontStyle.Bold).Disp();
             endTitle.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(840, 100), new Vector2(0, -40));
             endDetail = UIKit.Label(p, "Detail", "", 28, UIKit.Text, TextAnchor.UpperCenter);
             endDetail.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(840, 40), new Vector2(0, -150));

@@ -41,8 +41,8 @@ namespace RTS
                 {
                     InputController.I.Select(hq);
                     World.I.local.ore += 100;
-                    hq.Enqueue(World.I.local.faction.WorkerDef, out _);
-                    hq.Enqueue(World.I.local.faction.WorkerDef, out _);
+                    for (int q = 0; q < 2; q++)
+                        if (!hq.Enqueue(World.I.local.faction.WorkerDef, out var why)) Debug.Log("RTS screenshot run: could not queue a worker: " + why);
                 }
                 yield return new WaitForSecondsRealtime(4f);
                 Shot(shots, start == "holdout" ? "4-holdout" : "2-skirmish-early");
@@ -115,6 +115,7 @@ namespace RTS
             yield return new WaitForSecondsRealtime(s);
             var w = World.I;
             string stats = w == null ? "no world" : "units " + w.units.Count + ", buildings " + w.buildings.Count + ", kills " + w.local.kills + ", lost " + w.local.unitsLost + ", game time " + w.elapsed.ToString("0");
+            stats += ", audio clips " + Resources.LoadAll<AudioClip>("Audio").Length + ", models " + Resources.LoadAll<GameObject>("Models").Length;
             Debug.Log("RTS smoke test: quitting after " + s + "s; " + stats);
             Application.Quit();
         }

@@ -28,13 +28,18 @@ namespace RTS
             var n = go.AddComponent<ResourceNode>();
             n.type = type; n.cell = cell; n.amount = amount;
             var art = Art.Spawn(type == ResourceType.Ore ? Theme.OreModel : Theme.FluxModel, go.transform,
-                type == ResourceType.Ore ? new Vector2(1.0f, 1.0f) : new Vector2(1.7f, 1.7f), type == ResourceType.Ore ? 1.3f : 0.9f, Random.Range(0f, 360f), null);
+                type == ResourceType.Ore ? new Vector2(1.0f, 1.0f) : new Vector2(1.7f, 1.7f), type == ResourceType.Ore ? 1.3f : 0.5f, Random.Range(0f, 360f), type == ResourceType.Ore ? new Color(0.35f, 0.8f, 1f) : (Color?)null);
             if (art != null)
             {
                 n.model = art;
                 n.modelBase = art.localScale;
                 Art.AddPickCollider(go, new Vector3(1f, 1f, 1f), new Vector3(0, 0.5f, 0));
-                if (type == ResourceType.Flux) n.radius = 0.9f;
+                if (type == ResourceType.Flux)
+                {
+                    n.radius = 0.9f;
+                    // glowing pool in the crater so vents read as flux from far away
+                    Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.08f, 0), new Vector3(0.9f, 0.01f, 0.9f), Visuals.Unlit(new Color(0.6f, 1f, 0.35f, 0.85f)), false);
+                }
             }
             else if (type == ResourceType.Ore)
             {

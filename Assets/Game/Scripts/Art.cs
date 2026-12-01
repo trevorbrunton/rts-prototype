@@ -14,7 +14,7 @@ namespace RTS
         static readonly Dictionary<(Material, Color), Material> tinted = new Dictionary<(Material, Color), Material>();
 
         /// <summary>Material names that take the owner's colour. Anything else keeps its own colour.</summary>
-        static readonly string[] accentNames = { "team", "accent", "metalred", "red", "_main", "skin" };
+        static readonly string[] accentNames = { "team", "accent", "metalred", "colorred", "crystal" };
 
         public static GameObject Prefab(string path)
         {
@@ -57,19 +57,28 @@ namespace RTS
             float sx = footprint.x / Mathf.Max(0.01f, b.size.x), sz = footprint.y / Mathf.Max(0.01f, b.size.z);
             float sy = maxHeight > 0f ? maxHeight / Mathf.Max(0.01f, b.size.y) : float.MaxValue;
             float k = Mathf.Min(sx, sz, sy);
+            // scale about the holder origin, then move the footprint centre to x/z = 0 and the base to y = 0
             inst.transform.localScale *= k;
-            inst.transform.localPosition = new Vector3(-b.center.x * k, -b.min.y * k, -b.center.z * k);
+            inst.transform.localPosition = inst.transform.localPosition * k - new Vector3(b.center.x * k, b.min.y * k, b.center.z * k);
 
+            string dir = path.Contains("/") ? path.Substring(0, path.LastIndexOf('/')) : "";
             foreach (var r in rends)
             {
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 r.receiveShadows = true;
-                if (tint == null) continue;
                 var mats = r.sharedMaterials;
                 bool changed = false;
                 for (int i = 0; i < mats.Length; i++)
                 {
-                    if (mats[i] == null || !IsAccent(mats[i].name)) continue;
+                    if (mats[i] == null) continue;
+                    // atlas materials whose texture the FBX didn't link: use a texture of the same name beside the model
+                    if (mats[i].mainTexture == null && mats[i].name.StartsWith("Atlas"))
+                    {
+                        mats[i] = WithTexture(mats[i], Texture(dir + "/" + mats[i].name));
+                        changed = true;
+                    }
+                    if (recolor.TryGetValue(mats[i].name, out var rc)) { mats[i] = Tinted(mats[i], rc); changed = true; continue; }
+                    if (tint == null || !IsAccent(mats[i].name)) continue;
                     mats[i] = Tinted(mats[i], Color.Lerp(Color.white, tint.Value, accentMix));
                     changed = true;
                 }
@@ -77,6 +86,28 @@ namespace RTS
             }
             return holder;
         }
+
+        static readonly Dictionary<Material, Material> textured = new Dictionary<Material, Material>();
+
+        static Material WithTexture(Material src, Texture2D tex)
+        {
+            if (tex == null) return src;
+            if (textured.TryGetValue(src, out var m) && m != null) return m;
+            m = new Material(src) { name = src.name, mainTexture = tex, color = Color.white };
+            textured[src] = m;
+            return m;
+        }
+
+        /// <summary>Calmer colours for the bright nature-kit materials so rocks and plants sit on an alien world.</summary>
+        static readonly Dictionary<string, Color> recolor = new Dictionary<string, Color>
+        {
+            { "grass", new Color(0.36f, 0.46f, 0.36f) },
+            { "dirt", new Color(0.46f, 0.42f, 0.4f) },
+            { "rock", new Color(0.52f, 0.47f, 0.44f) },
+            { "rockDark", new Color(0.34f, 0.31f, 0.3f) },
+            { "rockTrack", new Color(0.44f, 0.4f, 0.38f) },
+            { "leafsGreen", new Color(0.35f, 0.6f, 0.38f) },
+        };
 
         static bool IsAccent(string name)
         {
@@ -90,7 +121,8 @@ namespace RTS
         {
             if (tinted.TryGetValue((src, c), out var m) && m != null) return m;
             m = new Material(src) { name = src.name + " (team)" };
-            if (m.HasProperty("_Color")) m.SetColor("_Color", src.HasProperty("_Color") ? src.GetColor("_Color") * c : c);
+            // accent parts take the owner colour outright (a multiply would muddy it against orange or red trim)
+            if (m.HasProperty("_Color")) m.SetColor("_Color", c);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
             tinted[(src, c)] = m;
             return m;

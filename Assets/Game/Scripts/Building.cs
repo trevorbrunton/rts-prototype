@@ -51,7 +51,7 @@ namespace RTS
                 b.modelIsArt = true;
                 Art.AddPickCollider(go, new Vector3(def.size * 0.95f, h, def.size * 0.95f), new Vector3(0, h * 0.5f, 0));
                 // owner-coloured trim around the pad
-                Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, 0.11f, 0), new Vector3(def.size * 1.0f, 0.02f, def.size * 1.0f), Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.55f)), false);
+                Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, 0.11f, 0), new Vector3(def.size * 1.0f, 0.02f, def.size * 1.0f), Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.22f)), false);
                 b.motion.Init(null, def.IsTurret ? Art.FindChild(modelT, "head", "turret", "cannon", "top", "spire") : null, null);
             }
             else
