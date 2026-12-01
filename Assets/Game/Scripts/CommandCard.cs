@@ -61,11 +61,11 @@ namespace RTS
             if (units.Count > 0)
             {
                 list.Add(new CommandButton { label = "Attack", sub = "attack-move", key = KeyCode.A, tooltip = "Move and fight anything on the way", active = input.mode == InputController.Mode.AttackTarget, action = input.BeginAttackTarget });
-                list.Add(new CommandButton { label = "Stop", sub = "", key = KeyCode.S, tooltip = "Stop all orders", action = () => { foreach (var u in InputController.OwnSelectedUnits()) u.Stop(); } });
+                list.Add(new CommandButton { label = "Stop", sub = "", key = KeyCode.S, tooltip = "Stop all orders", action = () => { var sel = InputController.OwnSelectedUnits(); GameManager.I?.CancelHeldFor(sel); foreach (var u in sel) u.Stop(); } });
                 // workers-only selections trade Hold for their ability so the build menu still fits on the card
                 bool allWorkers = units.TrueForAll(u => u.IsWorker);
                 if (!allWorkers)
-                    list.Add(new CommandButton { label = "Hold", sub = "position", key = KeyCode.H, tooltip = "Stay here and fire at enemies in range", action = () => { foreach (var u in InputController.OwnSelectedUnits()) u.HoldPosition(); } });
+                    list.Add(new CommandButton { label = "Hold", sub = "position", key = KeyCode.H, tooltip = "Stay here and fire at enemies in range", action = () => { var sel = InputController.OwnSelectedUnits(); GameManager.I?.CancelHeldFor(sel); foreach (var u in sel) u.HoldPosition(); } });
 
                 // one button per ability in the selection; worker abilities only when just workers are selected
                 var seen = new List<AbilityDef>();
@@ -153,7 +153,7 @@ namespace RTS
             {
                 var casters = new List<Unit>(InputController.OwnSelectedUnits());
                 // while time is held (tactical pause) it waits, and pays, until time resumes
-                if (GameManager.I != null && GameManager.I.speed.Held && a.targeting != AbilityTargeting.Toggle &&
+                if (GameManager.I != null && GameManager.I.speed.Held &&
                     !casters.Exists(u => AbilityOrders.IsCaster(u, a) && u.CanUseAbility(out _)))
                 {
                     // nothing could use it now either: say so at once instead of when time resumes
@@ -162,7 +162,7 @@ namespace RTS
                     HUD.Message(a.name + ": " + (why ?? AbilityOrders.NoCaster));
                     return;
                 }
-                if (GameManager.I != null && GameManager.I.HoldUntilResume(a.name, () => AbilityOrders.UseInstant(casters.FindAll(u => u != null && u.alive), a))) return;
+                if (GameManager.I != null && GameManager.I.HoldUntilResume(a.name, casters, () => AbilityOrders.UseInstant(casters.FindAll(u => u != null && u.alive), a))) return;
                 var r = AbilityOrders.UseInstant(casters, a);
                 if (r != null) HUD.Message(a.name + ": " + r);
             };

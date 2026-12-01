@@ -317,8 +317,8 @@ namespace RTS
                 }
             }
             if (!ctrl && Input.GetKeyDown(GameSpeed.PauseKey)) GM.ToggleTacticalPause();
-            if (!ctrl && Input.GetKeyDown(GameSpeed.SlowerKey)) GM.ChangeSpeed(-1);
-            if (!ctrl && Input.GetKeyDown(GameSpeed.FasterKey)) GM.ChangeSpeed(1);
+            if (!ctrl && (Input.GetKeyDown(GameSpeed.SlowerKey) || Input.GetKeyDown(KeyCode.KeypadMinus))) GM.ChangeSpeed(-1);
+            if (!ctrl && (Input.GetKeyDown(GameSpeed.FasterKey) || Input.GetKeyDown(KeyCode.KeypadPlus))) GM.ChangeSpeed(1);
             if (Input.GetKeyDown(KeyCode.F1)) SelectIdleWorker();
             if (Input.GetKeyDown(KeyCode.F2)) SelectArmy();
             if (Input.GetKeyDown(KeyCode.Space) && W.lastAlertPos.HasValue) CameraRig.I.JumpTo(W.lastAlertPos.Value);
@@ -432,16 +432,10 @@ namespace RTS
             {
                 if (!CameraRig.I.ScreenToGround(screen, out var g)) return;
                 var casters = new List<Unit>(units);
-                // checked now, so a press that can't work keeps targeting on as it does in running time
-                string early = HeldCheck(casters, a, null);
-                if (early != null) why = early;
-                else if (GM.HoldUntilResume(a.name, () => AbilityOrders.UseAtPoint(casters.FindAll(u => u != null && u.alive), a, g)))
-                {
-                    Effect.Marker(g, new Color(0.4f, 0.9f, 1f));
-                    if (!keep) CancelMode();
-                    return;
-                }
-                else why = AbilityOrders.UseAtPoint(units, a, g);
+                // while time is held it is checked now (a press that can't work keeps targeting on) and runs on Go
+                why = HeldCheck(casters, a, null);
+                if (why == null && !GM.HoldUntilResume(a.name, casters, () => AbilityOrders.UseAtPoint(casters.FindAll(u => u != null && u.alive), a, g)))
+                    why = AbilityOrders.UseAtPoint(units, a, g);
                 if (why == null) Effect.Marker(g, new Color(0.4f, 0.9f, 1f));
             }
             else
@@ -451,15 +445,9 @@ namespace RTS
                 else
                 {
                     var casters = new List<Unit>(units);
-                    string early = HeldCheck(casters, a, e);
-                    if (early != null) why = early;
-                    else if (GM.HoldUntilResume(a.name, () => e != null && e.alive ? AbilityOrders.UseOn(casters.FindAll(u => u != null && u.alive), a, e) : "The target is gone"))
-                    {
-                        Effect.Marker(e.Pos, a.targeting == AbilityTargeting.Enemy ? new Color(1f, 0.3f, 0.25f) : new Color(0.3f, 1f, 0.4f));
-                        if (!keep) CancelMode();
-                        return;
-                    }
-                    else why = AbilityOrders.UseOn(units, a, e);
+                    why = HeldCheck(casters, a, e);
+                    if (why == null && !GM.HoldUntilResume(a.name, casters, () => e != null && e.alive ? AbilityOrders.UseOn(casters.FindAll(u => u != null && u.alive), a, e) : "The target is gone"))
+                        why = AbilityOrders.UseOn(units, a, e);
                     if (why == null) Effect.Marker(e.Pos, a.targeting == AbilityTargeting.Enemy ? new Color(1f, 0.3f, 0.25f) : new Color(0.3f, 1f, 0.4f));
                 }
             }
@@ -581,6 +569,7 @@ namespace RTS
             var units = OwnSelectedUnits();
             if (units.Count == 0) return;
             var targets = FormationPoints(g, units.Count);
+            GM.CancelHeldFor(units);   // a later order replaces a held ability
             for (int i = 0; i < units.Count; i++) units[i].AttackMoveTo(targets[i]);
             Effect.Marker(g, new Color(1f, 0.3f, 0.25f));
         }
@@ -597,6 +586,7 @@ namespace RTS
                 }
                 return;
             }
+            GM.CancelHeldFor(units);
             var targets = FormationPoints(g, units.Count);
             for (int i = 0; i < units.Count; i++)
             {
@@ -626,6 +616,7 @@ namespace RTS
                 else if (any) { Effect.Marker(node != null ? node.Pos : ground, new Color(0.3f, 1f, 0.4f)); HUD.Message("Rally point set"); }
                 return;
             }
+            GM.CancelHeldFor(units);   // whatever this right-click becomes, it replaces a held ability
 
             if (e != null && e.owner != W.local && W.CanSee(W.local, e))
             {

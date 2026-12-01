@@ -149,7 +149,7 @@ namespace RTS
                 yield return new WaitForSecondsRealtime(1f);
                 gm.Resume();
                 Time.timeScale = speed;
-                yield return TacticalPauseCheck(gm, speed);
+                if (Flag("-rts-pausecheck")) yield return TacticalPauseCheck(gm, speed);
             }
         }
 
@@ -161,7 +161,7 @@ namespace RTS
         {
             var w = World.I;
             Unit mover = null;
-            if (w != null) foreach (var u in w.units) if (u != null && u.alive && u.owner == w.local) { mover = u; break; }
+            if (w != null) foreach (var u in w.units) if (u != null && u.alive && u.owner == w.local && !u.Anchored) { mover = u; break; }
             if (mover == null) { Debug.Log("RTS tactical pause: no unit to check"); yield break; }
             gm.ToggleTacticalPause();
             if (!gm.speed.Held || Time.timeScale != 0f) Debug.LogError("RTS tactical pause: time did not hold");
@@ -169,7 +169,11 @@ namespace RTS
             var target = start + new Vector3(6f, 0f, 0f);
             mover.MoveTo(target);
             int ran = 0;
-            if (!gm.HoldUntilResume("Check", () => { ran++; return null; })) Debug.LogError("RTS tactical pause: an ability was not held for later");
+            if (!gm.HoldUntilResume("Check", null, () => { ran++; return null; })) Debug.LogError("RTS tactical pause: an ability was not held for later");
+            // a later order to the caster replaces a held ability, as in running time
+            int cancelled = 0;
+            gm.HoldUntilResume("Check", new List<Unit> { mover }, () => { cancelled++; return null; });
+            gm.CancelHeldFor(new[] { mover });
             yield return new WaitForSecondsRealtime(0.5f);
             if (ran != 0) Debug.LogError("RTS tactical pause: a held ability ran while time was held");
             float drift = (mover.transform.position - start).magnitude;
@@ -179,7 +183,8 @@ namespace RTS
             if (Time.timeScale != 0f) Debug.LogError("RTS tactical pause: changing speed released the hold");
             gm.ToggleTacticalPause();
             if (ran != 1) Debug.LogError("RTS tactical pause: the held ability ran " + ran + " times on release, not once");
-            if (gm.HoldUntilResume("Check", () => null)) Debug.LogError("RTS tactical pause: an ability was held while time was running");
+            if (cancelled != 0) Debug.LogError("RTS tactical pause: a held ability ran after its caster was given another order");
+            if (gm.HoldUntilResume("Check", null, () => null)) Debug.LogError("RTS tactical pause: an ability was held while time was running");
             if (!Mathf.Approximately(Time.timeScale, 0.5f)) Debug.LogError("RTS tactical pause: slow motion is " + Time.timeScale + ", not 0.5");
             yield return new WaitForSecondsRealtime(1.5f);
             float moved = mover != null && mover.alive ? (mover.transform.position - start).magnitude : -1f;

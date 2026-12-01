@@ -77,12 +77,5 @@ namespace RTS.Tests
             s.TogglePause();
             StringAssert.Contains("Paused", s.Label);
         }
-
-        [Test]
-        public void AvailableAtEveryDifficulty()
-        {
-            foreach (Difficulty d in System.Enum.GetValues(typeof(Difficulty)))
-                Assert.IsTrue(GameSpeed.AllowedAt(d), d + " allows pause and slow motion");
-        }
     }
 }

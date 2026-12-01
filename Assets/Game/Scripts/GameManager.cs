@@ -187,10 +187,23 @@ namespace RTS
             return warning;
         }
 
+        /// <summary>
+        /// A player order to these units while time is held: they drop out of any held ability, as a later order
+        /// replaces an earlier one in running time (Stop cancels a held ability). An ability left with no caster is dropped.
+        /// </summary>
+        public void CancelHeldFor(System.Collections.Generic.IEnumerable<Unit> units)
+        {
+            if (heldActions.Count == 0) return;
+            foreach (var u in units)
+                foreach (var h in heldActions) h.casters?.Remove(u);
+            heldActions.RemoveAll(h => h.casters != null && h.casters.Count == 0);
+        }
+
         /// <summary>Saves the running match to the save slot.</summary>
         public bool SaveCurrentGame(out string message)
         {
             if (World.I == null || (state != GameState.Playing && state != GameState.Paused)) { message = "Nothing to save."; return false; }
+            if (heldActions.Count > 0) { message = "Resume time first: " + heldActions.Count + " held " + (heldActions.Count == 1 ? "ability is" : "abilities are") + " waiting."; return false; }
             var save = MatchSnapshot.Capture(this, World.I);
             if (SaveStore.WriteSave(save, out var error)) { message = "Game saved."; return true; }
             message = "Could not save: " + error;
@@ -276,17 +289,19 @@ namespace RTS
         }
 
         // abilities used while time is held: they take effect (and pay) when time resumes, like every other order
-        readonly System.Collections.Generic.List<(string what, System.Func<string> run)> heldActions = new System.Collections.Generic.List<(string, System.Func<string>)>();
+        // each with the units that will use it; an order given to one of them while time is held takes it out (the later order wins)
+        readonly System.Collections.Generic.List<(string what, System.Collections.Generic.List<Unit> casters, System.Func<string> run)> heldActions =
+            new System.Collections.Generic.List<(string, System.Collections.Generic.List<Unit>, System.Func<string>)>();
         public int HeldActionCount => heldActions.Count;
 
         /// <summary>
         /// While time is held, keeps an action that would take effect at once (an ability) for when time resumes and
         /// returns true; otherwise returns false and the caller runs it now. The action returns a failure reason or null.
         /// </summary>
-        public bool HoldUntilResume(string what, System.Func<string> run)
+        public bool HoldUntilResume(string what, System.Collections.Generic.List<Unit> casters, System.Func<string> run)
         {
             if (state != GameState.Playing || !speed.Held) return false;
-            heldActions.Add((what, run));
+            heldActions.Add((what, casters, run));
             HUD.Message(what + ": happens when time resumes");
             return true;
         }
@@ -295,8 +310,9 @@ namespace RTS
         {
             var list = heldActions.ToArray();
             heldActions.Clear();
-            foreach (var (what, run) in list)
+            foreach (var (what, casters, run) in list)
             {
+                if (casters != null && !casters.Exists(u => u != null && u.alive)) continue;   // every caster was given another order
                 string why = run();
                 if (why != null) HUD.Message(what + ": " + why);
             }

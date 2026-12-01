@@ -27,8 +27,6 @@ namespace RTS
         public string Label => Held ? "Paused: give orders, they start when you resume" : step == 0 ? "" : StepNames[step];
         public string StepName => StepNames[step];
 
-        public static bool AllowedAt(Difficulty d) => true;
-
         public void TogglePause() => Held = !Held;
         public void Slower() { if (step < Steps.Length - 1) step++; }
         public void Faster() { if (step > 0) step--; }
