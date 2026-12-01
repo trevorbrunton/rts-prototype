@@ -128,6 +128,7 @@ namespace RTS.Tests
                 Assert.AreEqual(0f, fort.pushWindow);
                 Assert.GreaterOrEqual(fort.maxAttackSupply, fort.firstAttackSupply, "its first attack can still happen");
                 Assert.AreEqual(basis.gatherMultiplier, rush.gatherMultiplier, "no rival mines faster");
+                Assert.AreEqual(2, rush.maxBases, "the rusher still takes its natural expansion, and no more");
                 Assert.AreEqual(basis.gatherMultiplier, fort.gatherMultiplier);
             }
         }

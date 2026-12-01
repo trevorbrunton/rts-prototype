@@ -338,17 +338,20 @@ namespace RTS
         }
 
         /// <summary>
-        /// One slot's profile for a self-play match: difficulty, shared tuning (ai.*), the opening and the personality,
-        /// then this slot's own lines (slotN.*) last, so an exploit build or a head-to-head tweak plays as written.
+        /// One slot's profile for a self-play match: difficulty, the rival (if any), shared tuning (ai.*), the opening and
+        /// the personality, then this slot's own lines (slotN.*) last, so an exploit build or a head-to-head tweak plays as
+        /// written. The rival goes first so tuned values win over its settings. A tuned greed applies to the classic AI at
+        /// the end (a rival's greed is its own dial, set in Rivals.cs).
         /// </summary>
         static AIProfile MatchProfile(Difficulty d, int slot, AIMatch m, MatchVariation v)
         {
             var p = AIProfile.For(d);
+            (slot == 0 ? m.rival0 : m.rival1)?.Apply(p);
             if (m.tuning != null) TuningOverrides.ApplyToProfile(p, slot, m.tuning, TuningScope.Shared);
             BuildOrderPool.Apply(p, v.buildOrder[slot]);
             v.personality[slot].Apply(p);
-            (slot == 0 ? m.rival0 : m.rival1)?.Apply(p);
             if (m.tuning != null) TuningOverrides.ApplyToProfile(p, slot, m.tuning, TuningScope.Slot);
+            if (p.rival == null && p.greed != 0f) AIKnobs.ApplyGreed(p, p.greed);
             return p;
         }
 

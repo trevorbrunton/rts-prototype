@@ -92,7 +92,7 @@ namespace RTS
             lightWeight = 1.35f, raiderWeight = 1f, heavyWeight = 0.6f, counterWeight = 0.6f, pickTemperature = 0.15f,
             economyBias = 0f, defenceAversion = 0.35f, productionValue = 0.8f,
             signatureUnits = new[] { "picket", "deckhand", "thrum" },
-            aggression = 1f, risk = 0.8f, patience = -1f, greed = -0.6f, grudge = 0.3f, moodSwing = 0.8f,
+            aggression = 1f, risk = 0.8f, patience = -1f, greed = -0.4f, grudge = 0.3f, moodSwing = 0.8f,
             adjust = p =>
             {
                 p.firstAttackTime *= 0.85f;   // with aggression 1: about 65% of the difficulty's

@@ -19,6 +19,9 @@ namespace RTS
         readonly List<EnemyIntel.KnownStructure> knownStructures = new List<EnemyIntel.KnownStructure>();
         Vector3 attackTarget, raidPoint;
         Vector3 attackAim;   // the target picked, before any misclick noise moved it
+        readonly List<Unit> flankers = new List<Unit>();   // flankShare: the group sent at a second target
+        readonly HashSet<Unit> flankerSet = new HashSet<Unit>();
+        Vector3 flankAt;
         Vector3 hurtAt; float hurtTime = -999f;   // grudge: where an attack last failed, and when
 
         void AddAttacker(Unit u) { if (attackerSet.Add(u)) attackers.Add(u); }
@@ -27,9 +30,9 @@ namespace RTS
 
         void ManageArmy()
         {
-            Prune(attackers, attackerSet); Prune(raiders, raiderSet);
+            Prune(attackers, attackerSet); Prune(raiders, raiderSet); Prune(flankers, flankerSet);
             home.Clear();
-            foreach (var u in army) if (!attackerSet.Contains(u) && !raiderSet.Contains(u) && !pulledSet.Contains(u)) home.Add(u);
+            foreach (var u in army) if (!attackerSet.Contains(u) && !raiderSet.Contains(u) && !pulledSet.Contains(u) && !flankerSet.Contains(u)) home.Add(u);
 
             // reactionDelay: an attack at home goes unanswered for a moment (with no delay this is just 'threat')
             bool respond = AIKnobs.Responds(threat, threatSince, now, profile.reactionDelay);
@@ -37,13 +40,18 @@ namespace RTS
             // the attack force fights (or retreats from) its own battle wherever it is, even while home is under attack
             if (plans.Plan == ArmyPlan.Attack) AttackTick();
             else if (plans.Plan == ArmyPlan.Retreat) RetreatTick();
+            if (flankers.Count > 0) FlankTick();
 
             if (respond) { Defend(); homeIdle.Reset(); return; }
+            // reactionDelay: the attack at home goes unanswered for now, but nobody leaves while it lasts
+            if (threat) { homeIdle.Reset(); return; }
 
             // building up: gather at the rally point, attack when ready
             tallyB.Clear();
             int supply = 0, idle = 0;
             foreach (var u in home) { tallyB.Add(u.def, u.hp); supply += u.def.supply; if (u.IsIdle || u.order == OrderType.Hold) idle++; }
+            // homeGuardShare: the guard stays home, so only the rest counts toward the launch (no change at 0)
+            if (profile.homeGuardShare > 0f) tallyB.power *= 1f - Mathf.Min(profile.homeGuardShare, 0.5f);
             float idleFor = homeIdle.Update(now, plans.Plan == ArmyPlan.Build && home.Count > 0 && idle * 2 >= home.Count);
             bool maxed = me.supplyUsed >= Player.MaxSupply - 4 || me.ArmyCapped;
             // known turrets count too, at part weight: the attack may meet them or may hit an outlying base
@@ -73,16 +81,19 @@ namespace RTS
                 // homeGuardShare stays home; flankShare goes at a second target (both 0 by default: everyone goes)
                 int guard = AIKnobs.ShareOf(home.Count, profile.homeGuardShare);
                 int flank = AIKnobs.ShareOf(home.Count - guard, profile.flankShare);
-                Vector3? flankAt = flank > 0 ? SecondTarget(attackAim, Centroid(home)) : null;
+                Vector3? second = flank > 0 ? SecondTarget(attackAim, Centroid(home)) : null;
+                if (second.HasValue) { flankAt = second.Value; stats.flanks++; } else flank = 0;
                 int n = 0;
                 foreach (var u in home)
                 {
                     if (n++ < guard) continue;
-                    AddAttacker(u);
-                    if (profile.gateOffense && SendThroughGate(u, attackTarget)) continue;
-                    u.AttackMoveTo(flankAt.HasValue && flank-- > 0 ? flankAt.Value : attackTarget);
+                    // the flank is its own group (FlankTick), so the main attack is judged on its own fight
+                    bool flanker = flank-- > 0;
+                    if (flanker) { if (flankerSet.Add(u)) flankers.Add(u); } else AddAttacker(u);
+                    var to = flanker ? flankAt : attackTarget;
+                    if (profile.gateOffense && SendThroughGate(u, to)) continue;
+                    u.AttackMoveTo(to);
                 }
-                if (flankAt.HasValue) stats.flanks++;
                 home.Clear();
                 attackSupply = Mathf.Min(attackSupply + profile.attackSupplyStep, profile.maxAttackSupply);
                 return;
@@ -151,7 +162,7 @@ namespace RTS
 
         /// <summary>
         /// flankShare: a second known enemy structure at least 15 away from the main target, the nearest such to the army;
-        /// else the far base site we have gone longest without seeing, if it is that far away; else none.
+        /// else none (no flank: a flank never walks to an empty site).
         /// </summary>
         Vector3? SecondTarget(Vector3 aim, Vector3 from)
         {
@@ -164,11 +175,7 @@ namespace RTS
                 float d = Unit.Dist2D(p, from);
                 if (d < bestD) { bestD = d; best = i; }
             }
-            if (best >= 0) return knownStructures[best].pos;
-            int site = -1; float oldest = float.MaxValue;
-            for (int i = 0; i < sites.Count; i++)
-                if (Unit.Dist2D(sites[i], aim) >= 15f && Unit.Dist2D(sites[i], homePos) > 25f && siteSeenAt[i] < oldest) { oldest = siteSeenAt[i]; site = i; }
-            return site >= 0 ? sites[site] : (Vector3?)null;
+            return best >= 0 ? knownStructures[best].pos : (Vector3?)null;
         }
 
         /// <summary>
@@ -177,7 +184,7 @@ namespace RTS
         /// </summary>
         bool SendThroughGate(Unit u, Vector3 to)
         {
-            if (f.gate == null || u.InGate || u.Anchored) return false;
+            if (f.gate == null || u.InGate || u.Anchored || u.order == OrderType.Transit) return false;
             Building a = null;
             foreach (var b in myBuildings) if (b.IsGate && b.Working && b.GatePartner != null) { a = b; break; }
             if (a == null) return false;
@@ -189,6 +196,34 @@ namespace RTS
             u.Transit(entry);
             stats.transits++;
             return true;
+        }
+
+        /// <summary>
+        /// The flank (flankShare): its own small fight at the second target. It joins the main attack when its fight is
+        /// lost or over (no enemy near and mostly idle), and comes home when the main attack ends.
+        /// </summary>
+        void FlankTick()
+        {
+            if (plans.Plan != ArmyPlan.Attack)
+            {
+                foreach (var u in flankers) u.MoveTo(rally);
+                flankers.Clear(); flankerSet.Clear();
+                return;
+            }
+            Vector3 c = Centroid(flankers);
+            tallyA.Clear(); tallyB.Clear();
+            int idle = 0;
+            foreach (var u in flankers) { tallyA.Add(u.def, u.hp); if (u.IsIdle) idle++; }
+            AddSeenEnemies(tallyB, c, profile.enemyFightRadius);
+            bool lost = RetreatLogic.ShouldRetreat(tallyA.power, tallyB.power, AIKnobs.RetreatRatio(profile.retreatRatio, profile.salvageTrades, f.salvageShare));
+            bool done = tallyB.power <= 0f && idle * 2 >= flankers.Count;
+            if (!lost && !done)
+            {
+                foreach (var u in flankers) if (u.IsIdle) u.AttackMoveTo(flankAt);
+                return;
+            }
+            foreach (var u in flankers) { AddAttacker(u); u.AttackMoveTo(attackTarget); }
+            flankers.Clear(); flankerSet.Clear();
         }
 
         void Defend()
@@ -294,7 +329,7 @@ namespace RTS
         {
             if (raiders.Count == 0)
             {
-                if (now < nextRaid || plans.Defending || !intel.TryGetBase(homePos, out var enemyBase)) return;
+                if (now < nextRaid || plans.Defending || threat || !intel.TryGetBase(homePos, out var enemyBase)) return;
                 foreach (var u in home) if (u.def.role == UnitRole.Raider && raiders.Count < profile.raidSize && raiderSet.Add(u)) raiders.Add(u);
                 if (raiders.Count < profile.raidMin) { ClearRaiders(); return; }
                 foreach (var u in raiders) home.Remove(u);

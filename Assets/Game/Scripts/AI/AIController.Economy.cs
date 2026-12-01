@@ -534,7 +534,7 @@ namespace RTS
 
         readonly float[] pickScores = new float[8];
         readonly ArmyTally lagged = new ArmyTally();
-        float laggedAt = -999f;
+        float laggedAt = float.NegativeInfinity;
 
         /// <summary>
         /// The enemy army as counter-picking sees it: what scouting knows now, or with adaptDelay a copy refreshed only

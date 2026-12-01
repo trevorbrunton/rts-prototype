@@ -42,7 +42,7 @@ Each rival also has five dials. Aggression, risk and patience scale its profile 
 
 | Rival | Aggression | Risk | Patience | Greed | Grudge | Mood swing | Signature units |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| The Unsung | 1 | 0.8 | -1 | -0.6 | 0.3 | 0.8 | Picket, Deckhand, Thrum |
+| The Unsung | 1 | 0.8 | -1 | -0.4 | 0.3 | 0.8 | Picket, Deckhand, Thrum |
 | Chancellor Dane | -0.6 | -0.6 | 1 | 0.2 | 0 | 0.3 | Gantry, Rambarge, Bourdon |
 | Captain Rhee | 0.3 | -0.4 | 0 | 0.8 | 0.6 | 0.5 | Ringrunner, Scrapjack, Purl |
 
@@ -58,7 +58,7 @@ All are `AIProfile` fields, so the tuning harness can set and search them (`ai.n
 
 | Knob | Default | What it does |
 | --- | --- | --- |
-| `greed` | 0 | -1..1: expand later and smaller, or sooner and wider (also more workers and one base more or fewer). |
+| `greed` | 0 | -1..1: expand later and smaller, or sooner and wider (also more workers; one base more at 0.5+, one fewer at -0.5 or below). Tuning it (`ai.greed`) moves the classic AI; a rival keeps its own greed. |
 | `grudge` | 0 | 0..1: rivals' attacks favour targets near where the last attack failed, fading over 3 minutes. |
 | `moodSwing` | 0 | 0..1: rivals lower their hold bar when desperate or cocky. |
 | `reactionDelay` | 0 | Seconds an attack at home goes unanswered. A fair difficulty knob. |
