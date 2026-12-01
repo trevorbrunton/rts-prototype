@@ -244,6 +244,28 @@ namespace RTS
             }
         }
 
+        static void Push(Unit a, Unit b, float dt)
+        {
+            if (!b.alive) return;
+            if (a.IgnoresCrowding && b.IgnoresCrowding) return;
+            if (a.IgnoresCrowding && b.owner == a.owner && b.IsWorker) return;
+            if (b.IgnoresCrowding && a.owner == b.owner && a.IsWorker) return;
+            float dx = b.Pos.x - a.Pos.x, dz = b.Pos.z - a.Pos.z;
+            float min = a.radius + b.radius;
+            float d2 = dx * dx + dz * dz;
+            if (d2 >= min * min) return;
+            float d = Mathf.Sqrt(d2);
+            Vector3 dir = d > 0.001f ? new Vector3(dx / d, 0, dz / d) : new Vector3(Random.Range(-1f, 1f), 0, Random.Range(-1f, 1f)).normalized;
+            float push = Mathf.Min(min - d, 4f * dt);
+            // moving units shove idle ones more than the other way round; units on Hold stay put
+            float wa = a.order == OrderType.Hold ? 0f : (a.moving && !b.moving ? 0.25f : 0.5f);
+            float wb = b.order == OrderType.Hold ? 0f : (b.moving && !a.moving ? 0.25f : 0.5f);
+            if (wa + wb <= 0f) return;
+            float total = wa + wb;
+            a.transform.position -= dir * push * (wa / total);
+            b.transform.position += dir * push * (wb / total);
+        }
+
         void LateUpdate()
         {
             float dt = Time.deltaTime;
@@ -251,36 +273,42 @@ namespace RTS
             Separate(dt);
         }
 
+        // spatial hash for crowding: units are bucketed into 2x2 cells so each unit only checks its neighbours
+        const float BucketSize = 2f;
+        int[] bucketHead, bucketNext;
+        int bucketW, bucketH;
+
         /// <summary>Pushes overlapping units apart and out of walls and structures.</summary>
         void Separate(float dt)
         {
             int n = units.Count;
+            bucketW = Mathf.CeilToInt(width / BucketSize) + 1; bucketH = Mathf.CeilToInt(height / BucketSize) + 1;
+            if (bucketHead == null || bucketHead.Length != bucketW * bucketH) bucketHead = new int[bucketW * bucketH];
+            if (bucketNext == null || bucketNext.Length < n) bucketNext = new int[Mathf.Max(64, n * 2)];
+            for (int i = 0; i < bucketHead.Length; i++) bucketHead[i] = -1;
+            for (int i = 0; i < n; i++)
+            {
+                var u = units[i];
+                int bx = Mathf.Clamp((int)(u.Pos.x / BucketSize), 0, bucketW - 1), bz = Mathf.Clamp((int)(u.Pos.z / BucketSize), 0, bucketH - 1);
+                int k = bz * bucketW + bx;
+                bucketNext[i] = bucketHead[k]; bucketHead[k] = i;
+            }
             for (int i = 0; i < n; i++)
             {
                 var a = units[i];
                 if (!a.alive) continue;
-                for (int j = i + 1; j < n; j++)
-                {
-                    var b = units[j];
-                    if (!b.alive) continue;
-                    if (a.IgnoresCrowding && b.IgnoresCrowding) continue;
-                    if (a.IgnoresCrowding && b.owner == a.owner && b.IsWorker) continue;
-                    if (b.IgnoresCrowding && a.owner == b.owner && a.IsWorker) continue;
-                    float dx = b.Pos.x - a.Pos.x, dz = b.Pos.z - a.Pos.z;
-                    float min = a.radius + b.radius;
-                    float d2 = dx * dx + dz * dz;
-                    if (d2 >= min * min) continue;
-                    float d = Mathf.Sqrt(d2);
-                    Vector3 dir = d > 0.001f ? new Vector3(dx / d, 0, dz / d) : new Vector3(Random.Range(-1f, 1f), 0, Random.Range(-1f, 1f)).normalized;
-                    float push = Mathf.Min(min - d, 4f * dt);
-                    // moving units shove idle ones more than the other way round; units on Hold stay put
-                    float wa = a.order == OrderType.Hold ? 0f : (a.moving && !b.moving ? 0.25f : 0.5f);
-                    float wb = b.order == OrderType.Hold ? 0f : (b.moving && !a.moving ? 0.25f : 0.5f);
-                    if (wa + wb <= 0f) continue;
-                    float total = wa + wb;
-                    a.transform.position -= dir * push * (wa / total);
-                    b.transform.position += dir * push * (wb / total);
-                }
+                int bx = Mathf.Clamp((int)(a.Pos.x / BucketSize), 0, bucketW - 1), bz = Mathf.Clamp((int)(a.Pos.z / BucketSize), 0, bucketH - 1);
+                for (int oz = -1; oz <= 1; oz++)
+                    for (int ox = -1; ox <= 1; ox++)
+                    {
+                        int cx = bx + ox, cz = bz + oz;
+                        if (cx < 0 || cz < 0 || cx >= bucketW || cz >= bucketH) continue;
+                        for (int j = bucketHead[cz * bucketW + cx]; j >= 0; j = bucketNext[j])
+                        {
+                            if (j <= i) continue;   // each pair once
+                            Push(a, units[j], dt);
+                        }
+                    }
             }
             // out of blocked cells and inside the map
             foreach (var u in units)

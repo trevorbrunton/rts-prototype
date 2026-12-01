@@ -111,7 +111,7 @@ namespace RTS
             if (World.I != null && World.I.fog != null && World.I.fog.enabled && !World.I.fog.IsVisible(pos)) return;
             int busy = 0; AudioSource free = null;
             foreach (var a in pool) { if (a.isPlaying) busy++; else if (free == null) free = a; }
-            if (busy >= MaxSimultaneous || free == null) return;
+            if (busy >= (QualityTier.Current == Tier.Low ? 8 : MaxSimultaneous) || free == null) return;
             var clip = Pick("Sfx/" + s);
             if (clip == null) return;
             lastPlayed[s] = now;

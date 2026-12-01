@@ -23,8 +23,11 @@ namespace RTS
         IEnumerator Start()
         {
             var gm = GameManager.I;
-            string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction");
-            if (start == null && shots == null && quit == null) { Destroy(this); yield break; }
+            string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
+            if (start == null && shots == null && quit == null && stress == null) { Destroy(this); yield break; }
+            var quality = Arg("-rts-quality");
+            if (quality != null) QualityTier.Force(quality == "low" ? Tier.Low : Tier.High);
+            if (stress != null) { yield return StressTest(int.Parse(stress), Arg("-rts-stress-shot")); yield break; }
             if (fac != null) gm.factionIndex = Mathf.Clamp(int.Parse(fac), 0, 1);
             if (quit != null) StartCoroutine(QuitAfter(float.Parse(quit, System.Globalization.CultureInfo.InvariantCulture)));
 
@@ -76,6 +79,60 @@ namespace RTS
                 gm.Resume();
                 Time.timeScale = speed;
             }
+        }
+
+        /// <summary>
+        /// Big-battle benchmark: about N units of each faction meet in the open with the camera on them.
+        /// Frame times are recorded for 12 seconds after a 2 second warm-up, uncapped and logged, then the game quits.
+        /// </summary>
+        IEnumerator StressTest(int perSide, string shotPath)
+        {
+            var gm = GameManager.I;
+            PerfMonitor.Visible = true;
+            gm.fogEnabled = false;
+            gm.scenario = ScenarioId.Skirmish;
+            gm.StartGame();
+            // measure raw frame cost, not the display's refresh rate
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            StressBattle(perSide);
+            yield return new WaitForSecondsRealtime(2f);
+            PerfMonitor.I.StartRecording();
+            yield return new WaitForSecondsRealtime(5f);
+            if (shotPath != null) yield return ShotRoutine(shotPath);
+            yield return new WaitForSecondsRealtime(7f);
+            Debug.Log("RTS stress test (" + perSide + " per side, " + Screen.width + "x" + Screen.height + ", " + QualityTier.Current + "): " + PerfMonitor.I.StopRecording() +
+                      "; units alive " + World.I.units.Count + "\nRTS stress counters: " + PerfMonitor.I.CounterSummary());
+            Application.Quit();
+        }
+
+        /// <summary>Spawns two armies facing each other in open ground and sends them at each other. Also used by the F9 debug key.</summary>
+        public static void StressBattle(int perSide)
+        {
+            var w = World.I;
+            if (w == null || GameManager.I.enemy == null) return;
+            Vector3 c = new Vector3(w.width * 0.5f, 0f, w.height * 0.28f);
+            var sides = new[] { w.local, GameManager.I.enemy };
+            for (int s = 0; s < 2; s++)
+            {
+                var p = sides[s];
+                var f = p.faction;
+                var pool = new System.Collections.Generic.List<UnitDef>();
+                foreach (var b in new[] { f.Building(f.barracks), f.Building(f.foundry) })
+                    foreach (var id in b.trains) pool.Add(f.Unit(id));
+                int cols = Mathf.CeilToInt(Mathf.Sqrt(perSide * 2f));
+                for (int i = 0; i < perSide; i++)
+                {
+                    var def = pool[i % pool.Count];
+                    var pos = c + new Vector3((i % cols - cols * 0.5f) * 1.1f, 0f, (s == 0 ? -9f : 9f) + (i / cols) * (s == 0 ? -1.1f : 1.1f));
+                    var cell = w.grid.WorldToCell(pos);
+                    if (w.grid.IsBlocked(cell)) pos = MapGrid.CellCenter(w.grid.NearestFree(cell, 8));
+                    var u = w.SpawnUnit(def, p, pos);
+                    u.AttackMoveTo(c + new Vector3(0f, 0f, s == 0 ? 12f : -12f));
+                    u.SetVisible(true);
+                }
+            }
+            CameraRig.I.JumpTo(c);
         }
 
         /// <summary>Drops a few units of each side next to each other near the camera so combat code runs.</summary>

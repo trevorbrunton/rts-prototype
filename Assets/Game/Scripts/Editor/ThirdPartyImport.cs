@@ -6,7 +6,8 @@ namespace RTS.EditorTools
     /// <summary>
     /// Import rules for the CC0 models in Assets/ThirdParty:
     /// Quaternius characters get a Generic rig with an avatar so their clips play through an Animator;
-    /// static Kenney props import without animation or rig; Quaternius atlas materials get their atlas texture.
+    /// static Kenney props import without animation or rig; every model gets generated Mesh LODs;
+    /// Quaternius atlas materials get their atlas texture.
     /// </summary>
     public class ThirdPartyImport : AssetPostprocessor
     {
@@ -25,6 +26,8 @@ namespace RTS.EditorTools
                 mi.animationType = ModelImporterAnimationType.None;
                 mi.importAnimation = false;
             }
+            // Unity 6 Mesh LOD: the importer builds simplified versions of each mesh and picks one by screen size
+            mi.generateMeshLods = true;
             mi.importCameras = false;
             mi.importLights = false;
             mi.isReadable = false;

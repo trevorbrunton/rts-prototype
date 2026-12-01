@@ -42,13 +42,14 @@ namespace RTS
         {
             I = this;
             touchMode = Application.isMobilePlatform;
-            Application.targetFrameRate = 60;
+            QualityTier.Apply();
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             gameObject.AddComponent<CameraRig>();
             gameObject.AddComponent<InputController>();
             gameObject.AddComponent<Audio>();
             gameObject.AddComponent<HUD>();
             gameObject.AddComponent<DevHooks>();
+            gameObject.AddComponent<PerfMonitor>();
             EnsureLight();
         }
 

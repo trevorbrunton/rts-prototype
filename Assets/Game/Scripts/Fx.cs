@@ -33,6 +33,8 @@ namespace RTS
         public static void Play(FxType type, Vector3 pos, Color color, float size = 1f, int count = -1)
         {
             if (World.I != null && World.I.fog != null && World.I.fog.enabled && !World.I.fog.IsVisible(pos)) return;
+            // low tier: drop some of the small effects; explosions always play
+            if (QualityTier.Current == Tier.Low && type != FxType.Explosion && Random.value > QualityTier.ParticleScale) return;
             I.Emit(type, pos, color, size, count);
         }
 
