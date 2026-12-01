@@ -140,7 +140,7 @@ namespace RTS.Tests
         [Test]
         public void HealsTheWorstPatientThatIsWorthAHealNotJustTheWorstOverall()
         {
-            // Field Repair heals 60: a Bastion missing 30 of 220 isn't worth it, a Trooper missing 21 of 45 is
+            // Field Repair heals 60: a Gantry-sized unit missing 30 of 220 isn't worth it, a Picket-sized one missing 21 of 45 is
             var hurt = new System.Collections.Generic.List<UnityEngine.Vector2> { new(190f, 220f), new(24f, 45f) };
             Assert.AreEqual(1, AbilityAI.BestPatient(hurt, 60f), "the smaller deficit that passes the threshold");
             hurt.Add(new(100f, 220f));
