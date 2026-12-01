@@ -488,14 +488,18 @@ namespace RTS
                     HUD.ShowMainMenu();
                     // the ship's bays: repaired with salvage, their perks on the next mission's starting units
                     gm.Ship.salvage += 1000;
-                    Check(ShipRules.RepairBay(gm.Ship, "med_bay", out var why) && ShipRules.RepairBay(gm.Ship, "hangar", out why) && gm.SaveShip(), "both bays repaired: " + why);
+                    string bayWhy = null;
+                    bool repaired = ShipRules.RepairBay(gm.Ship, "med_bay", out bayWhy) && ShipRules.RepairBay(gm.Ship, "hangar", out bayWhy) && gm.SaveShip();
+                    Check(repaired, "both bays repaired: " + bayWhy);
                     shipPerksCheck = true;
                 }
                 else gm.QuitToMenu();
                 if (CampaignDefs.Missions[i].id == "first_light")
                 {
                     // chapter 1's wins bring home the Gate 7 manifest's items; handing them in relights its service
-                    Check(ShipRules.CanHandIn(gm.Ship, ShipRules.Gate7) && ShipRules.HandIn(gm.Ship, ShipRules.Gate7, out var why) && gm.SaveShip(), "the Gate 7 manifest is complete after chapter 1 and hands in: " + why);
+                    string why = "the manifest isn't complete";
+                    bool handed = ShipRules.CanHandIn(gm.Ship, ShipRules.Gate7) && ShipRules.HandIn(gm.Ship, ShipRules.Gate7, out why) && gm.SaveShip();
+                    Check(handed, "the Gate 7 manifest is complete after chapter 1 and hands in: " + why);
                     Check(gm.Ship.seamDamage == 0, "handing in costs no Seam Damage");
                     relayCheck = true;
                 }
