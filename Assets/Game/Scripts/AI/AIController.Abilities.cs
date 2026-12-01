@@ -11,7 +11,7 @@ namespace RTS
     public partial class AIController
     {
         float nextAbilityCheck;
-        // a stomp this check, so two Behemoths side by side don't stun the same crowd twice
+        // a stomp this check, so two Rambarges side by side don't stun the same crowd twice
         Vector3 lastStomp; bool stompedThisCheck;
 
         void UseAbilities()
@@ -20,7 +20,7 @@ namespace RTS
             if (check) nextAbilityCheck = now + profile.abilityInterval;
             bool retreating = plans.Plan == ArmyPlan.Retreat;
             Vector3 attackCentre = attackers.Count > 0 ? Centroid(attackers) : homePos;
-            // anchored Bastions are checked every think whatever the difficulty: one left anchored can't follow the army
+            // anchored (braced) Gantries are checked every think whatever the difficulty: one left anchored can't follow the army
             if (!check)
             {
                 foreach (var u in army) if (u.alive && u.Anchored) ManageAnchor(u, u.Ability, retreating, attackCentre);
@@ -85,7 +85,7 @@ namespace RTS
         }
 
         /// <summary>
-        /// Anchor a Bastion that is holding ground (at home, or with the attack stalled in a fight around it) with
+        /// Anchor (Brace) a Gantry that is holding ground (at home, or with the attack stalled in a fight around it) with
         /// enemies within anchored reach; unanchor once none are left in reach or the army moves on or retreats.
         /// </summary>
         void ManageAnchor(Unit u, AbilityDef a, bool retreating, Vector3 attackCentre)

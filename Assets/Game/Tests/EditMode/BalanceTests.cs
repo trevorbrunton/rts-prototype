@@ -2,67 +2,106 @@ using NUnit.Framework;
 
 namespace RTS.Tests
 {
-    /// <summary>Faction balance rules that self-play round 1 found broken. Numbers live in Defs.cs.</summary>
+    /// <summary>
+    /// Playstyle rules from the story outline: the Compact is slow, sturdy and pricey, the Drift fast, cheap and fragile.
+    /// Units are compared role by role (worker, light, raider, heavy). Numbers live in Defs.cs.
+    /// </summary>
     public class BalanceTests
     {
-        static FactionDef Dir => Factions.Directorate;
-        static FactionDef Thorn => Factions.Thornwild;
+        static FactionDef Compact => Factions.Compact;
+        static FactionDef Drift => Factions.Drift;
 
-        /// <summary>Hit points times damage per second over cost squared: how much fight a unit gives per resource.</summary>
-        static float Value(UnitDef u) =>
-            u.hp * (u.damage / u.cooldown) / ((u.ore + u.flux) * (float)(u.ore + u.flux));
+        static readonly (string compact, string drift)[] Pairs =
+        {
+            ("rigger", "diver"), ("picket", "deckhand"), ("ringrunner", "scrapjack"), ("gantry", "rambarge"),
+        };
+
+        /// <summary>
+        /// Hit points times damage per second against <paramref name="vs"/>, over cost squared: how much fight a unit gives
+        /// per resource in a fight with that unit. Damage per hit goes through the game's own rule (Entity.ComputeDamage:
+        /// armour subtracted, bonus added, never below the floor), so armour counts.
+        /// </summary>
+        static float Value(UnitDef u, UnitDef vs)
+        {
+            float hit = Entity.ComputeDamage(u.damage, u.hasBonus, u.bonusDamage, u.bonusVs, vs.armorType, vs.armor);
+            return u.hp * (hit / u.cooldown) / ((u.ore + u.flux) * (float)(u.ore + u.flux));
+        }
+
+        static float Toughness(UnitDef u) => u.hp * (1f + 0.1f * u.armor);
 
         [Test]
-        public void TheRavagerIsNoLongerTheBestValueInTheGame()
+        public void CompactUnitsAreSlowerAndTougherThanTheirDriftCounterparts()
         {
-            float ravager = Value(Thorn.Unit("ravager"));
-            Assert.LessOrEqual(ravager, Value(Dir.Unit("trooper")), "Ravager vs Trooper");
-            Assert.LessOrEqual(ravager, Value(Thorn.Unit("spiner")) * 1.05f, "Ravager vs Spiner");
+            foreach (var (c, d) in Pairs)
+            {
+                var cu = Compact.Unit(c); var du = Drift.Unit(d);
+                Assert.Less(cu.speed, du.speed, c + " slower than " + d);
+                Assert.Greater(Toughness(cu), Toughness(du), c + " tougher than " + d);
+                Assert.GreaterOrEqual(cu.armor, du.armor, c + " armour");
+            }
         }
 
         [Test]
-        public void TheRavagerOutrunsAndOutHitsTheSpiner()
+        public void CompactCombatUnitsCostMoreThanTheirDriftCounterparts()
         {
-            var r = Thorn.Unit("ravager"); var l = Dir.Unit("lancer");
-            Assert.Greater(r.speed, Thorn.Unit("spiner").speed);
-            Assert.Greater(r.damage / r.cooldown, Thorn.Unit("spiner").damage / Thorn.Unit("spiner").cooldown);
-            Assert.Greater(r.hp, l.hp * 0.95f, "still a sturdy raider");
+            foreach (var (c, d) in Pairs)
+            {
+                if (c == "rigger") continue;   // workers cost the same: the economy starts level
+                var cu = Compact.Unit(c); var du = Drift.Unit(d);
+                Assert.Greater(cu.ore + cu.flux, du.ore + du.flux, c + " pricier than " + d);
+            }
         }
 
         [Test]
-        public void ThornwildRegenerationWaitsLongerAndHasNoFlatBonus()
+        public void CompactStructuresAreSturdierAndDriftStructuresGoUpFaster()
         {
-            var t = Thorn;
-            Assert.IsTrue(t.regenerates);
-            Assert.AreEqual(0f, RegenRules.PerSecond(t, 100f, 5f), 1e-4, "five seconds after a hit: not yet");
-            Assert.AreEqual(0f, RegenRules.PerSecond(t, 100f, t.regenDelay), 1e-4, "not at exactly the delay");
-            Assert.AreEqual(1f, RegenRules.PerSecond(t, 100f, 8.5f), 1e-4, "1% of 100 a second, nothing flat");
-            Assert.GreaterOrEqual(t.regenDelay, 8f);
-            Assert.AreEqual(0f, t.regenFlat, 1e-4);
+            string[] c = { Compact.hq, Compact.supply, Compact.barracks, Compact.foundry, Compact.turret };
+            string[] d = { Drift.hq, Drift.supply, Drift.barracks, Drift.foundry, Drift.turret };
+            for (int i = 0; i < c.Length; i++)
+            {
+                var cb = Compact.Building(c[i]); var db = Drift.Building(d[i]);
+                Assert.Greater(cb.hp, db.hp, c[i] + " sturdier than " + d[i]);
+                Assert.GreaterOrEqual(cb.armor, db.armor, c[i] + " armour");
+                Assert.Less(db.buildTime, cb.buildTime, d[i] + " builds faster than " + c[i]);
+            }
         }
 
         [Test]
-        public void TheDirectorateDoesNotRegenerate()
+        public void TheDriftRaiderIsTheFastestUnitInTheGame()
         {
-            Assert.IsFalse(Dir.regenerates);
-            Assert.AreEqual(0f, RegenRules.PerSecond(Dir, 100f, 60f), 1e-4);
+            var s = Drift.Unit("scrapjack");
+            foreach (var f in Factions.All)
+                foreach (var u in f.units.Values)
+                    if (u != s) Assert.Greater(s.speed, u.speed, u.id);
         }
 
         [Test]
-        public void TheTrooperTradesEvenlyWithTheSpiner()
+        public void LightUnitsTradeRoughlyEvenlyForTheirCost()
         {
-            var tr = Dir.Unit("trooper"); var sp = Thorn.Unit("spiner");
-            // per unit of cost, hit points times damage per second within a fifth of each other
-            float a = Value(tr), b = Value(sp);
-            Assert.Less(UnityEngine.Mathf.Abs(a - b) / UnityEngine.Mathf.Max(a, b), 0.2f);
+            // per unit of cost, hit points times damage per second against each other (armour counted) within a fifth
+            var picket = Compact.Unit("picket"); var deckhand = Drift.Unit("deckhand");
+            float a = Value(picket, deckhand), b = Value(deckhand, picket);
+            Assert.Less(UnityEngine.Mathf.Abs(a - b) / UnityEngine.Mathf.Max(a, b), 0.20f, "picket " + a + " vs deckhand " + b);
         }
 
         [Test]
-        public void TheBastionIsCheaperThanTheBehemoth()
+        public void TheGantryCosts150OrePlus75Flux()
         {
-            var b = Dir.Unit("bastion"); var h = Thorn.Unit("behemoth");
-            Assert.Less(b.ore + b.flux, 225, "cheaper than round 1's 150 + 75");
-            Assert.Less(b.ore + b.flux, h.ore + h.flux);
+            // Round 1 cut the Bastion to 140 + 60. The Gantry that replaced it is sturdier (260 HP, armour 3, was 220 and 2) and
+            // slower, so it costs more. It started at 160 + 80; story-3a tuning brought it to 150 + 75 while the Compact was
+            // losing mirrors (docs/selfplay/story-3a-data.md). Change it on purpose, with self-play numbers, not by accident.
+            var g = Compact.Unit("gantry");
+            Assert.AreEqual(150, g.ore);
+            Assert.AreEqual(75, g.flux);
+        }
+
+        [Test]
+        public void TheGantryIsTheToughestUnitInTheGame()
+        {
+            var g = Compact.Unit("gantry");
+            foreach (var f in Factions.All)
+                foreach (var u in f.units.Values)
+                    if (u != g) Assert.Greater(Toughness(g), Toughness(u), u.id);
         }
     }
 }

@@ -26,6 +26,29 @@ def num(v, default=0.0):
         return default
 
 
+# logs from before the story-3a rename use the old faction and unit ids; map them so old and new logs aggregate the same
+# (same table as SaveMigration.RenamedIds in SaveFormat.cs)
+OLD_FACTIONS = {"directorate": "compact", "thornwild": "drift"}
+OLD_IDS = {
+    "trooper": "picket", "lancer": "ringrunner", "bastion": "gantry",
+    "command_hub": "gatehouse", "habitat": "bunkhouse", "barracks": "muster_yard", "foundry": "machine_works", "sentry": "redoubt",
+    "tender": "diver", "spiner": "deckhand", "ravager": "scrapjack", "behemoth": "rambarge",
+    "heartmound": "mooring", "spore_sac": "berth", "brood_pit": "slipway", "sinew_den": "wreckyard", "thornspire": "gun_mast",
+}
+
+
+def normalise_side(side):
+    if "faction" in side:
+        side["faction"] = OLD_FACTIONS.get(side["faction"], side["faction"])
+    if side.get("mix", "none") != "none":
+        items = []
+        for item in side["mix"].split(","):
+            k, v = item.split(":")
+            items.append(OLD_IDS.get(k, k) + ":" + v)
+        side["mix"] = ",".join(items)
+    return side
+
+
 def parse_line(line):
     body = line.split("RTS aitest result:", 1)[1]
     parts = [p.strip() for p in body.split("|")]
@@ -34,7 +57,7 @@ def parse_line(line):
     snaps = {}
     for p in parts[1:]:
         if p.startswith("p0 ") or p.startswith("p1 "):
-            sides[p[:2]] = parse_kv(p[3:])
+            sides[p[:2]] = normalise_side(parse_kv(p[3:]))
         elif p.startswith("at5") or p.startswith("at10"):
             tag = p.split()[0]
             m = re.findall(r"(p[01]) (\S+)", p)
@@ -90,7 +113,7 @@ def main():
     # ---- win rates by pairing and faction
     w("## Win rates")
     w("")
-    w("| Pairing (p0 vs p1) | Matches | p0 wins | p1 wins | Draws | Directorate wins | Thornwild wins | Median length |")
+    w("| Pairing (p0 vs p1) | Matches | p0 wins | p1 wins | Draws | Compact wins | Drift wins | Median length |")
     w("|---|---|---|---|---|---|---|---|")
     by_pair = defaultdict(list)
     for m in matches:
@@ -101,16 +124,16 @@ def main():
         p0w = sum(1 for h, _, _ in ms if h["winner"] == "p0")
         p1w = sum(1 for h, _, _ in ms if h["winner"] == "p1")
         dr = len(ms) - p0w - p1w
-        dw = sum(1 for h, s, _ in ms if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "directorate")
-        tw = sum(1 for h, s, _ in ms if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "thornwild")
+        dw = sum(1 for h, s, _ in ms if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "compact")
+        tw = sum(1 for h, s, _ in ms if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "drift")
         med = st.median([num(h["time"]) for h, _, _ in ms])
         w(f"| {pair[0]} vs {pair[1]} | {len(ms)} | {p0w} ({pct(p0w, len(ms))}) | {p1w} ({pct(p1w, len(ms))}) | {dr} | "
           f"{dw} ({pct(dw, dw + tw)}) | {tw} ({pct(tw, dw + tw)}) | {med:.0f} s |")
     w("")
     mirror = [m for m in matches if m[1]["p0"]["difficulty"] == m[1]["p1"]["difficulty"]]
-    md = sum(1 for h, s, _ in mirror if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "directorate")
-    mt = sum(1 for h, s, _ in mirror if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "thornwild")
-    w(f"**Faction balance in mirror-difficulty matches:** Directorate {md} wins, Thornwild {mt} wins ({pct(mt, md + mt)} Thornwild).")
+    md = sum(1 for h, s, _ in mirror if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "compact")
+    mt = sum(1 for h, s, _ in mirror if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "drift")
+    w(f"**Faction balance in mirror-difficulty matches:** Compact {md} wins, Drift {mt} wins ({pct(md, md + mt)} Compact).")
     # slot bias: in a mirror both sides play by the same rules, so p0 against p1 should be even
     def slot_split(ms):
         return (sum(1 for h, _, _ in ms if h["winner"] == "p0"), sum(1 for h, _, _ in ms if h["winner"] == "p1"))
@@ -121,9 +144,9 @@ def main():
             a, b = slot_split(ms)
             per_diff.append(f"{d} {a}-{b}")
     s0, s1 = slot_split(mirror)
-    p0_dir = sum(1 for _, s, _ in matches if s["p0"]["faction"] == "directorate")
+    p0_compact = sum(1 for _, s, _ in matches if s["p0"]["faction"] == "compact")
     w(f"**p0 vs p1 by slot (mirror matches):** p0 {s0} wins, p1 {s1} wins ({pct(s0, s0 + s1)} p0; " + ", ".join(per_diff) + "). "
-      f"Slot 0 played Directorate in {p0_dir} of {n} matches.")
+      f"Slot 0 played the Compact in {p0_compact} of {n} matches.")
     cross = [m for m in matches if m[1]["p0"]["difficulty"] != m[1]["p1"]["difficulty"]]
     upsets = [m for m in cross if m[0]["winner"] == "p1"]
     w(f"**Difficulty order in cross matches:** the higher difficulty (p0) won {len(cross) - len(upsets) - sum(1 for h,_,_ in cross if h['winner']=='draw')} of {len(cross)}; upsets: {len(upsets)}"
@@ -135,10 +158,11 @@ def main():
     w("")
     w("Average units trained per match (combat units and workers), winners vs losers, by faction.")
     w("")
-    for faction in ("directorate", "thornwild"):
+    for faction in ("compact", "drift"):
         tot = {"win": defaultdict(int), "lose": defaultdict(int)}
         cnt = {"win": 0, "lose": 0}
         research = {"win": [], "lose": []}
+        salvage = {"win": [], "lose": []}
         for h, s, _ in matches:
             if h["winner"] not in ("p0", "p1"):
                 continue
@@ -151,8 +175,9 @@ def main():
                     tot[key][k] += v
                 r = s[side].get("researched", "0/0").split("/")
                 research[key].append(num(r[0]) + num(r[1]))
+                salvage[key].append(num(s[side].get("salvaged", 0)))
         types = sorted(set(tot["win"]) | set(tot["lose"]))
-        w(f"**{faction.capitalize()}** ({cnt['win']} wins, {cnt['lose']} losses)")
+        w(f"**The {faction.capitalize()}** ({cnt['win']} wins, {cnt['lose']} losses)")
         w("")
         w("| Unit | Avg in wins | Avg in losses |")
         w("|---|---|---|")
@@ -164,6 +189,8 @@ def main():
             rw = st.mean(research["win"]) if research["win"] else 0
             rl = st.mean(research["lose"]) if research["lose"] else 0
             w(f"| upgrade levels researched | {rw:.1f} | {rl:.1f} |")
+        if any(salvage["win"]) or any(salvage["lose"]):
+            w(f"| ore salvaged | {st.mean(salvage['win']) if salvage['win'] else 0:.0f} | {st.mean(salvage['lose']) if salvage['lose'] else 0:.0f} |")
         w("")
 
     # ---- economy curves

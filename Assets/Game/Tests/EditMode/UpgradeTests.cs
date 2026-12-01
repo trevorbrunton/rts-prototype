@@ -32,21 +32,21 @@ namespace RTS.Tests
         [Test]
         public void WeaponLevelsAddDamagePerLevel()
         {
-            var trooper = Factions.Directorate.Unit("trooper");
-            var behemoth = Factions.Thornwild.Unit("behemoth");
-            Assert.AreEqual(trooper.damage, UpgradeRules.Damage(trooper, 0), 1e-4);
-            Assert.AreEqual(trooper.damage + trooper.weaponBonus, UpgradeRules.Damage(trooper, 1), 1e-4);
-            Assert.AreEqual(behemoth.damage + 2 * behemoth.weaponBonus, UpgradeRules.Damage(behemoth, 2), 1e-4);
-            Assert.Greater(behemoth.weaponBonus, trooper.weaponBonus, "heavies gain more per level");
+            var picket = Factions.Compact.Unit("picket");
+            var rambarge = Factions.Drift.Unit("rambarge");
+            Assert.AreEqual(picket.damage, UpgradeRules.Damage(picket, 0), 1e-4);
+            Assert.AreEqual(picket.damage + picket.weaponBonus, UpgradeRules.Damage(picket, 1), 1e-4);
+            Assert.AreEqual(rambarge.damage + 2 * rambarge.weaponBonus, UpgradeRules.Damage(rambarge, 2), 1e-4);
+            Assert.Greater(rambarge.weaponBonus, picket.weaponBonus, "heavies gain more per level");
         }
 
         [Test]
         public void ArmourLevelsAddArmourToCombatUnitsOnly()
         {
-            var f = Factions.Thornwild;
+            var f = Factions.Drift;
             var up = f.Upgrade(UpgradeType.Armor);
-            var ravager = f.Unit("ravager");
-            Assert.AreEqual(ravager.armor + 2 * up.perLevel, UpgradeRules.Armor(ravager, up, 2), 1e-4);
+            var scrapjack = f.Unit("scrapjack");
+            Assert.AreEqual(scrapjack.armor + 2 * up.perLevel, UpgradeRules.Armor(scrapjack, up, 2), 1e-4);
             Assert.AreEqual(f.WorkerDef.armor, UpgradeRules.Armor(f.WorkerDef, up, 2), 1e-4);
             Assert.AreEqual(0f, f.WorkerDef.weaponBonus);
         }
@@ -54,7 +54,7 @@ namespace RTS.Tests
         [Test]
         public void SecondLevelCostsMoreAndTakesLonger()
         {
-            var up = Factions.Directorate.Upgrade(UpgradeType.Weapons);
+            var up = Factions.Compact.Upgrade(UpgradeType.Weapons);
             UpgradeRules.Cost(up, 1, out int o1, out int f1, out float t1);
             UpgradeRules.Cost(up, 2, out int o2, out int f2, out float t2);
             Assert.Greater(o2, o1); Assert.Greater(f2, f1); Assert.Greater(t2, t1);
@@ -64,14 +64,14 @@ namespace RTS.Tests
         [Test]
         public void ResearchIsAllowedWhenAffordableAndIdle()
         {
-            var p = Rich(Factions.Directorate);
+            var p = Rich(Factions.Compact);
             Assert.IsNull(UpgradeRules.CheckResearch(p, UpgradeType.Weapons, true, false));
         }
 
         [Test]
         public void ResearchNeedsAFinishedIdleStructure()
         {
-            var p = Rich(Factions.Directorate);
+            var p = Rich(Factions.Compact);
             Assert.AreEqual("Still under construction", UpgradeRules.CheckResearch(p, UpgradeType.Weapons, false, false));
             Assert.AreEqual("Already researching here", UpgradeRules.CheckResearch(p, UpgradeType.Weapons, true, true));
         }
@@ -79,7 +79,7 @@ namespace RTS.Tests
         [Test]
         public void ResearchNeedsResources()
         {
-            var p = Rich(Factions.Thornwild);
+            var p = Rich(Factions.Drift);
             p.ore = 0;
             Assert.AreEqual("Not enough ore", UpgradeRules.CheckResearch(p, UpgradeType.Armor, true, false));
             p.ore = 10000; p.flux = 0;
@@ -89,7 +89,7 @@ namespace RTS.Tests
         [Test]
         public void SameUpgradeCannotBeResearchedTwiceAtOnce()
         {
-            var p = Rich(Factions.Directorate);
+            var p = Rich(Factions.Compact);
             p.researching[(int)UpgradeType.Armor] = true;
             Assert.AreEqual("Already being researched", UpgradeRules.CheckResearch(p, UpgradeType.Armor, true, false));
             Assert.IsNull(UpgradeRules.CheckResearch(p, UpgradeType.Weapons, true, false));
@@ -98,7 +98,7 @@ namespace RTS.Tests
         [Test]
         public void ResearchStopsAtTheMaximumLevel()
         {
-            var p = Rich(Factions.Directorate);
+            var p = Rich(Factions.Compact);
             p.upgradeLevel[(int)UpgradeType.Weapons] = 2;
             Assert.AreEqual("Fully upgraded", UpgradeRules.CheckResearch(p, UpgradeType.Weapons, true, false));
         }
@@ -106,7 +106,7 @@ namespace RTS.Tests
         [Test]
         public void LabelNamesTheNextLevel()
         {
-            var up = Factions.Directorate.Upgrade(UpgradeType.Weapons);
+            var up = Factions.Compact.Upgrade(UpgradeType.Weapons);
             Assert.AreEqual(up.name + " 1", UpgradeRules.Label(up, 0));
             Assert.AreEqual(up.name + " 2", UpgradeRules.Label(up, 1));
             Assert.AreEqual(up.name + " (max)", UpgradeRules.Label(up, 2));
@@ -115,7 +115,7 @@ namespace RTS.Tests
         [Test]
         public void DeadStructureCannotResearchOrCharge()
         {
-            var f = Factions.Directorate;
+            var f = Factions.Compact;
             var go = new UnityEngine.GameObject("dead foundry");
             var b = go.AddComponent<Building>();
             b.def = f.Building(f.researchAt);

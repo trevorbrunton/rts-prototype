@@ -31,8 +31,8 @@ namespace RTS.Tests
             // CodeRabbit 4755209598: builtByType counted the six starting workers as trained
             LogAssert.ignoreFailingMessages = true;
             var w = World.Create(40, 40);
-            var p = w.AddPlayer("A", Factions.Directorate, Color.blue, true);
-            var worker = Factions.Directorate.WorkerDef;
+            var p = w.AddPlayer("A", Factions.Compact, Color.blue, true);
+            var worker = Factions.Compact.WorkerDef;
             w.SpawnUnit(worker, p, new Vector3(10, 0, 10));
             Assert.AreEqual(0, p.unitsBuilt, "a scenario spawn");
             Assert.IsFalse(p.builtByType.ContainsKey(worker.id));

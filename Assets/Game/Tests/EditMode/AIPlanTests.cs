@@ -130,7 +130,7 @@ namespace RTS.Tests
         [Test]
         public void RebuildsTheBaseWhenItCan()
         {
-            var hq = Factions.Directorate.Building("command_hub");
+            var hq = Factions.Compact.Building("gatehouse");
             Assert.AreEqual(NoBaseAction.RebuildBase, BaseRecovery.WhenNoBase(0, 3, 450f, 0f, hq));
             Assert.AreEqual(NoBaseAction.WaitForBase, BaseRecovery.WhenNoBase(1, 3, 450f, 0f, hq), "one is already going up");
             Assert.AreEqual(NoBaseAction.AllIn, BaseRecovery.WhenNoBase(0, 3, 100f, 0f, hq), "can't afford it");
@@ -151,7 +151,7 @@ namespace RTS.Tests
         [Test]
         public void AWorkerScoutCountsAsABuilderWhenTheBaseIsGone()
         {
-            var hq = Factions.Directorate.Building("command_hub");
+            var hq = Factions.Compact.Building("gatehouse");
             int builders = BaseRecovery.Builders(0, false, true);
             Assert.AreEqual(1, builders, "the scout is the last worker");
             Assert.AreEqual(NoBaseAction.RebuildBase, BaseRecovery.WhenNoBase(0, builders, 450f, 0f, hq));

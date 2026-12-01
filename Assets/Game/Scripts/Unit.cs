@@ -30,6 +30,7 @@ namespace RTS
 
         public override string DisplayName => def.name;
         public override string Description => def.description;
+        public override float SalvageValue => SalvageRules.Value(def);
         public bool IsWorker => def.IsWorker;
         public bool IsIdle => order == OrderType.Idle;
         /// <summary>Workers mining or returning ignore crowding so they don't jam at the crystals.</summary>

@@ -13,33 +13,40 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 - **Two scenarios**
   - **Skirmish: Ridgeline.** 1v1 against a computer opponent on a mirrored 120×120 map with a central ridge, six expansions and two contested rich bases. Win by destroying every enemy structure. Difficulty: Easy, Normal or Hard (see [Computer opponent](#computer-opponent)).
   - **Holdout: Last Light.** Defend a walled compound with three gates against 10 growing raider waves. Win by surviving them all.
-- **Campaign: Chapter 1, "First Light".** Three linked missions on the shard Ashfall that teach the game, with a briefing before each and a debrief after. You command the Directorate.
-  - **Landfall:** select, move, gather ore and flux, build a Habitat and a Barracks, train Troopers. One objective at a time, each with a hint worded for mouse or touch.
-  - **Hold the Line:** a control group, a Sentry Turret, three Thornwild raids on the gate, then attack-move on their nest.
-  - **First Light:** take the gate core from the Thornwild and hold it while the lattice charges. The Thornwild hive guards the core and raids it, but never attacks the colony. Bonus for relighting the gate within 16 minutes.
+- **Campaign: Chapter 1, "First Light".** Three linked missions on the shard Ashfall that teach the game, with a briefing before each and a debrief after. You command the Compact. The enemy is the Drift for now; in the [story outline](docs/story/outline.md) chapter 1's attackers are the Seamkin, who take over once that faction exists.
+  - **Landfall:** select, move, gather ore and flux, build a Bunkhouse and a Muster Yard, train Pickets. One objective at a time, each with a hint worded for mouse or touch.
+  - **Hold the Line:** a control group, a Redoubt, three Drift raids on the gate, then attack-move on their camp.
+  - **First Light:** take the gate core from the Drift and hold it while the lattice charges. The Drift camp guards the core and raids it, but never attacks the colony. Bonus for relighting the gate within 16 minutes.
 
   Winning a mission unlocks the next. Progress and best times are kept between sessions.
 - **Saving:** Save game on the pause screen, Continue saved game on the main menu. Works in every scenario and mission. One save slot.
-- **Two placeholder factions**
-  - **Directorate:** tough machines. Turrets reach 2 further.
-  - **Thornwild:** a living swarm. Units and structures regenerate 1% of their health a second after 8 s out of combat.
+- **Two factions from the [story outline](docs/story/outline.md)** (names and clash checks: [docs/story/names.md](docs/story/names.md))
+  - **The Compact:** engineers and militia rebuilding the gate ring. Slow, sturdy and pricey, with more armour and tougher structures. Redoubts (turrets) reach 2 further.
+  - **The Drift:** nomad fleets in scrap-built craft. Fast, cheap and fragile raiders whose structures go up quicker. Salvage: destroying an enemy unit or structure returns 15% of its cost as ore. Only units that were trained and structures that were built count; starting units, scripted spawns and raid waves cost nothing and give nothing.
 
   Each has a worker, a light ranged unit, a fast raider, a heavy unit, a main base, a supply structure, two production structures and a defensive turret.
+
+  | | Worker | Light | Raider | Heavy | Main base | Supply | Barracks | Heavy production | Turret |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | The Compact | Rigger | Picket | Ringrunner | Gantry | Gatehouse | Bunkhouse | Muster Yard | Machine Works | Redoubt |
+  | The Drift | Diver | Deckhand | Scrapjack | Rambarge | Mooring | Berth | Slipway | Wreckyard | Gun Mast |
+
+  The outline's signature mechanics (Gate Anchors, Moorings) and the Seamkin are later steps.
 - **Abilities:** every unit type has one, with a recharge and sometimes a flux or health cost.
 
   | Unit | Ability | Key | What it does |
   | --- | --- | --- | --- |
   | Rigger | Field Repair | D | Restores 60 health to a friendly unit or structure. 25 flux, 20 s. |
-  | Trooper | Overclock | D | Fires twice as fast for 6 s. Costs 8 health, 18 s. |
-  | Lancer | Surge Dash | F | Bursts up to 7 toward a point. 12 s. |
-  | Bastion | Anchor | G | Toggle: can't move and stays on Hold (an order to chase something out of range is dropped), +3.5 range, shots splash 35% of their damage within 1.8. 1.2 s to deploy, 3 s. |
-  | Tender | Mend | D | Regrows 80 health over 6 s on a friendly unit or structure. 25 flux, 18 s. |
-  | Spiner | Barbed Volley | D | One barb for 22 damage that halves the target's speed for 4 s. Range 7, 25 flux, 15 s. |
-  | Ravager | Pounce | F | Leaps onto an enemy up to 6 away for 15 extra damage. 12 s. |
-  | Behemoth | Quake Stomp | G | 20 damage and a 1.5 s stun to enemies within 3.5. 50 flux, 20 s. One Behemoth stomps per press. |
+  | Picket | Overclock | D | Fires twice as fast for 6 s. Costs 8 health, 18 s. |
+  | Ringrunner | Surge Dash | F | Bursts up to 7 toward a point. 12 s. |
+  | Gantry | Brace | G | Toggle: can't move and stays on Hold (an order to chase something out of range is dropped), +3.5 range, shots splash 35% of their damage within 1.8. 1.2 s to deploy, 3 s. |
+  | Diver | Patch Up | D | Welds 80 health back over 6 s on a friendly unit or structure. 25 flux, 18 s. |
+  | Deckhand | Harpoon | D | One harpoon for 22 damage that halves the target's speed for 4 s. Range 7, 25 flux, 15 s. |
+  | Scrapjack | Ram | F | Rams an enemy up to 6 away for 15 extra damage. 12 s. |
+  | Rambarge | Hull Slam | G | 20 damage and a 1.5 s stun to enemies within 3.5. 50 flux, 20 s. One Rambarge slams per press. |
 
   Targeted abilities work like attack-move: press the button or key, then click or tap the target. A unit out of range walks in first.
-- **Upgrades:** the Foundry (Directorate) and Sinew Den (Thornwild) research two levels of weapons (Z) and armour (X), one research at a time per structure, in a slot separate from the unit queue. Level 1 costs 100 ore and 100 flux (40 s), level 2 costs 175 and 175 (55 s). Weapons add 1 damage per level (3 for Bastions and Behemoths); armour adds 1 per level. They apply to all combat units, existing and new. V stops a research with a full refund. All the numbers are in `Defs.cs`.
+- **Upgrades:** the Machine Works (Compact) and Wreckyard (Drift) research two levels of weapons (Z) and armour (X), one research at a time per structure, in a slot separate from the unit queue. Level 1 costs 100 ore and 100 flux (40 s), level 2 costs 175 and 175 (55 s). Weapons add 1 damage per level (3 for Gantries and Rambarges); armour adds 1 per level. They apply to all combat units, existing and new. V stops a research with a full refund. All the numbers are in `Defs.cs`.
 - **Economy:** ore crystals and flux vents, worker trips, drop-off at the main base, supply cap (100 for now) and production queues of up to 5.
 - **Combat:** armor, bonus damage against light or armored targets, attack-move, hold position, auto-targeting, nearby allies joining a fight, and turrets.
 - **Map systems:** grid pathfinding (A* with path smoothing), unit crowding, fog of war, and a minimap with fog and camera frame.
@@ -48,7 +55,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
   - A touch scheme for phones: tap, long-press, drag to pan, pinch to zoom.
   - Control groups, an army button and an idle-worker button.
 - **UI:** menu, top resource bar, selection panel, command card with costs and hotkeys, alerts, pause and end-of-match stats. It is built with Unity UI (uGUI), scales with the screen, stays inside phone safe areas, and keeps buttons at least about 44 pt when touch controls are on.
-- **Look:** low-poly models with team colours. The Directorate is mechanical: rovers, astronauts, a mech, hangars and turrets. The Thornwild is organic: blobs, a cactus creature, a dino, mushrooms, stumps and a cactus spire. Units have walk, idle and attack animations, turrets track their targets, and there are muzzle flashes, sparks, explosions, construction dust and mining sparkles. If a model is missing, the old shapes are used instead.
+- **Look:** low-poly models with team colours. The Compact is clean machinery: rovers, astronauts, a speeder, a mech, hangars and turrets. The Drift's Scrapjack shares the speeder craft with the Ringrunner (each trimmed in its owner's colour); its other units and structures still use the old organic stand-ins (blobs, a cactus creature, mushrooms, stumps, a cactus) until scrap-built craft are imported (see [docs/story/names.md](docs/story/names.md)). Units have walk, idle and attack animations, turrets track their targets, and there are muzzle flashes, sparks, explosions, construction dust and mining sparkles. If a model is missing, the old shapes are used instead.
 - **Sound:** weapons, impacts, explosions, mining and building, UI clicks, voice-free alert stings (under attack, structure complete, unit ready, wave incoming, not enough resources, victory and defeat), and menu and in-game music.
 
 ## Open and play
@@ -59,7 +66,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 4. Run **RTS > Set up project** from the menu bar. This creates `Assets/Game/Main.unity`, adds it to the build and includes the shaders phone builds need.
 5. Open `Assets/Game/Main.unity` and press **Play**. Pick a scenario, faction and difficulty, then press Start.
 
-**Saves:** the campaign progress (`campaign.json`) and the save slot (`savegame.json`) are JSON files in Unity's `Application.persistentDataPath` (on a Mac, `~/Library/Application Support/<company>/<product>/`). The save stores players' resources and stats, every unit (type, owner, position, health, simple order), every structure (cell, health, construction progress, production queue, rally point), resource nodes, the explored map, raid waves and mission objectives. Units come back idle, moving, attack-moving, holding, gathering or building; a direct attack becomes an attack-move. Researched upgrade levels are saved. Research in progress isn't: its cost is refunded in the save. Ability cooldowns and Anchor state aren't saved either. Missions, objectives and orders are stored by name, so an objective or order this build doesn't know is skipped (an unknown order loads as idle). The skirmish's computer opponent restarts its plan on top of its restored base. Saves carry a format version (currently 2), and a save of another version or a damaged file is refused with a message instead of being loaded. Files are written to a temporary file and swapped in, so a crash mid-save keeps the old save. If the progress file can't be read, it is copied to `campaign.bad.json` before fresh progress replaces it, and the Campaign screen says so. Winning a mission deletes a save of that mission; any other save stays.
+**Saves:** the campaign progress (`campaign.json`) and the save slot (`savegame.json`) are JSON files in Unity's `Application.persistentDataPath` (on a Mac, `~/Library/Application Support/<company>/<product>/`). The save stores players' resources and stats, every unit (type, owner, position, health, simple order), every structure (cell, health, construction progress, production queue, rally point), resource nodes, the explored map, raid waves and mission objectives. Units come back idle, moving, attack-moving, holding, gathering or building; a direct attack becomes an attack-move. Researched upgrade levels are saved. Research in progress isn't: its cost is refunded in the save. Ability cooldowns aren't saved either. Brace state is saved, including whether the unit was on Hold before it braced. Whether a unit or structure was paid for (trained, or started by a worker) is saved, because only those give salvage. Missions, objectives and orders are stored by name, so an objective or order this build doesn't know is skipped (an unknown order loads as idle). The skirmish's computer opponent restarts its plan on top of its restored base. Saves carry a format version (currently 3). A version 2 save, from before the Compact and the Drift, is migrated on load: its old unit and structure ids are mapped to the new ones (`SaveMigration` in `SaveFormat.cs`). A save of any other version or a damaged file is refused with a message instead of being loaded. Files are written to a temporary file and swapped in, so a crash mid-save keeps the old save. If the progress file can't be read, it is copied to `campaign.bad.json` before fresh progress replaces it, and the Campaign screen says so. Winning a mission deletes a save of that mission; any other save stays.
 
 **Difficulty in Holdout and the campaign:** raid waves are 65% size on Easy and 125% on Hard.
 
@@ -85,7 +92,7 @@ The skirmish AI (`AIController.cs`, with its rules in `AI/`) plays either factio
 - **Raids** enemy miners with fast units (Hard).
 - **Moves out** instead of idling: an army idle at home for 60-90 s (by difficulty) or big enough attacks anyway unless hopelessly outmatched, and Normal and Hard counter-attack right after beating off an attack.
 - **Researches** weapons 1, armour 1, then the level 2s when the bank covers the cost plus a reserve. Hard builds its research structure early and puts research first; Easy researches level 1s only, late.
-- **Uses abilities:** Overclock in a fight, Anchor while holding ground, Barbed Volley and Pounce on the best (Hard) or nearest target, Surge Dash to close on prey, Quake Stomp into crowds, Mend and Field Repair after fights. Hard decides every second, Normal often, Easy rarely.
+- **Uses abilities:** Overclock in a fight, Brace while holding ground, Harpoon and Ram on the best (Hard) or nearest target, Surge Dash to close on prey, Hull Slam into crowds, Patch Up and Field Repair after fights. Hard decides every second, Normal often, Easy rarely.
 - **Rebuilds:** keeps a new main base's price in the bank while its only base is overrun, and sends a worker away to start one elsewhere.
 
 | | Easy | Normal | Hard |
@@ -112,7 +119,7 @@ Every player's units see by the same rules: a computer player's units only targe
 | Attack-move | A then left-click | Long-press the ground, or Attack button then tap |
 | Stop / Hold | S / H | Command card |
 | Unit ability | D (light units and workers), F (raiders), G (heavies), then click a target if it needs one | Command card, then tap a target |
-| Research weapons / armour / stop | Z / X / V on the Foundry or Sinew Den | Command card |
+| Research weapons / armour / stop | Z / X / V on the Machine Works or Wreckyard | Command card |
 | Build or train | Q W E R T (shown on buttons) | Command card |
 | Control groups | Ctrl+1–5 set, 1–5 select, twice to jump | Set then a number; a number to select |
 | Army / idle worker | F2 / F1 | Army / Idle buttons |
@@ -132,7 +139,7 @@ Every player's units see by the same rules: a computer player's units only targe
 | `Unit.cs` | Orders, movement, combat, gathering, building |
 | `UnitAbilities.cs` | Unit abilities, stun, slow, dash and pounce |
 | `Abilities.cs` | Pure ability and research rules, and group ability orders |
-| `BuildingResearch.cs` | The research slot on the Foundry and Sinew Den |
+| `BuildingResearch.cs` | The research slot on the Machine Works and Wreckyard |
 | `Building.cs` | Construction, production queues, rally points, turrets |
 | `ResourceNode.cs` | Ore crystals and flux vents |
 | `AIController.cs` | Computer opponent for the skirmish |
@@ -174,7 +181,7 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 | Menu | Early skirmish |
 | --- | --- |
 | ![Menu](docs/screenshots/1-menu.png) | ![Skirmish](docs/screenshots/2-skirmish-early.png) |
-| **Battle** | **Holdout (Thornwild)** |
+| **Battle** | **Holdout (the Drift)** |
 | ![Battle](docs/screenshots/3-battle.png) | ![Holdout](docs/screenshots/4-holdout.png) |
 | **Campaign** | **Briefing** |
 | ![Campaign](docs/screenshots/7-campaign.png) | ![Briefing](docs/screenshots/8-briefing.png) |
@@ -227,10 +234,10 @@ Build a development player with `-executeMethod RTS.EditorTools.BuildTools.Build
 
 ## Known limits
 
-- The models are stand-ins from free packs, not final art. The Directorate's trooper and mech are cartoon animal pilots.
+- The models are stand-ins from free packs, not final art. The Compact's Picket and Gantry are cartoon animal pilots, and most Drift units and structures are organic stand-ins left over from the Thornwild.
 - The alert stings were picked by name and haven't been listened to and tuned yet.
 - Unit models are 5,000 to 8,500 triangles at full detail. Unity's Mesh LOD (generated on import) draws simpler versions when units are small on screen.
 - Phone UI has only been checked in desktop windows that emulate phone sizes, DPI and notches. It hasn't run on a real device yet.
-- In AI-vs-AI mirror matches the factions win half each overall (self-play round 1b, [docs/selfplay/round-1b.md](docs/selfplay/round-1b.md)), but not per difficulty: the Thornwild win most Easy and Normal mirrors, the Directorate most Hard ones.
+- In AI-vs-AI mirror matches the Compact wins 47% overall (a quick 60-match check after the faction rework, [docs/selfplay/story-3a-data.md](docs/selfplay/story-3a-data.md)), but not per difficulty: the Drift won 9 of 10 Normal mirrors. Ten matches per pairing is a small sample; a full round should follow.
 - One special ability per unit type.
 - No accounts, cloud saves or subscriptions yet; one local save slot.

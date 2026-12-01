@@ -2,14 +2,14 @@ using UnityEngine;
 
 namespace RTS
 {
-    /// <summary>Maps for the three campaign missions. The player is always the Directorate, the enemy the Thornwild.</summary>
+    /// <summary>Maps for the three campaign missions. The player is always the Compact; the enemy is the Drift for now (the Seamkin in the story outline, once they exist).</summary>
     public static partial class Scenarios
     {
         // positions the mission objectives refer to
         public static readonly Vector3 LandfallGate = new Vector3(44, 0, 42);
         public static readonly Vector3 LandfallBeacon = new Vector3(36, 0, 33);
         public static readonly Vector3 HoldGate = new Vector3(36, 0, 36);
-        /// <summary>A Sentry Turret counts as "near the gate" (Hold the Line) when its centre is this close to it.</summary>
+        /// <summary>A Redoubt counts as "near the gate" (Hold the Line) when its centre is this close to it.</summary>
         public const float SentryRadius = 12f;
         public static readonly Vector3 CoreCenter = new Vector3(55, 0, 55);
         public const float CoreRadius = 6f;
@@ -30,8 +30,8 @@ namespace RTS
 
         public static void BuildMission(GameManager gm, World w, int index)
         {
-            var me = w.AddPlayer("Directorate", Factions.Directorate, PlayerBlue, true);
-            var foe = w.AddPlayer("Thornwild", Factions.Thornwild, EnemyRed, false);
+            var me = w.AddPlayer("The Compact", Factions.Compact, PlayerBlue, true);
+            var foe = w.AddPlayer("The Drift", Factions.Drift, EnemyRed, false);
             gm.enemy = foe;
             var gate = CampaignDefs.Missions[index].build(gm, w, me, foe);
             gm.mission = new MissionDirector(gm, w, index, gate);
@@ -63,17 +63,17 @@ namespace RTS
             w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(22, 10), true);
             var rax = w.SpawnBuilding(f.Building(f.barracks), me, new Vector2Int(11, 22), true);
             rax.SetRally(new Vector3(26, 0, 28), null);
-            var trooper = f.Unit("trooper");
-            for (int i = 0; i < 6; i++) w.SpawnUnit(trooper, me, new Vector3(25 + (i % 3) * 1.3f, 0, 26 + (i / 3) * 1.3f));
+            var picket = f.Unit("picket");
+            for (int i = 0; i < 6; i++) w.SpawnUnit(picket, me, new Vector3(25 + (i % 3) * 1.3f, 0, 26 + (i / 3) * 1.3f));
             me.ore = 300; me.flux = 0;
 
-            // the Thornwild nest to the north-east
+            // the Drift camp to the north-east
             var tf = foe.faction;
             w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(76, 76), true);
             w.SpawnBuilding(tf.Building(tf.supply), foe, new Vector2Int(82, 70), true);
             w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(72, 72), true);
-            var spiner = tf.Unit("spiner");
-            for (int i = 0; i < 4; i++) w.SpawnUnit(spiner, foe, new Vector3(72 + i * 1.4f, 0, 68));
+            var deckhand = tf.Unit("deckhand");
+            for (int i = 0; i < 4; i++) w.SpawnUnit(deckhand, foe, new Vector3(72 + i * 1.4f, 0, 68));
             Expansion(w, new Vector2Int(60, 12), new Vector2(0, -1), 700);
 
             gm.waves = new WaveDirector(w, foe, me, gm.difficulty)
@@ -89,8 +89,8 @@ namespace RTS
         }
 
         /// <summary>
-        /// No skirmish AI here: the Thornwild hive only guards the gate core and raids it once it starts charging.
-        /// The swarm never goes for the colony, which is the mystery the chapter ends on.
+        /// No skirmish AI here: the Drift camp only guards the gate core and raids it once it starts charging.
+        /// The raiders never go for the colony, which is the mystery the chapter ends on.
         /// </summary>
         internal static GateProp BuildFirstLight(GameManager gm, World w, Player me, Player foe)
         {
@@ -105,12 +105,12 @@ namespace RTS
             var hq = Base(w, me, new Vector2Int(14, 14), new Vector2(-1, -1), true, 6);
             w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(24, 12), true);
             w.SpawnBuilding(f.Building(f.barracks), me, new Vector2Int(12, 24), true).SetRally(new Vector3(30, 0, 30), null);
-            for (int i = 0; i < 6; i++) w.SpawnUnit(f.Unit("trooper"), me, new Vector3(27 + (i % 3) * 1.3f, 0, 27 + (i / 3) * 1.3f));
-            for (int i = 0; i < 2; i++) w.SpawnUnit(f.Unit("lancer"), me, new Vector3(30 + i * 1.5f, 0, 25));
+            for (int i = 0; i < 6; i++) w.SpawnUnit(f.Unit("picket"), me, new Vector3(27 + (i % 3) * 1.3f, 0, 27 + (i / 3) * 1.3f));
+            for (int i = 0; i < 2; i++) w.SpawnUnit(f.Unit("ringrunner"), me, new Vector3(30 + i * 1.5f, 0, 25));
             me.ore = 400; me.flux = 100;
             Expansion(w, new Vector2Int(14, 58), new Vector2(-1, 0));
 
-            // the Thornwild hive in the far corner: it breeds the raids but never attacks the colony
+            // the Drift camp in the far corner: it sends the raids but never attacks the colony
             var tf = foe.faction;
             Base(w, foe, new Vector2Int(w.width - 18, w.height - 18), new Vector2(1, 1), true, 6);
             w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(w.width - 28, w.height - 14), true);
@@ -119,8 +119,8 @@ namespace RTS
             w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(w.width - 24, w.height - 24), true);
 
             // guards on the core platform
-            for (int i = 0; i < 5; i++) w.SpawnUnit(tf.Unit("spiner"), foe, CoreCenter + new Vector3(Mathf.Cos(i * 1.256f) * 3f, 0, Mathf.Sin(i * 1.256f) * 3f));
-            w.SpawnUnit(tf.Unit("ravager"), foe, CoreCenter + new Vector3(0, 0, 1.5f));
+            for (int i = 0; i < 5; i++) w.SpawnUnit(tf.Unit("deckhand"), foe, CoreCenter + new Vector3(Mathf.Cos(i * 1.256f) * 3f, 0, Mathf.Sin(i * 1.256f) * 3f));
+            w.SpawnUnit(tf.Unit("scrapjack"), foe, CoreCenter + new Vector3(0, 0, 1.5f));
 
             // raids on the core start once the player holds it (the mission director sets the first one)
             gm.waves = new WaveDirector(w, foe, me, gm.difficulty)

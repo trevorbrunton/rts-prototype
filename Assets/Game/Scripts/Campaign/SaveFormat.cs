@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace RTS
 {
-    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered; public int unitsBuilt, unitsLost, kills; public int[] upgrades; }
+    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered, salvaged; public int unitsBuilt, unitsLost, kills; public int[] upgrades; }
 
     [Serializable]
     public class UnitSave
@@ -22,6 +22,7 @@ namespace RTS
         public int nodeX = -1, nodeY = -1;     // gather node cell
         public int buildX = -1, buildY = -1;   // structure being built
         public bool wave;                       // part of a raider wave
+        public bool paid;                       // trained, so it gives salvage (Entity.paid)
         public bool anchored, heldBeforeAnchor; // Anchor toggled on, and whether it was on Hold before (older saves: false)
     }
 
@@ -32,6 +33,8 @@ namespace RTS
         public int owner, cellX, cellY;
         public float hp, progress, prodTimer;
         public bool complete, seen, hasRally;
+        /// <summary>Started by a worker, so it gives salvage (Entity.paid).</summary>
+        public bool paid;
         public float rallyX, rallyZ;
         public int rallyNodeX = -1, rallyNodeY = -1;
         public List<string> queue = new List<string>();
@@ -65,7 +68,7 @@ namespace RTS
     public static class SaveCodec
     {
         /// <summary>Bump when the format changes in a way older code can't read. Saves of any other version are refused, not guessed at.</summary>
-        public const int CurrentVersion = 2;   // 2: mission, objectives and orders by name
+        public const int CurrentVersion = 3;   // 2: mission, objectives and orders by name; 3: the Compact and the Drift ids (SaveMigration)
 
         public static string ToJson(SaveGame s) => JsonUtility.ToJson(s);
 
@@ -78,8 +81,10 @@ namespace RTS
             try { s = JsonUtility.FromJson<SaveGame>(json); }
             catch (Exception e) { error = "The save could not be read (" + e.Message + ")."; return false; }
             if (s == null) { error = "The save could not be read."; return false; }
-            if (s.version != CurrentVersion) { error = "The save is format version " + s.version + "; this build reads version " + CurrentVersion + "."; return false; }
+            if (s.version != CurrentVersion && !SaveMigration.CanMigrate(s.version))
+            { error = "The save is format version " + s.version + "; this build reads versions " + SaveMigration.OldestReadable + " to " + CurrentVersion + "."; return false; }
             error = Validate(s);
+            if (error == null) SaveMigration.Migrate(s);
             if (error != null) return false;
             save = s;
             return true;
@@ -108,6 +113,48 @@ namespace RTS
             }
             foreach (var r in s.resources) if (r == null || r.amount < 0) return "The save has a bad resource node.";
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Brings older saves up to the current format. Version 2 saves use the Directorate and Thornwild unit and structure
+    /// ids; version 3 renamed them for the Compact and the Drift. The faction is saved by index, which didn't change
+    /// (0: Directorate, now the Compact; 1: Thornwild, now the Drift). Objective ids are mission data and stay as they were.
+    /// An id not in the table is left alone, and the loader skips anything it doesn't know.
+    /// </summary>
+    public static class SaveMigration
+    {
+        public const int OldestReadable = 2;
+
+        public static readonly IReadOnlyDictionary<string, string> RenamedIds = new Dictionary<string, string>
+        {
+            // the Directorate, now the Compact ("rigger" kept its id)
+            ["trooper"] = "picket", ["lancer"] = "ringrunner", ["bastion"] = "gantry",
+            ["command_hub"] = "gatehouse", ["habitat"] = "bunkhouse", ["barracks"] = "muster_yard", ["foundry"] = "machine_works", ["sentry"] = "redoubt",
+            // the Thornwild, now the Drift
+            ["tender"] = "diver", ["spiner"] = "deckhand", ["ravager"] = "scrapjack", ["behemoth"] = "rambarge",
+            ["heartmound"] = "mooring", ["spore_sac"] = "berth", ["brood_pit"] = "slipway", ["sinew_den"] = "wreckyard", ["thornspire"] = "gun_mast",
+        };
+
+        public static bool CanMigrate(int version) => version >= OldestReadable && version < SaveCodec.CurrentVersion;
+
+        static string Map(string id) => id != null && RenamedIds.TryGetValue(id, out var to) ? to : id;
+
+        /// <summary>Upgrades a validated save in place to the current version. A current save is left untouched.</summary>
+        public static void Migrate(SaveGame s)
+        {
+            if (s.version == 2)
+            {
+                // version 2 didn't record who paid for what (salvage): count everything but raid waves as paid for
+                foreach (var u in s.units) { u.def = Map(u.def); u.paid = !u.wave; }
+                foreach (var b in s.buildings)
+                {
+                    b.def = Map(b.def);
+                    b.paid = true;
+                    for (int i = 0; i < b.queue.Count; i++) b.queue[i] = Map(b.queue[i]);
+                }
+                s.version = 3;
+            }
         }
     }
 

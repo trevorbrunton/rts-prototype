@@ -80,23 +80,23 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void AnchoredBastionOutrangesAMobileOne()
+        public void ABracedGantryOutrangesAMobileOne()
         {
-            var bastion = Factions.Directorate.Unit("bastion");
-            Assert.AreEqual(bastion.range, AbilityRules.AttackRange(bastion, false), 1e-4);
-            Assert.AreEqual(bastion.range + bastion.ability.range, AbilityRules.AttackRange(bastion, true), 1e-4);
-            Assert.Greater(AbilityRules.AttackRange(bastion, true), bastion.range + 2f);
+            var gantry = Factions.Compact.Unit("gantry");
+            Assert.AreEqual(gantry.range, AbilityRules.AttackRange(gantry, false), 1e-4);
+            Assert.AreEqual(gantry.range + gantry.ability.range, AbilityRules.AttackRange(gantry, true), 1e-4);
+            Assert.Greater(AbilityRules.AttackRange(gantry, true), gantry.range + 2f);
         }
 
         [Test]
         public void OverclockFiresFasterAndAnchorFiresSlower()
         {
-            var trooper = Factions.Directorate.Unit("trooper");
-            var bastion = Factions.Directorate.Unit("bastion");
-            Assert.AreEqual(trooper.cooldown, AbilityRules.FireInterval(trooper, false, false), 1e-4);
-            Assert.AreEqual(trooper.cooldown * trooper.ability.multiplier, AbilityRules.FireInterval(trooper, true, false), 1e-4);
-            Assert.Less(AbilityRules.FireInterval(trooper, true, false), trooper.cooldown);
-            Assert.AreEqual(bastion.cooldown * bastion.ability.multiplier, AbilityRules.FireInterval(bastion, false, true), 1e-4);
+            var picket = Factions.Compact.Unit("picket");
+            var gantry = Factions.Compact.Unit("gantry");
+            Assert.AreEqual(picket.cooldown, AbilityRules.FireInterval(picket, false, false), 1e-4);
+            Assert.AreEqual(picket.cooldown * picket.ability.multiplier, AbilityRules.FireInterval(picket, true, false), 1e-4);
+            Assert.Less(AbilityRules.FireInterval(picket, true, false), picket.cooldown);
+            Assert.AreEqual(gantry.cooldown * gantry.ability.multiplier, AbilityRules.FireInterval(gantry, false, true), 1e-4);
         }
 
         [Test]
@@ -247,7 +247,7 @@ namespace RTS.Tests
             var go = new GameObject("loose " + def.name);
             var u = go.AddComponent<Unit>();
             u.def = def;
-            u.owner = new Player(0, "p", Factions.Directorate, Color.white, true) { flux = 1000, ore = 1000 };
+            u.owner = new Player(0, "p", Factions.Compact, Color.white, true) { flux = 1000, ore = 1000 };
             u.hp = u.maxHp = def.hp;
             u.alive = alive;
             return u;
@@ -256,7 +256,7 @@ namespace RTS.Tests
         [Test]
         public void DeadUnitCannotUseItsAbility()
         {
-            var u = LooseUnit(Factions.Thornwild.Unit("behemoth"), false);
+            var u = LooseUnit(Factions.Drift.Unit("rambarge"), false);
             Assert.IsFalse(u.CanUseAbility(out var why));
             Assert.AreEqual("Dead", why);
             Assert.IsFalse(u.TryUseAbility(out why));
@@ -267,7 +267,7 @@ namespace RTS.Tests
         [Test]
         public void GroundTargetOnAnInstantAbilityExplainsItNeedsNoTarget()
         {
-            var u = LooseUnit(Factions.Directorate.Unit("trooper"), true);
+            var u = LooseUnit(Factions.Compact.Unit("picket"), true);
             Assert.IsFalse(u.TryUseAbility(Vector3.zero, out var why));
             Assert.AreEqual("Needs no target", why);
             Object.DestroyImmediate(u.gameObject);
@@ -277,19 +277,19 @@ namespace RTS.Tests
         public void EmptyCasterListReportsThatNoUnitCanDoIt()
         {
             var empty = new System.Collections.Generic.List<Unit>();
-            var a = Factions.Directorate.Unit("trooper").ability;
+            var a = Factions.Compact.Unit("picket").ability;
             Assert.AreEqual(AbilityOrders.NoCaster, AbilityOrders.UseInstant(empty, a));
-            Assert.AreEqual(AbilityOrders.NoCaster, AbilityOrders.UseAtPoint(empty, Factions.Directorate.Unit("lancer").ability, Vector3.zero));
-            var dummy = LooseUnit(Factions.Directorate.Unit("bastion"), true);
-            Assert.AreEqual(AbilityOrders.NoCaster, AbilityOrders.UseOn(empty, Factions.Thornwild.Unit("spiner").ability, dummy));
+            Assert.AreEqual(AbilityOrders.NoCaster, AbilityOrders.UseAtPoint(empty, Factions.Compact.Unit("ringrunner").ability, Vector3.zero));
+            var dummy = LooseUnit(Factions.Compact.Unit("gantry"), true);
+            Assert.AreEqual(AbilityOrders.NoCaster, AbilityOrders.UseOn(empty, Factions.Drift.Unit("deckhand").ability, dummy));
             Object.DestroyImmediate(dummy.gameObject);
         }
 
         [Test]
         public void BigAreaAbilitiesUseOneCasterPerPress()
         {
-            Assert.IsTrue(Factions.Thornwild.Unit("behemoth").ability.oneCasterPerUse);
-            Assert.IsFalse(Factions.Directorate.Unit("trooper").ability.oneCasterPerUse);
+            Assert.IsTrue(Factions.Drift.Unit("rambarge").ability.oneCasterPerUse);
+            Assert.IsFalse(Factions.Compact.Unit("picket").ability.oneCasterPerUse);
         }
 
         [Test]

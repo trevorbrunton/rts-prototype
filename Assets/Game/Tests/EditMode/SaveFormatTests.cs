@@ -16,10 +16,10 @@ namespace RTS.Tests
             };
             s.players.Add(new PlayerSave { ore = 250.5f, flux = 40f, unitsBuilt = 9, unitsLost = 2, kills = 3, oreGathered = 500f, fluxGathered = 60f });
             s.players.Add(new PlayerSave { ore = 10f });
-            s.units.Add(new UnitSave { def = "trooper", owner = 0, x = 10.5f, z = 20.25f, hp = 33f, order = nameof(OrderType.AttackMove), destX = 40f, destZ = 41f });
+            s.units.Add(new UnitSave { def = "picket", owner = 0, x = 10.5f, z = 20.25f, hp = 33f, order = nameof(OrderType.AttackMove), destX = 40f, destZ = 41f });
             s.units.Add(new UnitSave { def = "rigger", owner = 0, x = 3f, z = 4f, hp = 40f, order = nameof(OrderType.Gather), carry = 5, carryType = (int)ResourceType.Ore, nodeX = 7, nodeY = 8 });
-            var b = new BuildingSave { def = "barracks", owner = 0, cellX = 30, cellY = 31, hp = 700f, complete = true, progress = 1f, prodTimer = 3.5f, seen = true, hasRally = true, rallyX = 33f, rallyZ = 36f };
-            b.queue.Add("trooper"); b.queue.Add("lancer");
+            var b = new BuildingSave { def = "muster_yard", owner = 0, cellX = 30, cellY = 31, hp = 700f, complete = true, progress = 1f, prodTimer = 3.5f, seen = true, hasRally = true, rallyX = 33f, rallyZ = 36f };
+            b.queue.Add("picket"); b.queue.Add("ringrunner");
             s.buildings.Add(b);
             s.resources.Add(new ResourceSave { type = (int)ResourceType.Flux, cellX = 12, cellY = 13, amount = 1500, seen = true });
             s.waves = new WaveSave { present = true, wave = 2, nextWaveAt = 180f };
@@ -46,7 +46,7 @@ namespace RTS.Tests
             Assert.AreEqual("Gather", back.units[1].order);
             Assert.AreEqual(5, back.units[1].carry);
             Assert.AreEqual(1, back.buildings.Count);
-            CollectionAssert.AreEqual(new[] { "trooper", "lancer" }, back.buildings[0].queue);
+            CollectionAssert.AreEqual(new[] { "picket", "ringrunner" }, back.buildings[0].queue);
             Assert.IsTrue(back.buildings[0].hasRally);
             Assert.AreEqual(1500, back.resources[0].amount);
             Assert.AreEqual(2, back.waves.wave);
@@ -79,6 +79,90 @@ namespace RTS.Tests
             StringAssert.Contains("version", error);
             s.version = 0;
             Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _));
+            s.version = 1;
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out error));
+            StringAssert.Contains("version", error);
+        }
+
+        [Test]
+        public void TheFormatVersionWasBumpedForTheFactionRename()
+        {
+            Assert.AreEqual(3, SaveCodec.CurrentVersion);
+        }
+
+        /// <summary>A version 2 save, from before the Compact and the Drift, with the old unit and structure ids.</summary>
+        static SaveGame OldSave()
+        {
+            var s = Sample();
+            s.version = 2;
+            s.units.Clear();
+            s.buildings.Clear();
+            foreach (var id in new[] { "rigger", "trooper", "lancer", "bastion", "tender", "spiner", "ravager", "behemoth" })
+                s.units.Add(new UnitSave { def = id, owner = 0, x = 5f, z = 5f, hp = 30f, order = "Idle" });
+            foreach (var id in new[] { "command_hub", "habitat", "barracks", "foundry", "sentry", "heartmound", "spore_sac", "brood_pit", "sinew_den", "thornspire" })
+                s.buildings.Add(new BuildingSave { def = id, owner = 0, cellX = 10, cellY = 10, hp = 100f, complete = true, progress = 1f });
+            s.buildings[2].queue.Add("trooper"); s.buildings[2].queue.Add("lancer");
+            s.buildings[8].queue.Add("behemoth");
+            return s;
+        }
+
+        [Test]
+        public void VersionTwoSavesAreMigratedToTheNewIds()
+        {
+            var old = OldSave();
+            old.units[1].wave = true;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(old), out var back, out var error), error);
+            Assert.AreEqual(SaveCodec.CurrentVersion, back.version);
+            CollectionAssert.AreEqual(new[] { "rigger", "picket", "ringrunner", "gantry", "diver", "deckhand", "scrapjack", "rambarge" },
+                back.units.ConvertAll(u => u.def));
+            CollectionAssert.AreEqual(new[] { "gatehouse", "bunkhouse", "muster_yard", "machine_works", "redoubt", "mooring", "berth", "slipway", "wreckyard", "gun_mast" },
+                back.buildings.ConvertAll(b => b.def));
+            CollectionAssert.AreEqual(new[] { "picket", "ringrunner" }, back.buildings[2].queue);
+            CollectionAssert.AreEqual(new[] { "rambarge" }, back.buildings[8].queue);
+            // objective ids are mission data, not unit ids: "sentry" stays an objective
+            Assert.AreEqual("sentry", back.mission.objectives[1].id);
+            Assert.AreEqual(0, back.factionIndex, "faction slot 0 was the Directorate and is now the Compact");
+            // version 2 saves didn't record who paid for what: everything but raid waves counts as paid for (salvage)
+            Assert.IsFalse(back.units[1].paid, "a raid wave unit");
+            back.units.RemoveAt(1);
+            Assert.IsTrue(back.units.TrueForAll(u => u.paid));
+            Assert.IsTrue(back.buildings.TrueForAll(b => b.paid));
+        }
+
+        [Test]
+        public void EveryMigratedIdExistsInAFaction()
+        {
+            foreach (var pair in SaveMigration.RenamedIds)
+            {
+                bool found = false;
+                foreach (var f in Factions.All) found |= f.units.ContainsKey(pair.Value) || f.buildings.ContainsKey(pair.Value);
+                Assert.IsTrue(found, pair.Key + " -> " + pair.Value);
+            }
+        }
+
+        [Test]
+        public void MigrationLeavesUnknownIdsForTheLoaderToSkip()
+        {
+            var s = OldSave();
+            s.units[0].def = "mystery_beast";
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual("mystery_beast", back.units[0].def);
+        }
+
+        [Test]
+        public void CurrentSavesAreNotRemapped()
+        {
+            // only version 2 saves are migrated: an old id in a version 3 save is left for the loader to skip
+            var s = Sample();
+            Assert.AreEqual(3, s.version);
+            s.units[0].def = "trooper";
+            s.buildings[0].def = "barracks";
+            s.buildings[0].queue[0] = "lancer";
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual(3, back.version);
+            CollectionAssert.AreEqual(new[] { "trooper", "rigger" }, back.units.ConvertAll(u => u.def));
+            Assert.AreEqual("barracks", back.buildings[0].def);
+            CollectionAssert.AreEqual(new[] { "lancer", "ringrunner" }, back.buildings[0].queue);
         }
 
         [Test]

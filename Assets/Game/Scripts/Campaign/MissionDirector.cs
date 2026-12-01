@@ -87,7 +87,7 @@ namespace RTS
             else if (!w.HasAnyBuilding(w.local))
             {
                 Lost = true;
-                Detail = "Every Directorate structure on Ashfall was destroyed.";
+                Detail = "Every Compact structure on Ashfall was destroyed.";
                 tracker.Finish();
             }
         }
@@ -110,7 +110,7 @@ namespace RTS
         }
 
         /// <summary>
-        /// The Thornwild only care about the core: their soldiers that wander off it (chasing, or after a fight)
+        /// The Drift raiders only care about the core: their soldiers that wander off it (chasing, or after a fight)
         /// walk back to it instead of heading for the colony.
         /// </summary>
         void LeashGuards(float dt)
@@ -196,7 +196,7 @@ namespace RTS
                     return gm.waves.wave < gm.waves.totalWaves
                         ? "Raid " + (gm.waves.wave + 1) + " in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s"
                         : "Last raid: " + gm.waves.Remaining + " left";
-                case "capture": return coreHolder == 2 ? "Contested" : coreHolder == -1 ? "Held by the Thornwild" : "";
+                case "capture": return coreHolder == 2 ? "Contested" : coreHolder == -1 ? "Held by the Drift" : "";
                 case "charge":
                     return Mathf.FloorToInt(100f * charge / ChargeTime) + "%" + (coreHolder == 1 ? "  charging" : coreHolder != 0 ? "  paused: contested"
                         : workersOnCore > 0 ? "  paused: workers don't hold the core" : "  paused: no soldiers on the platform");
