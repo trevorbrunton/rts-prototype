@@ -36,6 +36,8 @@ namespace RTS
         public WaveDirector waves;
         /// <summary>First-time tips for the player's match (teaching in the game).</summary>
         public TipWatcher tips;
+        /// <summary>Opening milestones and the decisive-moment offer for the player's match (Civ report, B and G).</summary>
+        public MatchPacing pacing;
         /// <summary>Puts the player's idle workers back to work (on unless turned off for a test).</summary>
         public WorkerAutomation workers;
         public bool autoWorkers = true;
@@ -281,7 +283,7 @@ namespace RTS
             heldActions.Clear();
             Time.timeScale = 1f;
             ClearWorld();
-            ai = null; localAI = null; waves = null; enemy = null; mission = null; tips = null; workers = null; commanders = null; won = false;
+            ai = null; localAI = null; waves = null; enemy = null; mission = null; tips = null; pacing = null; workers = null; commanders = null; won = false;
             int size = Scenarios.MapSize(scenario, missionIndex);
             var world = World.Create(size, size);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
@@ -321,6 +323,7 @@ namespace RTS
             state = GameState.Playing;
             checkTimer = 2f;
             tips = new TipWatcher(world);
+            pacing = new MatchPacing(this, world, restore != null);
             PlaytestLog.Write("match_start", MatchFields());
             HUD.ClearMessages();
             HUD.Message(resumed ? checkpointLabel : restore != null ? "Saved game loaded" : objective);
@@ -526,10 +529,28 @@ namespace RTS
             Audio.Music("Menu");
         }
 
+        /// <summary>The decisive-moment card's buttons: end the skirmish as a win now, or bring on a final twist.</summary>
+        public void ClaimVictory()
+        {
+            if (pacing == null || !pacing.offering || state != GameState.Playing) return;
+            pacing.ClaimVictory();
+            claimedWin = true;
+            End(true, "You claimed victory: the enemy was broken.");
+            claimedWin = false;
+        }
+
+        bool claimedWin;
+
+        public void CallFinalTwist()
+        {
+            if (pacing == null || !pacing.offering || state != GameState.Playing) return;
+            pacing.FinalTwist();
+        }
+
         void End(bool victory, string detail)
         {
             won = victory;
-            var fields = new System.Collections.Generic.List<(string, string)>(MatchFields()) { ("result", victory ? "victory" : "defeat") };
+            var fields = new System.Collections.Generic.List<(string, string)>(MatchFields()) { ("result", victory ? "victory" : "defeat"), ("claimed", claimedWin ? "1" : "") };
             PlaytestLog.Write("match_end", fields.ToArray());
             if (!victory && World.I != null && World.I.local != null && World.I.local.isHuman)
             {
@@ -587,6 +608,7 @@ namespace RTS
             ai?.Tick(dt);
             waves?.Tick(dt);
             tips?.Tick(dt);
+            pacing?.Tick(dt);
             workers?.Tick(dt);
             commanders?.Tick(dt);
 
