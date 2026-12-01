@@ -35,6 +35,7 @@ namespace RTS
             BuildMenu();
             BuildGame();
             BuildPause();
+            BuildDoctrine();
             BuildEnd();
             BuildHelp();
             BuildCampaignScreens();
@@ -184,6 +185,7 @@ namespace RTS
             SetActive(game, !inMenu && World.I != null);
             RefreshPauseSave(gm.state == GameState.Paused && !pause.activeSelf);
             SetActive(pause, gm.state == GameState.Paused);
+            SetActive(doctrineScreen, gm.state == GameState.Playing && gm.doctrinePending);
             SetActive(end, gm.state == GameState.Ended && !CampaignEnded(gm));
             RefreshCampaignScreens(gm);
             if (help.activeSelf && gm.state == GameState.Playing) help.SetActive(false);
@@ -460,6 +462,7 @@ namespace RTS
             objectiveText = UIKit.Label(objectivePanel, "Text", "", 22, UIKit.TextDim);
             objectiveText.rectTransform.Stretch(18, 14, 10, 8);
             BestFit(objectiveText, 15);
+            BuildHorizon(g);
 
             for (int i = 0; i < messageLines.Length; i++)
             {
@@ -840,6 +843,62 @@ namespace RTS
             decisivePanel.gameObject.SetActive(false);
         }
 
+        // ---------- Horizon tray: what finishes next ----------
+
+        RectTransform horizonPanel;
+        readonly Text[] horizonText = new Text[Horizon.Shown];
+        readonly Image[] horizonBar = new Image[Horizon.Shown];
+        float horizonTimer;
+
+        void BuildHorizon(Transform g)
+        {
+            const float row = 32f;
+            horizonPanel = UIKit.Panel(g, "Horizon");
+            horizonPanel.Place(new Vector2(0, 1), new Vector2(ObjectiveW, Horizon.Shown * row + 12), new Vector2(12, -10 - 92 - 6));
+            for (int i = 0; i < Horizon.Shown; i++)
+            {
+                var bar = UIKit.Image(horizonPanel, "Bar " + i, new Color(0.25f, 0.85f, 0.8f, 0.22f));
+                bar.rectTransform.anchorMin = new Vector2(0, 1); bar.rectTransform.anchorMax = new Vector2(0, 1); bar.rectTransform.pivot = new Vector2(0, 1);
+                bar.rectTransform.anchoredPosition = new Vector2(8, -6 - i * row); bar.rectTransform.sizeDelta = new Vector2(0, row - 4);
+                horizonBar[i] = bar;
+                var t = UIKit.Label(horizonPanel, "Item " + i, "", 20, UIKit.Text, TextAnchor.MiddleLeft);
+                t.rectTransform.anchorMin = new Vector2(0, 1); t.rectTransform.anchorMax = new Vector2(1, 1); t.rectTransform.pivot = new Vector2(0, 1);
+                t.rectTransform.anchoredPosition = new Vector2(14, -6 - i * row); t.rectTransform.sizeDelta = new Vector2(-28, row - 4);
+                BestFit(t, 13);
+                horizonText[i] = t;
+            }
+            horizonPanel.gameObject.SetActive(false);
+        }
+
+        List<HorizonItem> horizonTray = new List<HorizonItem>();
+
+        void RefreshHorizon(GameManager gm, World w)
+        {
+            horizonTimer -= Time.unscaledDeltaTime;
+            if (horizonTimer <= 0f)
+            {
+                horizonTimer = 0.2f;
+                // only the rows that fit between the objective panel and the quick buttons on this screen (none on a short one)
+                const float row = 32f;
+                float screenH = ((RectTransform)horizonPanel.parent).rect.height;
+                float quickTop = 12 + MinimapSize + 12 + 3 * (UIKit.MinTouch + 6);
+                int fit = Mathf.Clamp(Mathf.FloorToInt((screenH - 10 - 92 - 6 - 12 - quickTop - 12) / row), 0, Horizon.Shown);
+                horizonTray = Horizon.Pick(Horizon.Collect(gm, w), fit);
+                horizonPanel.sizeDelta = new Vector2(horizonPanel.sizeDelta.x, horizonTray.Count * row + 12);
+                SetActive(horizonPanel.gameObject, horizonTray.Count > 0);
+                float inner = ObjectiveW - 16f;
+                for (int i = 0; i < Horizon.Shown; i++)
+                {
+                    bool on = i < horizonTray.Count;
+                    horizonText[i].text = on ? Horizon.Line(horizonTray[i]) : "";
+                    horizonBar[i].rectTransform.sizeDelta = new Vector2(on ? inner * horizonTray[i].Done : 0f, horizonBar[i].rectTransform.sizeDelta.y);
+                }
+            }
+            // the next thing to land pulses gold as it finishes (every frame, so the pulse is smooth)
+            for (int i = 0; i < horizonTray.Count; i++)
+                horizonText[i].color = Horizon.Pulses(horizonTray[i]) ? Color.Lerp(UIKit.Text, UIKit.Gold, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 10f)) : UIKit.Text;
+        }
+
         // ---------- Folding (touch) ----------
 
         RectTransform topBar, slimBar;
@@ -953,6 +1012,7 @@ namespace RTS
 
             RefreshMinimap(w);
             SetActive(decisivePanel.gameObject, gm.pacing != null && gm.pacing.offering && gm.state == GameState.Playing);
+            RefreshHorizon(gm, w);
             RefreshSpeed(gm);
 
             // quick buttons
@@ -1256,6 +1316,33 @@ namespace RTS
             fl.color = c;
         }
 
+        // ---------- Opening doctrine (Civ report, feature E) ----------
+
+        GameObject doctrineScreen;
+
+        void BuildDoctrine()
+        {
+            var gm = GameManager.I;
+            var backdrop = UIKit.Image(canvas.transform, "Doctrine", new Color(0, 0, 0, 0.55f), true);
+            backdrop.rectTransform.Stretch();
+            doctrineScreen = backdrop.gameObject;
+            var p = UIKit.Panel(backdrop.transform, "Panel");
+            p.Place(new Vector2(0.5f, 0.5f), new Vector2(1200, 470), Vector2.zero);
+            var title = UIKit.Label(p, "Title", "CHOOSE YOUR DOCTRINE", 40, UIKit.Text, TextAnchor.UpperCenter, FontStyle.Bold).Disp();
+            title.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(1100, 56), new Vector2(0, -24));
+            float w = (1200f - 40f - 2 * 20f) / 3f;
+            for (int i = 0; i < Doctrines.Cards.Length; i++)
+            {
+                var d = Doctrines.Cards[i];
+                var card = BigChoice(p, Doctrines.Name(d), Doctrines.Describe(d), new Vector2(20 + i * (w + 20), -100), w, 250, () => gm.PickDoctrine(d));
+                card.sub.fontSize = 22;
+                BestFit(card.sub, 14);
+            }
+            var skip = UIKit.Button(p, "Skip", "No doctrine", () => gm.PickDoctrine(Doctrine.None), 24);
+            skip.Rt.Place(new Vector2(0.5f, 0), new Vector2(300, UIKit.MinTouch), new Vector2(0, 16));
+            doctrineScreen.SetActive(false);
+        }
+
         // ---------- Pause ----------
 
         UIKit.Btn pauseTouchBtn, pauseGfxBtn;
@@ -1327,6 +1414,10 @@ namespace RTS
             endStats = UIKit.Label(p, "Stats", "", 24, UIKit.TextDim, TextAnchor.UpperCenter);
             endStats.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(840, 120), new Vector2(0, -210));
             endStats.lineSpacing = 1.2f;
+            endNext = UIKit.Label(p, "Next Up", "", 24, UIKit.Gold, TextAnchor.UpperCenter);
+            endNext.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(840, 100), new Vector2(0, -340));
+            endNext.lineSpacing = 1.1f;
+            BestFit(endNext, 14);
             var again = UIKit.Button(p, "Again", "Play again", () => { if (gm.mutation != null) gm.StartMutation(gm.mutation, gm.mutationWeek); else gm.StartGame(); }, 30);
             again.Rt.Place(new Vector2(0.5f, 0), new Vector2(270, 90), new Vector2(-280, 40)); again.SetOn(true);
             endCheckpoint = UIKit.Button(p, "Checkpoint", "From checkpoint", () => gm.RetryFromCheckpoint(), 28);
@@ -1340,8 +1431,17 @@ namespace RTS
         UIKit.Btn endCheckpoint;
         string endCheckpointFor;
 
+        Text endNext;
+        string endNextShown;
+
         void RefreshEnd(GameManager gm)
         {
+            if (endNextShown != gm.endTitle + gm.endDetail)
+            {
+                endNextShown = gm.endTitle + gm.endDetail;
+                var next = NextUp.AfterMatch(gm.Progress, System.DateTime.UtcNow, gm.mutation, gm.mutationWeek);
+                endNext.text = next.next + "\n<color=#9aa8b4>" + next.chapter + "   ·   " + next.weekly + "</color>";
+            }
             var w = World.I;
             var me = w != null ? w.local : null;
             endTitle.text = gm.endTitle.ToUpperInvariant();
