@@ -11,6 +11,7 @@
 #  6b1. worker automation (-rts-workertest): idle workers back to mining, ore and flux shared
 #  6b4. weekly mutations (-rts-mutationtest): every rotation entry applies and scores
 #  6b2. phone army cap: an AI-vs-AI skirmish at Squad size never goes over the cap
+#  6b5. playtest log written by a skirmish; tools/playtest_report.py --selftest
 #  6b3. commanders (-rts-commandertest): squad following, release and Follow, respawn
 #  6c. campaign test (each mission scripted to victory, unlocks) and save test (save, clear, load, compare)
 #  7. with --bench: the 150-a-side benchmark on High and Low (numbers only)
@@ -94,6 +95,12 @@ run_player abilities "RTS ability test: .*passed" -batchmode -nographics -rts-ab
 
 echo "== phone army cap (one AI-vs-AI skirmish in Squad size: neither side may go over the cap)"
 RUN_TIMEOUT=240 run_player squadai "RTS aitest army: .*size=squad" -batchmode -nographics -rts-aitest 480 -rts-army squad -rts-ai-p0 hard -rts-ai-p1 hard -rts-step 0.1
+
+echo "== playtest log (a skirmish writes match lines) and the report tool's own check"
+rm -f "$OUT/playtest.jsonl"
+run_player playtest "RTS smoke test" -batchmode -nographics -rts-start skirmish -rts-fast 4 -rts-quit-after 12 -rts-playtestlog "$OUT/playtest.jsonl"
+grep -q '"event":"match_start"' "$OUT/playtest.jsonl" 2>/dev/null && echo "playtest log: match_start written" || step_fail "playtest log (no match_start in $OUT/playtest.jsonl)"
+python3 -I "$ROOT/tools/playtest_report.py" --selftest || step_fail "playtest report selftest"
 
 echo "== worker automation (stopped workers go back to work, spread over ore and flux)"
 RUN_TIMEOUT=120 run_player workers "RTS worker test: PASS" -batchmode -nographics -rts-workertest
