@@ -16,7 +16,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 - **Campaign: Chapter 1, "First Light".** Three linked missions on the shard Ashfall that teach the game, with a briefing before each and a debrief after. You command the Directorate.
   - **Landfall:** select, move, gather ore and flux, build a Habitat and a Barracks, train Troopers. One objective at a time, each with a hint worded for mouse or touch.
   - **Hold the Line:** a control group, a Sentry Turret, three Thornwild raids on the gate, then attack-move on their nest.
-  - **First Light:** take the gate core from the Thornwild and hold it while the lattice charges, against the computer opponent. Bonus for relighting the gate within 16 minutes.
+  - **First Light:** take the gate core from the Thornwild and hold it while the lattice charges. The Thornwild hive guards the core and raids it, but never attacks the colony. Bonus for relighting the gate within 16 minutes.
 
   Winning a mission unlocks the next. Progress and best times are kept between sessions.
 - **Saving:** Save game on the pause screen, Continue saved game on the main menu. Works in every scenario and mission. One save slot.
@@ -44,7 +44,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 4. Run **RTS > Set up project** from the menu bar. This creates `Assets/Game/Main.unity`, adds it to the build and includes the shaders phone builds need.
 5. Open `Assets/Game/Main.unity` and press **Play**. Pick a scenario, faction and difficulty, then press Start.
 
-**Saves:** the campaign progress (`campaign.json`) and the save slot (`savegame.json`) are JSON files in Unity's `Application.persistentDataPath` (on a Mac, `~/Library/Application Support/<company>/<product>/`). The save stores players' resources and stats, every unit (type, owner, position, health, simple order), every structure (cell, health, construction progress, production queue, rally point), resource nodes, the explored map, raid waves and mission objectives. Units come back idle, moving, attack-moving, holding, gathering or building; a direct attack becomes an attack-move. The computer opponent restarts its plan on top of its restored base. Saves carry a format version, and a save of another version or a damaged file is refused with a message instead of being loaded.
+**Saves:** the campaign progress (`campaign.json`) and the save slot (`savegame.json`) are JSON files in Unity's `Application.persistentDataPath` (on a Mac, `~/Library/Application Support/<company>/<product>/`). The save stores players' resources and stats, every unit (type, owner, position, health, simple order), every structure (cell, health, construction progress, production queue, rally point), resource nodes, the explored map, raid waves and mission objectives. Units come back idle, moving, attack-moving, holding, gathering or building; a direct attack becomes an attack-move. Missions, objectives and orders are stored by name, so an objective or order this build doesn't know is skipped (an unknown order loads as idle). The skirmish's computer opponent restarts its plan on top of its restored base. Saves carry a format version (currently 2), and a save of another version or a damaged file is refused with a message instead of being loaded. Files are written to a temporary file and swapped in, so a crash mid-save keeps the old save. If the progress file can't be read, it is copied to `campaign.bad.json` before fresh progress replaces it, and the Campaign screen says so. Winning a mission deletes a save of that mission; any other save stays.
 
 **Graphics:** the menu and pause screen have a Graphics setting: Auto, High or Low. Low turns off shadows, uses simpler meshes sooner, shows fewer particles and, on phones, renders at 70% resolution. Auto picks Low on phones with under about 4 GB of memory.
 
@@ -84,7 +84,7 @@ To try the phone controls on your Mac, turn **Touch controls** on in the menu. T
 | `Unit.cs` | Orders, movement, combat, gathering, building |
 | `Building.cs` | Construction, production queues, rally points, turrets |
 | `ResourceNode.cs` | Ore crystals and flux vents |
-| `AIController.cs` | Computer opponent for the skirmish and the last mission |
+| `AIController.cs` | Computer opponent for the skirmish |
 | `Campaign/CampaignDefs.cs` | Mission briefings, objectives and hints |
 | `Campaign/Objectives.cs` | Objective state machine (one primary at a time, timed bonuses) |
 | `Campaign/CampaignProgress.cs` | Unlocks, best times and bonuses |
@@ -141,7 +141,7 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 - `-rts-quality high|low` forces a graphics tier.
 - `-rts-start mission1|mission2|mission3` starts a campaign mission.
 - `-rts-campaigntest` plays each mission to victory by script and checks the unlocks and the progress file. It logs `RTS campaign test: PASS` or FAIL lines.
-- `-rts-savetest` saves, clears, loads and compares a skirmish, the holdout and two missions (units, structures, nodes, game time, resources, queues, waves, objectives, explored map), then checks that a save of another version and a damaged save are refused. It logs `RTS save test: PASS` or FAIL lines.
+- `-rts-savetest` saves, clears, loads and compares a skirmish, the holdout and two missions (counts, game time, resources, queues, waves, objectives, explored map, and each unit, structure and node by type, owner, position and health), then checks that a save of another version and a damaged save are refused. It logs `RTS save test: PASS` or FAIL lines.
 - `-rts-campaignshots DIR` saves screenshots of the campaign screens.
 
 The campaign hooks use a temporary save folder, never your own saves. `tools/verify.sh` runs both checks, a smoke test of mission 3, and the EditMode tests (`Assets/Game/Tests/EditMode`).

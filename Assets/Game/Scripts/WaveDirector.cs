@@ -69,6 +69,13 @@ namespace RTS
             return new Vector3(50, 0, 50);
         }
 
+        /// <summary>Name of a spawn point for messages; gateNames should have one entry per spawn.</summary>
+        string GateName(int i)
+        {
+            Debug.Assert(gateNames != null && gateNames.Length == spawns.Length, "WaveDirector: gateNames and spawns differ in length");
+            return gateNames != null && i < gateNames.Length ? gateNames[i] : "gate " + (i + 1);
+        }
+
         void SpawnWave(int n)
         {
             var f = raiders.faction;
@@ -88,7 +95,7 @@ namespace RTS
             // early waves use one gate; later waves split across two
             int gateA = (n - 1) % spawns.Length, gateB = n % spawns.Length;
             bool split = n >= 6 && spawns.Length > 1;
-            string from = split ? gateNames[gateA] + " and " + gateNames[gateB] : gateNames[gateA];
+            string from = split ? GateName(gateA) + " and " + GateName(gateB) : GateName(gateA);
             HUD.Message("Wave " + n + " of " + totalWaves + " incoming from the " + from + "!");
             Audio.Sting(Alert.WaveIncoming);
             w.lastAlertPos = spawns[gateA];

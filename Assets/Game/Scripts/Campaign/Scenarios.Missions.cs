@@ -19,7 +19,7 @@ namespace RTS
             {
                 case ScenarioId.Skirmish: return 120;
                 case ScenarioId.Holdout: return 100;
-                default: return mission == 0 ? 80 : mission == 1 ? 96 : 110;
+                default: return mission >= 0 && mission < CampaignDefs.Missions.Count ? CampaignDefs.Missions[mission].mapSize : 96;
             }
         }
 
@@ -31,18 +31,12 @@ namespace RTS
             var me = w.AddPlayer("Directorate", Factions.Directorate, PlayerBlue, true);
             var foe = w.AddPlayer("Thornwild", Factions.Thornwild, EnemyRed, false);
             gm.enemy = foe;
-            GateProp gate;
-            switch (index)
-            {
-                case 0: gate = BuildLandfall(w, me); break;
-                case 1: gate = BuildHoldTheLine(gm, w, me, foe); break;
-                default: gate = BuildFirstLight(gm, w, me, foe); break;
-            }
+            var gate = CampaignDefs.Missions[index].build(gm, w, me, foe);
             gm.mission = new MissionDirector(gm, w, index, gate);
             gm.objective = CampaignDefs.Missions[index].title;
         }
 
-        static GateProp BuildLandfall(World w, Player me)
+        internal static GateProp BuildLandfall(GameManager gm, World w, Player me, Player foe)
         {
             Ground(w, new Color(0.26f, 0.24f, 0.23f));
             foreach (var r in new[] { new RectInt(28, 6, 4, 9), new RectInt(6, 30, 10, 4), new RectInt(56, 20, 8, 6), new RectInt(20, 56, 7, 7), new RectInt(60, 58, 6, 10) })
@@ -57,7 +51,7 @@ namespace RTS
             return GateProp.Create(LandfallGate, 0f);
         }
 
-        static GateProp BuildHoldTheLine(GameManager gm, World w, Player me, Player foe)
+        internal static GateProp BuildHoldTheLine(GameManager gm, World w, Player me, Player foe)
         {
             Ground(w, new Color(0.25f, 0.23f, 0.22f));
             foreach (var r in new[] { new RectInt(50, 30, 6, 10), new RectInt(30, 52, 10, 6), new RectInt(62, 50, 5, 5), new RectInt(8, 46, 9, 4), new RectInt(46, 8, 4, 9), new RectInt(84, 30, 6, 6), new RectInt(28, 82, 6, 6) })
@@ -92,7 +86,11 @@ namespace RTS
             return GateProp.Create(HoldGate, 0.25f);
         }
 
-        static GateProp BuildFirstLight(GameManager gm, World w, Player me, Player foe)
+        /// <summary>
+        /// No skirmish AI here: the Thornwild hive only guards the gate core and raids it once it starts charging.
+        /// The swarm never goes for the colony, which is the mystery the chapter ends on.
+        /// </summary>
+        internal static GateProp BuildFirstLight(GameManager gm, World w, Player me, Player foe)
         {
             Ground(w, new Color(0.24f, 0.23f, 0.24f));
             var rocks = new[] { new RectInt(30, 44, 6, 10), new RectInt(44, 26, 10, 6), new RectInt(8, 50, 10, 4), new RectInt(50, 8, 4, 10), new RectInt(36, 70, 6, 6) };
@@ -110,23 +108,22 @@ namespace RTS
             me.ore = 400; me.flux = 100;
             Expansion(w, new Vector2Int(14, 58), new Vector2(-1, 0));
 
-            // the Thornwild hive in the far corner, run by the computer opponent
+            // the Thornwild hive in the far corner: it breeds the raids but never attacks the colony
             var tf = foe.faction;
             Base(w, foe, new Vector2Int(w.width - 18, w.height - 18), new Vector2(1, 1), true, 6);
             w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(w.width - 28, w.height - 14), true);
             w.SpawnBuilding(tf.Building(tf.supply), foe, new Vector2Int(w.width - 14, w.height - 26), true);
             Expansion(w, new Vector2Int(w.width - 18, w.height - 62), new Vector2(1, 0));
-            foe.ore = 100;
+            w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(w.width - 24, w.height - 24), true);
 
             // guards on the core platform
             for (int i = 0; i < 5; i++) w.SpawnUnit(tf.Unit("spiner"), foe, CoreCenter + new Vector3(Mathf.Cos(i * 1.256f) * 3f, 0, Mathf.Sin(i * 1.256f) * 3f));
             w.SpawnUnit(tf.Unit("ravager"), foe, CoreCenter + new Vector3(0, 0, 1.5f));
 
-            gm.ai = CreateAI(gm, w, foe, me);
             // raids on the core start once the player holds it (the mission director sets the first one)
             gm.waves = new WaveDirector(w, foe, me, gm.difficulty)
             {
-                totalWaves = 3, nextWaveAt = 1e9f, interval = 30f, sizeScale = 0.7f, finalHeavy = false,
+                totalWaves = 4, nextWaveAt = 1e9f, interval = 26f, sizeScale = 0.8f, finalHeavy = true,
                 spawns = new[] { new Vector3(100, 0, 72), new Vector3(72, 0, 100) },
                 gateNames = new[] { "east", "north" },
                 targetOverride = CoreCenter,

@@ -15,11 +15,14 @@ namespace RTS
         readonly World w;
         readonly GateProp gate;
         GameObject beacon;
-        float checkTimer;
+        float checkTimer, leashTimer;
+        readonly bool hasCore, hasBeacon;
+        int workersOnCore;
 
         /// <summary>Gate core charge in seconds (mission 3).</summary>
         public float charge;
-        public const float ChargeTime = 75f;
+        /// <summary>Seconds of holding the core needed (the charge objective's target).</summary>
+        public readonly float ChargeTime = 75f;
         /// <summary>Who stands on the core platform: 1 player only, -1 enemy only, 2 contested, 0 nobody.</summary>
         public int coreHolder;
 
@@ -34,6 +37,9 @@ namespace RTS
             this.gm = gm; this.w = w; this.index = index; this.gate = gate;
             def = CampaignDefs.Missions[index];
             tracker = new ObjectiveTracker(def.objectives);
+            hasCore = def.objectives.Exists(o => o.id == "capture" || o.id == "charge");
+            hasBeacon = def.objectives.Exists(o => o.id == "beacon");
+            if (Target("charge") > 0) ChargeTime = Target("charge");
             tracker.Changed += OnChanged;
             RefreshVisuals();
         }
@@ -67,7 +73,7 @@ namespace RTS
         public void Tick(float dt)
         {
             if (Won || Lost) return;
-            if (index == 2) TickCore(dt);
+            if (hasCore) TickCore(dt);
             checkTimer -= dt;
             if (checkTimer > 0f) return;
             checkTimer = 0.25f;
@@ -88,17 +94,45 @@ namespace RTS
 
         void TickCore(float dt)
         {
-            int mine = 0, theirs = 0;
+            int mine = 0, theirs = 0, workers = 0;
             foreach (var u in w.units)
             {
                 if (!u.alive || Unit.Dist2D(u.Pos, Scenarios.CoreCenter) > Scenarios.CoreRadius) continue;
-                if (u.owner == w.local) { if (!u.IsWorker) mine++; }
+                if (u.owner == w.local) { if (!u.IsWorker) mine++; else workers++; }
                 else theirs++;
             }
+            workersOnCore = workers;
+            LeashGuards(dt);
             coreHolder = mine > 0 && theirs == 0 ? 1 : theirs > 0 && mine == 0 ? -1 : mine > 0 ? 2 : 0;
             if (tracker.StateOf("charge") == ObjectiveState.Active && coreHolder == 1) charge = Mathf.Min(ChargeTime, charge + dt);
             gate?.SetHolder(coreHolder == 1 ? 1 : coreHolder == -1 ? -1 : 0);
             gate?.SetCharge(0.1f + 0.9f * charge / ChargeTime);
+        }
+
+        /// <summary>
+        /// The Thornwild only care about the core: their soldiers that wander off it (chasing, or after a fight)
+        /// walk back to it instead of heading for the colony.
+        /// </summary>
+        void LeashGuards(float dt)
+        {
+            leashTimer -= dt;
+            if (leashTimer > 0f) return;
+            leashTimer = 2f;
+            foreach (var u in w.units)
+            {
+                if (!u.alive || u.owner != gm.enemy || u.IsWorker) continue;
+                if (gm.waves != null && gm.waves.IsWaveUnit(u)) continue;   // the wave director already sends these at the core
+                bool far = Unit.Dist2D(u.Pos, Scenarios.CoreCenter) > Scenarios.CoreRadius + 4f;
+                bool strayed = Unit.Dist2D(u.Pos, Scenarios.CoreCenter) > Scenarios.CoreRadius + 14f;
+                if ((far && u.IsIdle) || (strayed && u.order != OrderType.Move))
+                    u.MoveTo(Scenarios.CoreCenter + new Vector3(Random.Range(-2f, 2f), 0, Random.Range(-2f, 2f)));
+            }
+        }
+
+        int Target(string id)
+        {
+            var d = def.objectives.Find(o => o.id == id);
+            return d != null ? d.target : 0;
         }
 
         bool IsMet(string id)
@@ -109,12 +143,12 @@ namespace RTS
             {
                 case "select": return w.selection.Exists(e => e is Unit u && u.owner == me && u.IsWorker);
                 case "beacon": return w.units.Exists(u => u.alive && u.owner == me && Unit.Dist2D(u.Pos, Scenarios.LandfallBeacon) < 3f);
-                case "ore": return me.oreGathered >= 100f;
-                case "flux": return me.fluxGathered >= 20f;
+                case "ore": return me.oreGathered >= Target(id);
+                case "flux": return me.fluxGathered >= Target(id);
                 case "habitat": return w.HasComplete(me, f.supply);
                 case "barracks": return w.HasComplete(me, f.barracks);
-                case "troopers": return CountRole(UnitRole.Light) >= 3;
-                case "group": return GroupSoldiers() >= 4;
+                case "troopers": return CountRole(UnitRole.Light) >= Target(id);
+                case "group": return GroupSoldiers() >= Target(id);
                 case "sentry": return w.HasComplete(me, f.turret);
                 case "waves": return gm.waves != null && gm.waves.Finished;
                 case "nest": return !w.HasAnyBuilding(gm.enemy);
@@ -146,10 +180,10 @@ namespace RTS
             var me = w.local;
             switch (d.id)
             {
-                case "ore": return Mathf.Min(100, Mathf.FloorToInt(me.oreGathered)) + " / 100";
-                case "flux": return Mathf.Min(20, Mathf.FloorToInt(me.fluxGathered)) + " / 20";
-                case "troopers": return Mathf.Min(3, CountRole(UnitRole.Light)) + " / 3";
-                case "group": return Mathf.Min(4, GroupSoldiers()) + " / 4";
+                case "ore": return Counter(Mathf.FloorToInt(me.oreGathered), d.target);
+                case "flux": return Counter(Mathf.FloorToInt(me.fluxGathered), d.target);
+                case "troopers": return Counter(CountRole(UnitRole.Light), d.target);
+                case "group": return Counter(GroupSoldiers(), d.target);
                 case "waves":
                     if (gm.waves == null) return "";
                     return gm.waves.wave < gm.waves.totalWaves
@@ -157,15 +191,18 @@ namespace RTS
                         : "Last raid: " + gm.waves.Remaining + " left";
                 case "capture": return coreHolder == 2 ? "Contested" : coreHolder == -1 ? "Held by the Thornwild" : "";
                 case "charge":
-                    return Mathf.FloorToInt(100f * charge / ChargeTime) + "%" + (coreHolder == 1 ? "  charging" : coreHolder == 0 ? "  paused: no one on the platform" : "  paused: contested");
+                    return Mathf.FloorToInt(100f * charge / ChargeTime) + "%" + (coreHolder == 1 ? "  charging" : coreHolder != 0 ? "  paused: contested"
+                        : workersOnCore > 0 ? "  paused: workers don't hold the core" : "  paused: no soldiers on the platform");
                 default: return "";
             }
         }
 
+        static string Counter(int have, int target) => Mathf.Min(have, target) + " / " + target;
+
         /// <summary>The beacon in mission 1 shows only while that objective is active.</summary>
         void RefreshVisuals()
         {
-            bool showBeacon = index == 0 && tracker.StateOf("beacon") == ObjectiveState.Active;
+            bool showBeacon = hasBeacon && tracker.StateOf("beacon") == ObjectiveState.Active;
             if (showBeacon && beacon == null)
             {
                 beacon = new GameObject("Survey Marker");

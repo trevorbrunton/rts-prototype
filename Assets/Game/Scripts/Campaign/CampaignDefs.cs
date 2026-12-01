@@ -7,6 +7,10 @@ namespace RTS
     {
         public string id, title, subtitle, story, debrief;
         public List<ObjectiveDef> objectives = new List<ObjectiveDef>();
+        /// <summary>Square map size in cells.</summary>
+        public int mapSize = 96;
+        /// <summary>Builds the map, bases and enemies (player, enemy) and returns the gate prop if the mission has one.</summary>
+        public System.Func<GameManager, World, Player, Player, GateProp> build;
     }
 
     /// <summary>
@@ -21,7 +25,7 @@ namespace RTS
         {
             new MissionDef
             {
-                id = "landfall", title = "Landfall", subtitle = "Ashfall, outside Gate 7",
+                id = "landfall", title = "Landfall", subtitle = "Ashfall, outside Gate 7", mapSize = 80, build = Scenarios.BuildLandfall,
                 story =
                     "Eleven years ago, on Quiet Hour, the Meridian ring of twenty-four jump-gates shattered in a single night. " +
                     "Every world it joined became an island. Commander Ilse Varga lost her brother that night. She was a gate engineer then.\n\n" +
@@ -37,10 +41,10 @@ namespace RTS
                     new ObjectiveDef { id = "beacon", text = "Send a Rigger to the survey marker by Gate 7",
                         hintMouse = "With a Rigger selected, right-click the ground at the glowing marker.",
                         hintTouch = "With a Rigger selected, tap the ground at the glowing marker." },
-                    new ObjectiveDef { id = "ore", text = "Gather 100 ore",
+                    new ObjectiveDef { id = "ore", text = "Gather 100 ore", target = 100,
                         hintMouse = "Select your Riggers and right-click a blue ore crystal. They carry it to the Command Hub by themselves.",
                         hintTouch = "Select your Riggers and tap a blue ore crystal. They carry it to the Command Hub by themselves." },
-                    new ObjectiveDef { id = "flux", text = "Gather 20 flux",
+                    new ObjectiveDef { id = "flux", text = "Gather 20 flux", target = 20,
                         hintMouse = "Right-click a green flux vent with a Rigger selected. Flux feeds the lattice and heavy machines.",
                         hintTouch = "Tap a green flux vent with a Rigger selected. Flux feeds the lattice and heavy machines." },
                     new ObjectiveDef { id = "habitat", text = "Build a Habitat",
@@ -49,14 +53,14 @@ namespace RTS
                     new ObjectiveDef { id = "barracks", text = "Build a Barracks",
                         hintMouse = "Select a Rigger, press E (Barracks), then click open ground. Habitats add supply; every unit needs some.",
                         hintTouch = "Select a Rigger, tap Barracks, drag the outline into place and lift. Habitats add supply; every unit needs some." },
-                    new ObjectiveDef { id = "troopers", text = "Train 3 Troopers",
+                    new ObjectiveDef { id = "troopers", text = "Train 3 Troopers", target = 3,
                         hintMouse = "Click the Barracks and press Q (Trooper) three times. Right-click the ground to set a rally point.",
                         hintTouch = "Tap the Barracks and tap Trooper three times. Tap the ground to set a rally point." },
                 },
             },
             new MissionDef
             {
-                id = "hold_the_line", title = "Hold the Line", subtitle = "Gate 7 work site",
+                id = "hold_the_line", title = "Hold the Line", subtitle = "Gate 7 work site", mapSize = 96, build = Scenarios.BuildHoldTheLine,
                 story =
                     "Mbeki's crews have run the first lattice threads through Gate 7, and the gate has started to hum. " +
                     "Something in the Seam heard it.\n\n" +
@@ -66,7 +70,7 @@ namespace RTS
                 debrief = "The nest is ash. Mbeki noticed something odd: the raids went for the gate scaffolds every time. Not one of them turned toward the camp.",
                 objectives =
                 {
-                    new ObjectiveDef { id = "group", text = "Put 4 or more soldiers in control group 1",
+                    new ObjectiveDef { id = "group", text = "Put 4 or more soldiers in control group 1", target = 4,
                         hintMouse = "Press F2 to select your whole army (or drag a box), then press Ctrl+1. Press 1 to reselect them, twice to jump to them.",
                         hintTouch = "Tap Army to select every soldier, then tap Set and 1. Tap 1 to reselect them." },
                     new ObjectiveDef { id = "sentry", text = "Build a Sentry Turret near the gate",
@@ -82,10 +86,10 @@ namespace RTS
             },
             new MissionDef
             {
-                id = "first_light", title = "First Light", subtitle = "The gate core",
+                id = "first_light", title = "First Light", subtitle = "The gate core", mapSize = 110, build = Scenarios.BuildFirstLight,
                 story =
                     "Gate 7's core sits on a platform in the middle of the plain, and the Thornwild have taken it. " +
-                    "Their hive to the east is awake now, building and breeding.\n\n" +
+                    "Their hive to the north-east is awake now, and its raids all go one way: toward the core.\n\n" +
                     "Mbeki can relight the gate, but the lattice needs time to charge, and it only charges while Directorate hands are on the core. " +
                     "Take the platform, hold it until the gate wakes, and find out why the swarm wants it so badly.",
                 debrief = "Gate 7 burns blue for the first time in eleven years. As the light came up, the Thornwild stopped fighting and fell back into the Seam. They never once went for the colony. Varga wants to know why.",
@@ -94,9 +98,9 @@ namespace RTS
                     new ObjectiveDef { id = "capture", text = "Take the gate core platform",
                         hintMouse = "Select your army (F2), press A and click the platform. The core is yours when your soldiers stand on it and no Thornwild do.",
                         hintTouch = "Tap Army, then long-press the platform to attack-move. The core is yours when your soldiers stand on it and no Thornwild do." },
-                    new ObjectiveDef { id = "charge", text = "Hold the core while the lattice charges",
-                        hintMouse = "Keep soldiers on the platform. Charging pauses while Thornwild stand on it. Sentries nearby help; keep training at home.",
-                        hintTouch = "Keep soldiers on the platform. Charging pauses while Thornwild stand on it. Sentries nearby help; keep training at home." },
+                    new ObjectiveDef { id = "charge", text = "Hold the core while the lattice charges", target = 75,
+                        hintMouse = "Keep soldiers on the platform; workers don't count. Charging pauses while Thornwild stand on it. Sentries nearby help.",
+                        hintTouch = "Keep soldiers on the platform; workers don't count. Charging pauses while Thornwild stand on it. Sentries nearby help." },
                     new ObjectiveDef { id = "fast", text = "Relight Gate 7 within 16:00", bonus = true, timeLimit = 960f },
                 },
             },

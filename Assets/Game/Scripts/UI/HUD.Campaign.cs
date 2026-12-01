@@ -1,3 +1,4 @@
+using System.Text;
 using RTS.UI;
 using UnityEngine;
 using UnityEngine.UI;
@@ -6,8 +7,9 @@ namespace RTS
 {
     /// <summary>
     /// Campaign and save screens: the menu's Campaign and Continue buttons, mission select, briefing, debrief,
-    /// the in-game mission hint and the pause screen's Save button. Same style as the rest of the HUD,
-    /// tall screens wrapped in scrollers for phones.
+    /// the in-game mission hint and the pause screen's Save button. Same style as the rest of the HUD.
+    /// Tall screens scroll their text while the buttons stay in a fixed footer, so phones never lose them.
+    /// Text is rebuilt about four times a second (or when a screen opens), not every frame.
     /// </summary>
     public partial class HUD
     {
@@ -21,10 +23,15 @@ namespace RTS
         public static void ShowCampaign() => MenuPage = MenuScreen.Campaign;
         public static void ShowBriefing(int index) { briefingIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1); MenuPage = MenuScreen.Briefing; }
 
+        const float FooterH = 120f;
+        const float RefreshInterval = 0.25f;
+
         GameObject campaignScreen, briefingScreen, debriefScreen;
         UIKit.Btn continueBtn;
         string continueNote;
-        bool menuWasActive;
+        bool continueAvailable;
+        bool menuWasActive, campaignWasActive, briefingWasActive, debriefWasActive;
+        float campaignRefreshTimer;
 
         static string Clock(float seconds)
         {
@@ -44,16 +51,25 @@ namespace RTS
         void RefreshCampaignScreens(GameManager gm)
         {
             bool inMenu = gm.state == GameState.Menu;
-            SetActive(campaignScreen, inMenu && MenuPage == MenuScreen.Campaign);
-            SetActive(briefingScreen, inMenu && MenuPage == MenuScreen.Briefing);
-            SetActive(debriefScreen, CampaignEnded(gm));
             bool mainMenu = inMenu && MenuPage == MenuScreen.Main;
+            bool camp = inMenu && MenuPage == MenuScreen.Campaign;
+            bool brief = inMenu && MenuPage == MenuScreen.Briefing;
+            bool debrief = CampaignEnded(gm);
+            SetActive(campaignScreen, camp);
+            SetActive(briefingScreen, brief);
+            SetActive(debriefScreen, debrief);
+
+            // a screen that has just opened refreshes now; open ones refresh a few times a second
+            bool opened = (mainMenu && !menuWasActive) || (camp && !campaignWasActive) || (brief && !briefingWasActive) || (debrief && !debriefWasActive);
             if (mainMenu && !menuWasActive) continueNote = null;   // re-read the save slot each time the menu opens
-            menuWasActive = mainMenu;
+            menuWasActive = mainMenu; campaignWasActive = camp; briefingWasActive = brief; debriefWasActive = debrief;
+            campaignRefreshTimer -= Time.unscaledDeltaTime;
+            if (!opened && campaignRefreshTimer > 0f) return;
+            campaignRefreshTimer = RefreshInterval;
             if (mainMenu) RefreshContinue();
-            if (campaignScreen.activeSelf) RefreshCampaignSelect(gm);
-            if (briefingScreen.activeSelf) RefreshBriefing(gm);
-            if (debriefScreen.activeSelf) RefreshDebrief(gm);
+            if (camp) RefreshCampaignSelect(gm);
+            if (brief) RefreshBriefing(gm);
+            if (debrief) RefreshDebrief(gm);
         }
 
         // ---------- Main menu row ----------
@@ -68,60 +84,81 @@ namespace RTS
             camp.label.rectTransform.Stretch(6, 6, 4, 26);
             continueBtn = UIKit.Button(col, "Continue", "Continue saved game", () =>
             {
-                if (!gm.ContinueSavedGame(out var msg)) continueNote = "<color=#ff8a80>" + msg + "</color>";
+                if (!gm.ContinueSavedGame(out var msg)) { continueNote = "<color=#ff8a80>" + msg + "</color>"; ApplyContinue(); }
             }, 28);
             continueBtn.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(half + 10, y));
             continueBtn.sub.fontSize = 18;
             continueBtn.label.rectTransform.Stretch(6, 6, 4, 26);
         }
 
+        /// <summary>Reads the save slot only when the note was invalidated (menu opened, game saved).</summary>
         void RefreshContinue()
         {
-            if (continueBtn == null) return;
-            if (continueNote == null)
-            {
-                if (!SaveStore.HasSave) continueNote = "No saved game yet. Save from the pause menu.";
-                else if (SaveStore.TryReadSave(out var s, out var error)) continueNote = Describe(s);
-                else continueNote = "<color=#ff8a80>Saved game can't be loaded: " + error + "</color>";
-            }
+            if (continueBtn == null || continueNote != null) return;
+            continueAvailable = SaveStore.HasSave;
+            if (!continueAvailable) continueNote = "No saved game yet. Save from the pause menu.";
+            else if (SaveStore.TryReadSave(out var s, out var error)) continueNote = Describe(s);
+            else continueNote = "<color=#ff8a80>Saved game can't be loaded: " + error + "</color>";
+            ApplyContinue();
+        }
+
+        void ApplyContinue()
+        {
             continueBtn.sub.text = continueNote;
-            continueBtn.SetEnabled(SaveStore.HasSave);
+            continueBtn.SetEnabled(continueAvailable);
         }
 
         static string Describe(SaveGame s)
         {
-            string what = s.scenario == nameof(ScenarioId.Campaign) && s.missionIndex >= 0 && s.missionIndex < CampaignDefs.Missions.Count
-                ? "Mission " + (s.missionIndex + 1) + ": " + CampaignDefs.Missions[s.missionIndex].title
+            int mi = CampaignDefs.IndexOf(s.missionId);
+            string what = s.scenario == nameof(ScenarioId.Campaign) && mi >= 0
+                ? "Mission " + (mi + 1) + ": " + CampaignDefs.Missions[mi].title
                 : s.scenario == nameof(ScenarioId.Holdout) ? "Holdout" : "Skirmish";
             return what + ", " + Clock(s.elapsed) + " in" + (string.IsNullOrEmpty(s.savedAt) ? "" : ", saved " + s.savedAt);
         }
 
-        // ---------- Mission select ----------
+        // ---------- Shared layout ----------
 
-        readonly UIKit.Btn[] missionBtns = new UIKit.Btn[3];
-        Text campaignNote;
-
-        GameObject Backdrop(string name, float alpha, float contentHeight, Vector2 size, out RectTransform panel)
+        /// <summary>
+        /// Full-screen page: a scrolling panel of the given size and, when asked, a fixed footer for buttons
+        /// below it (outside the scroller, so it never scrolls away on a short phone screen).
+        /// </summary>
+        GameObject Backdrop(string name, float alpha, Vector2 size, bool withFooter, out RectTransform panel, out RectTransform footer)
         {
             var backdrop = UIKit.Image(canvas.transform, name, new Color(0.02f, 0.03f, 0.05f, alpha), true);
             backdrop.rectTransform.Stretch();
             var safe = UIKit.Rect("Safe", backdrop.transform).Stretch();
             safe.gameObject.AddComponent<SafeAreaFit>();
-            panel = UIKit.Panel(UIKit.Scroller(safe, contentHeight), "Panel");
+            var body = UIKit.Rect("Body", safe).Stretch(0, 0, 0, withFooter ? FooterH : 0f);
+            panel = UIKit.Panel(UIKit.Scroller(body, size.y + 20f), "Panel");
             panel.Place(new Vector2(0.5f, 1f), size, new Vector2(0, -10));
+            footer = null;
+            if (withFooter)
+            {
+                footer = UIKit.Panel(safe, "Footer");
+                footer.Place(new Vector2(0.5f, 0f), new Vector2(size.x, FooterH - 16f), new Vector2(0, 8));
+            }
             backdrop.gameObject.SetActive(false);
             return backdrop.gameObject;
         }
 
+        // ---------- Mission select ----------
+
+        UIKit.Btn[] missionBtns;
+        Text campaignNote;
+
         void BuildCampaignSelect()
         {
-            campaignScreen = Backdrop("Campaign", 1f, 940f, new Vector2(1300, 920), out var p);
+            int n = CampaignDefs.Missions.Count;
+            float height = 156f + n * 166f + 90f;
+            campaignScreen = Backdrop("Campaign", 1f, new Vector2(1300, height), true, out var p, out var footer);
             var t = UIKit.Label(p, "Title", "CAMPAIGN", 56, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
             t.rectTransform.Place(new Vector2(0, 1), new Vector2(1000, 70), new Vector2(30, -26));
             var sub = UIKit.Label(p, "Chapter", CampaignDefs.ChapterTitle + ". Ashfall, Gate 7. You command the Directorate.", 26, UIKit.TextDim);
             sub.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 40), new Vector2(30, -100));
             float y = -156f;
-            for (int i = 0; i < missionBtns.Length && i < CampaignDefs.Missions.Count; i++)
+            missionBtns = new UIKit.Btn[n];
+            for (int i = 0; i < n; i++)
             {
                 int k = i;
                 var m = CampaignDefs.Missions[i];
@@ -132,9 +169,10 @@ namespace RTS
                 y -= 166f;
             }
             campaignNote = UIKit.Label(p, "Note", "", 24, UIKit.Gold);
-            campaignNote.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 70), new Vector2(30, y - 6));
-            var back = UIKit.Button(p, "Back", "Back", ShowMainMenu, 28);
-            back.Rt.Place(new Vector2(0, 0), new Vector2(300, UIKit.MinTouch), new Vector2(30, 28));
+            campaignNote.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 76), new Vector2(30, y - 6));
+            BestFit(campaignNote, 15);
+            var back = UIKit.Button(footer, "Back", "Back", ShowMainMenu, 28);
+            back.Rt.Place(new Vector2(0, 0.5f), new Vector2(300, UIKit.MinTouch), new Vector2(20, 0));
         }
 
         void RefreshCampaignSelect(GameManager gm)
@@ -143,7 +181,6 @@ namespace RTS
             for (int i = 0; i < missionBtns.Length; i++)
             {
                 var b = missionBtns[i];
-                if (b == null) continue;
                 var m = CampaignDefs.Missions[i];
                 bool open = prog.IsUnlocked(i);
                 string status;
@@ -155,7 +192,9 @@ namespace RTS
                 b.SetEnabled(open);
                 b.SetOn(open && !prog.IsCompleted(i));
             }
-            campaignNote.text = prog.CampaignComplete ? "Chapter complete. Gate 7 is lit. Replay any mission to beat your best time." : "";
+            string note = prog.CampaignComplete ? "Chapter complete. Gate 7 is lit. Replay any mission to beat your best time." : "";
+            if (SaveStore.ProgressNotice != null) note = "<color=#ff8a80>" + SaveStore.ProgressNotice + "</color>" + (note.Length > 0 ? "\n" + note : "");
+            campaignNote.text = note;
         }
 
         // ---------- Briefing ----------
@@ -164,7 +203,7 @@ namespace RTS
 
         void BuildBriefing()
         {
-            briefingScreen = Backdrop("Briefing", 1f, 1000f, new Vector2(1400, 980), out var p);
+            briefingScreen = Backdrop("Briefing", 1f, new Vector2(1400, 860), true, out var p, out var footer);
             briefTitle = UIKit.Label(p, "Title", "", 52, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
             briefTitle.rectTransform.Place(new Vector2(0, 1), new Vector2(1340, 66), new Vector2(30, -24));
             briefSub = UIKit.Label(p, "Sub", "", 24, UIKit.Accent);
@@ -179,11 +218,11 @@ namespace RTS
             briefObjectives.rectTransform.Place(new Vector2(0, 1), new Vector2(1340, 320), new Vector2(30, -526));
             briefObjectives.lineSpacing = 1.1f;
             BestFit(briefObjectives, 15);
-            var start = UIKit.Button(p, "Start", "Start mission", () => { ShowMainMenu(); GameManager.I.StartMission(briefingIndex); }, 34);
-            start.Rt.Place(new Vector2(1, 0), new Vector2(420, 96), new Vector2(-30, 28));
+            var back = UIKit.Button(footer, "Back", "Back", ShowCampaign, 28);
+            back.Rt.Place(new Vector2(0, 0.5f), new Vector2(300, UIKit.MinTouch), new Vector2(20, 0));
+            var start = UIKit.Button(footer, "Start", "Start mission", () => { ShowMainMenu(); GameManager.I.StartMission(briefingIndex); }, 34);
+            start.Rt.Place(new Vector2(1, 0.5f), new Vector2(420, 90), new Vector2(-20, 0));
             start.SetOn(true);
-            var back = UIKit.Button(p, "Back", "Back", ShowCampaign, 28);
-            back.Rt.Place(new Vector2(0, 0), new Vector2(300, UIKit.MinTouch), new Vector2(30, 34));
         }
 
         void RefreshBriefing(GameManager gm)
@@ -192,7 +231,7 @@ namespace RTS
             briefTitle.text = m.title.ToUpperInvariant();
             briefSub.text = "Mission " + (briefingIndex + 1) + " of " + CampaignDefs.Missions.Count + "   " + m.subtitle;
             briefStory.text = m.story;
-            var sb = new System.Text.StringBuilder();
+            var sb = new StringBuilder();
             foreach (var o in m.objectives)
                 sb.Append(o.bonus ? "<color=#ffd15e>Bonus:</color> " : "- ").Append(o.text).Append('\n');
             float best = gm.Progress.BestTime(briefingIndex);
@@ -209,7 +248,7 @@ namespace RTS
         void BuildDebrief()
         {
             var gm = GameManager.I;
-            debriefScreen = Backdrop("Debrief", 0.78f, 900f, new Vector2(1200, 880), out var p);
+            debriefScreen = Backdrop("Debrief", 0.78f, new Vector2(1200, 760), true, out var p, out var footer);
             debriefTitle = UIKit.Label(p, "Title", "", 64, UIKit.Text, TextAnchor.UpperCenter, FontStyle.Bold).Disp();
             debriefTitle.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(1140, 84), new Vector2(0, -30));
             debriefMission = UIKit.Label(p, "Mission", "", 28, UIKit.Accent, TextAnchor.UpperCenter);
@@ -221,13 +260,13 @@ namespace RTS
             debriefStats.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(1080, 420), new Vector2(0, -316));
             debriefStats.lineSpacing = 1.15f;
             BestFit(debriefStats, 15);
-            debriefContinue = UIKit.Button(p, "Continue", "Continue", DebriefContinue, 30);
-            debriefContinue.Rt.Place(new Vector2(0.5f, 0), new Vector2(360, 90), new Vector2(-370, 30));
+            debriefContinue = UIKit.Button(footer, "Continue", "Continue", DebriefContinue, 30);
+            debriefContinue.Rt.Place(new Vector2(0.5f, 0.5f), new Vector2(360, 90), new Vector2(-380, 0));
             debriefContinue.SetOn(true);
-            var retry = UIKit.Button(p, "Retry", "Retry mission", gm.StartGame, 30);
-            retry.Rt.Place(new Vector2(0.5f, 0), new Vector2(360, 90), new Vector2(0, 30));
-            var camp = UIKit.Button(p, "Campaign", "Campaign", () => { gm.QuitToMenu(); ShowCampaign(); }, 30);
-            camp.Rt.Place(new Vector2(0.5f, 0), new Vector2(360, 90), new Vector2(370, 30));
+            var retry = UIKit.Button(footer, "Retry", "Retry mission", gm.RetryMission, 30);
+            retry.Rt.Place(new Vector2(0.5f, 0.5f), new Vector2(360, 90), new Vector2(0, 0));
+            var camp = UIKit.Button(footer, "Campaign", "Campaign", () => { gm.QuitToMenu(); ShowCampaign(); }, 30);
+            camp.Rt.Place(new Vector2(0.5f, 0.5f), new Vector2(360, 90), new Vector2(380, 0));
         }
 
         static void DebriefContinue()
@@ -235,7 +274,7 @@ namespace RTS
             var gm = GameManager.I;
             if (gm.mission == null) return;
             int next = gm.mission.index + 1;
-            if (!gm.won) { gm.StartGame(); return; }
+            if (!gm.won) { gm.RetryMission(); return; }
             gm.QuitToMenu();
             if (next < CampaignDefs.Missions.Count) ShowBriefing(next); else ShowCampaign();
         }
@@ -248,7 +287,7 @@ namespace RTS
             debriefTitle.color = gm.won ? new Color(0.55f, 1f, 0.65f) : new Color(1f, 0.55f, 0.5f);
             debriefMission.text = "Mission " + (m.index + 1) + ": " + m.def.title;
             debriefDetail.text = m.Detail;
-            var sb = new System.Text.StringBuilder();
+            var sb = new StringBuilder();
             if (w != null)
             {
                 var me = w.local;
@@ -272,6 +311,10 @@ namespace RTS
 
         RectTransform missionHint;
         Text missionHintText;
+        string missionText = "", missionHintLine;
+        float missionTextTimer;
+        MissionDirector missionTextFor;
+        bool missionTouch;
 
         void BuildMissionHint(Transform g)
         {
@@ -282,29 +325,41 @@ namespace RTS
             missionHintText.rectTransform.Stretch(16, 14, 6, 6);
             BestFit(missionHintText, 13);
             missionHint.gameObject.SetActive(false);
+            missionTextFor = null;   // the HUD was rebuilt: refill the new labels
         }
 
-        /// <summary>The objective panel text for a campaign mission; also shows or hides the hint panel.</summary>
+        /// <summary>
+        /// The objective panel text for a campaign mission, rebuilt about four times a second (or when the mission
+        /// or control scheme changes). Also shows or hides the hint panel.
+        /// </summary>
         string MissionObjectiveText(GameManager gm)
         {
             var m = gm.mission;
-            var w = World.I;
-            var cur = m.tracker.Current;
-            string head = "<color=#e6eef5><b>" + m.def.title + "</b></color>  " + m.tracker.PrimaryDoneCount + " / " + m.tracker.PrimaryCount;
-            string body = cur != null ? "<color=#e6eef5>" + cur.text + "</color>" : "All objectives complete";
-            string prog = cur != null ? m.Progress(cur) : "";
-            if (prog.Length > 0) body += "  <color=#ffd15e>" + prog + "</color>";
-            foreach (var o in m.def.objectives)
+            missionTextTimer -= Time.unscaledDeltaTime;
+            if (missionTextTimer <= 0f || missionTextFor != m || missionTouch != gm.touchMode)
             {
-                if (!o.bonus) continue;
-                var st = m.tracker.StateOf(o.id);
-                body += "\n<color=#ffd15e>Bonus</color> " + (st == ObjectiveState.Active ? Clock(m.tracker.TimeLeft(o.id, w.elapsed)) + " left" : st == ObjectiveState.Done ? "earned" : "missed");
+                missionTextTimer = RefreshInterval;
+                missionTextFor = m; missionTouch = gm.touchMode;
+                var cur = m.tracker.Current;
+                var sb = new StringBuilder();
+                sb.Append("<color=#e6eef5><b>").Append(m.def.title).Append("</b></color>  ").Append(m.tracker.PrimaryDoneCount).Append(" / ").Append(m.tracker.PrimaryCount).Append('\n');
+                if (cur != null) sb.Append("<color=#e6eef5>").Append(cur.text).Append("</color>");
+                else sb.Append("All objectives complete");
+                string prog = cur != null ? m.Progress(cur) : "";
+                if (prog.Length > 0) sb.Append("  <color=#ffd15e>").Append(prog).Append("</color>");
+                foreach (var o in m.def.objectives)
+                {
+                    if (!o.bonus) continue;
+                    var st = m.tracker.StateOf(o.id);
+                    sb.Append("\n<color=#ffd15e>Bonus</color> ").Append(st == ObjectiveState.Active ? Clock(m.tracker.TimeLeft(o.id, World.I.elapsed)) + " left" : st == ObjectiveState.Done ? "earned" : "missed");
+                }
+                missionText = sb.ToString();
+                string hint = cur == null ? null : gm.touchMode ? cur.hintTouch : cur.hintMouse;
+                missionHintLine = string.IsNullOrEmpty(hint) ? null : "<color=#41e0d1><b>Hint</b></color>  " + hint;
+                if (missionHintLine != null) missionHintText.text = missionHintLine;
             }
-            string hint = cur == null ? null : gm.touchMode ? cur.hintTouch : cur.hintMouse;
-            bool show = !string.IsNullOrEmpty(hint) && !folded && gm.state == GameState.Playing;
-            SetActive(missionHint.gameObject, show);
-            if (show) missionHintText.text = "<color=#41e0d1><b>Hint</b></color>  " + hint;
-            return head + "\n" + body;
+            SetActive(missionHint.gameObject, missionHintLine != null && !folded && gm.state == GameState.Playing);
+            return missionText;
         }
 
         // ---------- Pause: save ----------
@@ -325,7 +380,7 @@ namespace RTS
             pauseSaveNote.rectTransform.Place(new Vector2(1, 0), new Vector2(440, 90), new Vector2(-380, 36));
         }
 
-        /// <summary>Clears the save note when the pause screen opens again.</summary>
+        /// <summary>Resets the save note when the pause screen opens again.</summary>
         void RefreshPauseSave(bool opened) { if (opened && pauseSaveNote != null) pauseSaveNote.text = SaveStore.HasSave ? "Saving replaces the previous save." : ""; }
     }
 }
