@@ -180,7 +180,7 @@ namespace RTS
             campaignScreen = Backdrop("Campaign", 1f, new Vector2(1300, height), true, out var p, out var footer);
             var t = UIKit.Label(p, "Title", "CAMPAIGN", 56, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
             t.rectTransform.TopRow(-26, 70);
-            var sub = UIKit.Label(p, "Chapter", CampaignDefs.ChapterTitle + ". Ashfall, Gate 7. You command the Directorate.", 26, UIKit.TextDim);
+            var sub = UIKit.Label(p, "Chapter", CampaignDefs.ChapterTitle + ". Ashfall, Gate 7. You command the Compact.", 26, UIKit.TextDim);
             sub.rectTransform.TopRow(-100, 40);
             BestFit(sub, 16);
             float y = -156f;

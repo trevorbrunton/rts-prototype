@@ -94,19 +94,19 @@ namespace RTS
             var w = World.I; var me = w.local; var f = me.faction;
             var riggers = w.units.FindAll(u => u.owner == me && u.IsWorker);
             InputController.I.Select(riggers[0]);
-            var soldier = w.SpawnUnit(f.Unit("trooper"), me, Scenarios.LandfallBeacon);
+            var soldier = w.SpawnUnit(f.Unit("picket"), me, Scenarios.LandfallBeacon);
             soldier.HoldPosition();
             yield return new WaitForSecondsRealtime(0.5f);
             var m = GameManager.I.mission;
             Check(m.tracker.StateOf("select") == ObjectiveState.Done, "Landfall: selecting a Rigger completes the first objective");
-            Check(m.tracker.StateOf("beacon") == ObjectiveState.Active, "Landfall: a Trooper on the survey marker doesn't complete the Rigger objective (" + m.tracker.StateOf("beacon") + ")");
+            Check(m.tracker.StateOf("beacon") == ObjectiveState.Active, "Landfall: a Picket on the survey marker doesn't complete the Rigger objective (" + m.tracker.StateOf("beacon") + ")");
             soldier.Die();
             riggers[0].Stop();
             riggers[0].transform.position = Scenarios.LandfallBeacon;
             me.oreGathered += 100; me.fluxGathered += 20;
             PlaceNear(f.Building(f.supply), me, new Vector3(24, 0, 20));
             PlaceNear(f.Building(f.barracks), me, new Vector3(26, 0, 12));
-            for (int i = 0; i < 3; i++) w.SpawnUnit(f.Unit("trooper"), me, new Vector3(22 + i, 0, 24));
+            for (int i = 0; i < 3; i++) w.SpawnUnit(f.Unit("picket"), me, new Vector3(22 + i, 0, 24));
         }
 
         IEnumerator DriveHoldTheLine()
