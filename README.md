@@ -51,7 +51,7 @@ To try the phone controls on your Mac, turn **Touch controls** on in the menu. T
 
 The skirmish AI (`AIController.cs`, with its rules in `AI/`) plays either faction from either slot, so two of them can play each other.
 
-- **Scouts** early with a worker, then checks base sites now and then with a cheap unit. It knows only what its own units and structures have seen: structures stay in its memory until it sees them gone, units fade after 75 seconds.
+- **Scouts** early with a worker, then checks base sites now and then with a cheap unit. It knows only what its own units and structures have seen: structures stay in its memory until it sees them gone, units fade after two minutes. Normal and Hard won't attack on stale news: they send a unit to look at the enemy base first.
 - **Adapts:** picks units against the army it has seen. Against armour it builds more heavy units and a second foundry; against light units its raider gets the nod.
 - **Expands** when its workers are saturated and nothing hostile is near the site, and spreads miners across its bases.
 - **Defends** any structure under attack, calling the attack force home if the base can't hold.
@@ -62,13 +62,15 @@ The skirmish AI (`AIController.cs`, with its rules in `AI/`) plays either factio
 | --- | --- | --- | --- |
 | Thinks every | 2.5 s | 1.2 s | 0.5 s |
 | Workers, bases | 14, 1 (2nd late) | 30, 2 | 44, 3 |
-| First attack | 7 min | 5 min | 4 min |
+| First attack | 7 min | 5 min | 6 min, and bigger |
 | Retreats when below | 40% of the enemy's local strength | 70% | 80% |
 | Counter-picks units | no | yes | yes, more consistently |
 | Raids, focus fire, pulls back hurt units | no | no | yes |
 | Mining rate | 80% | 100% | 100% |
 
-Hard gets no resource or vision bonus; it wins on build order, macro and micro. In the Holdout scenario Hard plays like Normal.
+Hard gets no resource or vision bonus; it wins on build order, macro (more bases, workers trained ahead of a new base) and micro. In the Holdout scenario Hard plays like Normal.
+
+Every player's units see by the same rules: a computer player's units only target what its own side can see (each player has its own vision map, built with the same circles as the fog of war).
 
 ## Controls
 
@@ -142,7 +144,7 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 - `-rts-shots DIR` saves the screenshots above.
 - `-rts-stress N` is a big-battle benchmark: N units per side fight in the open with the frame rate uncapped. It records 12 seconds and logs frame times and engine counters. The capture is taken mid-recording, so it adds one long frame.
 - `-rts-quality high|low` forces a graphics tier.
-- `-rts-aitest SECONDS` plays AI-vs-AI skirmishes with no one at the keyboard, up to SECONDS of game time each, and logs one `RTS aitest result:` line per match (winner, time, and per side supply, workers, bases, attacks, retreats, expansions, raids, scouting, idle-army and supply-blocked seconds). Options: `-rts-ai-p0` and `-rts-ai-p1` set each slot's difficulty (`easy|normal|hard`), `-rts-faction 0|1` picks slot 0's faction, `-rts-seed N`, `-rts-matches N` (seed+i, factions swap every other match) and `-rts-fast N` (default 20). For example: `-rts-aitest 1500 -rts-ai-p0 hard -rts-ai-p1 normal -rts-matches 4`.
+- `-rts-aitest SECONDS` plays AI-vs-AI skirmishes with no one at the keyboard, up to SECONDS of game time each, and logs one `RTS aitest result:` line per match (winner, time, and per side supply, workers, bases, attacks, retreats, expansions, raids, scouting, idle-army and supply-blocked seconds). Options: `-rts-ai-p0` and `-rts-ai-p1` set each slot's difficulty (`easy|normal|hard`), `-rts-faction 0|1` picks slot 0's faction, `-rts-seed N`, `-rts-matches N` (seed+i, factions swap every other match), `-rts-step S` (game seconds per frame, default 1/30) and `-rts-trace S` (a short state line every S game seconds). For example: `-rts-aitest 1500 -rts-ai-p0 hard -rts-ai-p1 normal -rts-matches 4`. Matches are repeatable: the game runs on a fixed step as fast as the machine allows (about 40x on this Mac), gameplay randomness comes from the seed, and the same seed gives the same result line whether it runs alone or in a sequence. Development builds only.
 - `-rts-touch on` turns on touch controls.
 - `-rts-dpi N` and `-rts-safe L,R,T,B` preview a phone's UI scale and notch insets in a desktop window.
 
@@ -174,6 +176,6 @@ Build a development player with `-executeMethod RTS.EditorTools.BuildTools.Build
 - The alert stings were picked by name and haven't been listened to and tuned yet.
 - Unit models are 5,000 to 8,500 triangles at full detail. Unity's Mesh LOD (generated on import) draws simpler versions when units are small on screen.
 - Phone UI has only been checked in desktop windows that emulate phone sizes, DPI and notches. It hasn't run on a real device yet.
-- AI-vs-AI matches aren't exactly repeatable: the seed fixes the AIs' choices, but frame timing still varies.
+- In AI-vs-AI play the Thornwild tends to win mirror-difficulty matches; Hard still beats Normal in most seeds as either faction.
 - Only one ability per unit type (its attack). Upgrades and special abilities come later.
 - No saving, accounts or subscriptions yet.
