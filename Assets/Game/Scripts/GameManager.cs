@@ -71,7 +71,30 @@ namespace RTS
             }
         }
         /// <summary>Forget the cached progress (after the save folder changes, in automated checks).</summary>
-        public void ReloadProgress() => progress = null;
+        public void ReloadProgress() { progress = null; ship = null; }
+
+        ShipLog ship;
+        /// <summary>The home ship's log (Stardew report), loaded the first time it's needed.</summary>
+        public ShipLog Ship
+        {
+            get
+            {
+                if (ship != null) return ship;
+                ship = SaveStore.LoadShip(out var error);
+                if (error != null) Debug.LogWarning("RTS: the ship log was reset: " + error);
+                return ship;
+            }
+        }
+
+        /// <summary>What the last mission brought home, for the ship screen (null until a mission ends).</summary>
+        public Tally? lastTally;
+
+        public bool SaveShip()
+        {
+            if (SaveStore.SaveShip(Ship, out var error)) return true;
+            Debug.LogWarning("RTS: the ship log could not be saved: " + error);
+            return false;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -520,6 +543,11 @@ namespace RTS
                 bool written = SaveStore.CommitMissionWin(Progress, mission.index, mission.def.id, w.elapsed, mission.BonusEarned, out progress, out var notice);
                 if (!written) detail += "\n<color=#ff8a80>" + notice + "</color>";
             }
+            // the homecoming tally: won or lost, something comes home
+            var tally = Homecoming.For(mission.def, mission.Won, w.local != null ? w.local.kills : 0);
+            Homecoming.Apply(Ship, tally);
+            SaveShip();
+            lastTally = tally;
             End(mission.Won, detail);
         }
 

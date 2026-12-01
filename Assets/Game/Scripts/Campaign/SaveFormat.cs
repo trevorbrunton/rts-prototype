@@ -385,6 +385,32 @@ namespace RTS
             return File.Exists(path) ? File.ReadAllText(path) : null;
         }
 
+        public static string ShipPath => Path.Combine(Dir, "ship.json");
+        public static string BadShipPath => Path.Combine(Dir, "ship.bad.json");
+
+        static bool IsCompleteShip(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            ShipLog.FromJson(text, out var error);
+            return error == null;
+        }
+
+        /// <summary>The ship log; fresh when there is none. An unreadable one is kept as ship.bad.json and a fresh log returned.</summary>
+        public static ShipLog LoadShip(out string error)
+        {
+            error = null;
+            string text;
+            try { text = ReadRecovering(ShipPath, IsCompleteShip); }
+            catch (Exception e) { error = e.Message; return new ShipLog(); }
+            var log = ShipLog.FromJson(text, out error);
+            if (log != null) return log;
+            try { File.Copy(ShipPath, BadShipPath, true); }
+            catch (Exception e) { Debug.LogWarning("RTS: could not keep the unreadable ship log: " + e.Message); }
+            return new ShipLog();
+        }
+
+        public static bool SaveShip(ShipLog log, out string error) => WriteAtomically(ShipPath, ShipLog.ToJson(log), out error);
+
         public static bool WriteSave(SaveGame s, out string error)
         {
             bool ok = WriteAtomically(SavePath, SaveCodec.ToJson(s), out error);
