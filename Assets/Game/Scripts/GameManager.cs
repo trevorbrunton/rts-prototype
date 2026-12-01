@@ -141,6 +141,11 @@ namespace RTS
         /// progress write can never lead to playing and saving a mission the saved progress doesn't allow.</summary>
         public bool StartMission(int index)
         {
+            if (index >= 0 && index < CampaignDefs.Missions.Count && !ContentDrops.IsReleased(CampaignDefs.Missions[index]))
+            {
+                Debug.LogWarning("RTS: mission " + (index + 1) + " is in a drop that isn't out yet; not starting it.");
+                return false;
+            }
             if (!Progress.IsUnlocked(index))
             {
                 Debug.LogWarning("RTS: mission " + (index + 1) + " isn't unlocked; not starting it.");

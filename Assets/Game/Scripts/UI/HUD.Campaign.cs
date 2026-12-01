@@ -212,7 +212,7 @@ namespace RTS
                 for (int i = 0; i < n; i++)
                 {
                     var m = CampaignDefs.Missions[i];
-                    if (m.chapter != c.number) continue;
+                    if (m.chapter != c.number || !ContentDrops.IsReleased(m)) continue;   // a monthly drop's missions appear on its date
                     int k = i;
                     num++;
                     missionBtns[i] = BigChoice(p, num + ". " + m.title, "", new Vector2(30, y), 1240, MissionH, () =>

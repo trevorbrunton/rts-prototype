@@ -10,6 +10,8 @@ namespace RTS
         public string defeat;
         /// <summary>The chapter (ChapterDef.number) this mission belongs to.</summary>
         public int chapter;
+        /// <summary>The monthly drop (ContentDrop.id) that adds this mission; null for the base game. Hidden until the drop is out.</summary>
+        public string drop;
         /// <summary>Faction ids (Factions.ById): who the player commands and who they face.</summary>
         public string playerFaction, enemyFaction;
         public List<ObjectiveDef> objectives = new List<ObjectiveDef>();
