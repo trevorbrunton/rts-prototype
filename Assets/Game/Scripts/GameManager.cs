@@ -3,7 +3,7 @@ using UnityEngine;
 namespace RTS
 {
     public enum GameState { Menu, Playing, Paused, Ended }
-    public enum ScenarioId { Skirmish, Holdout }
+    public enum ScenarioId { Skirmish, Holdout, Campaign }
     public enum Difficulty { Easy, Normal }
 
     /// <summary>
