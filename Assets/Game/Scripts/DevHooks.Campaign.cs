@@ -169,6 +169,7 @@ namespace RTS
             Check(gm.Progress.IsUnlocked(0) && !gm.Progress.IsUnlocked(1), "fresh progress: only mission 1 open");
             // a locked mission is refused (as after a failed progress write, when Continue must not start the next one)
             Check(!gm.StartMission(1) && gm.state == GameState.Menu && gm.mission == null, "a locked mission doesn't start");
+            yield return FailedProgressWriteThenContinue();
             for (int i = 0; i < CampaignDefs.Missions.Count; i++)
             {
                 Check(gm.Progress.IsUnlocked(i), "mission " + (i + 1) + " unlocked before playing it");
@@ -198,6 +199,37 @@ namespace RTS
             Check(gm.Progress.BestTime(0) > 0f, "best time recorded");
             Debug.Log(failures == 0 ? "RTS campaign test: PASS" : "RTS campaign test: FAIL (" + failures + " checks)");
             if (failures > 0) Debug.LogError("RTS campaign test: FAIL");
+        }
+
+        /// <summary>
+        /// Win mission 1 while the progress write fails, then press Continue on the debrief: mission 2 must not start
+        /// (mission select instead), progress must still show it locked, and the mission 1 save must be kept unchanged.
+        /// </summary>
+        IEnumerator FailedProgressWriteThenContinue()
+        {
+            var gm = GameManager.I;
+            Check(gm.StartMission(0), "failed-write case: mission 1 starts");
+            Time.timeScale = 6f;
+            yield return new WaitForSecondsRealtime(0.5f);
+            gm.Pause();
+            Check(gm.SaveCurrentGame(out _), "failed-write case: mission 1 saved mid-mission");
+            gm.Resume();
+            string saved = File.Exists(SaveStore.SavePath) ? File.ReadAllText(SaveStore.SavePath) : null;
+            SaveStore.FailProgressWritesForTest = true;
+            yield return DriveLandfall();
+            yield return WaitForEnd(30f);
+            Check(gm.state == GameState.Ended && gm.won, "failed-write case: mission 1 won");
+            Check(!gm.Progress.IsCompleted(0) && !gm.Progress.IsUnlocked(1), "failed-write case: progress unchanged, mission 2 still locked");
+            Check(saved != null && File.Exists(SaveStore.SavePath) && File.ReadAllText(SaveStore.SavePath) == saved, "failed-write case: the mission 1 save is kept unchanged");
+            HUD.DebriefContinue();
+            yield return null;
+            Check(gm.state == GameState.Menu && World.I == null, "failed-write case: Continue doesn't start mission 2 (state " + gm.state + ")");
+            Check(HUD.MenuPage == HUD.MenuScreen.Campaign, "failed-write case: Continue lands on mission select, not " + HUD.MenuPage);
+            Check(!gm.Progress.IsUnlocked(1), "failed-write case: mission 2 still locked after Continue");
+            Check(File.Exists(SaveStore.SavePath) && File.ReadAllText(SaveStore.SavePath) == saved, "failed-write case: the save is still unchanged after Continue");
+            SaveStore.FailProgressWritesForTest = false;
+            SaveStore.DeleteSave();
+            HUD.ShowMainMenu();
         }
 
         // ---------- the save test ----------
@@ -372,7 +404,15 @@ namespace RTS
             });
             yield return SaveRoundTrip("First Light", () => gm.StartMission(2), null);
 
-            // a campaign save for a mission that isn't unlocked (progress reset since) is refused
+            // a campaign save for a mission that isn't unlocked (progress reset since) is refused.
+            // Write a fresh First Light save first: the round trip above keeps playing, and a quick win there
+            // (normal play is no longer seeded the same every match) would clear the slot.
+            Check(gm.StartMission(2), "First Light starts for the locked-save check");
+            yield return null;
+            gm.Pause();
+            Check(gm.SaveCurrentGame(out _), "First Light saved for the locked-save check");
+            gm.QuitToMenu();
+            yield return null;
             File.Delete(SaveStore.ProgressPath);
             gm.ReloadProgress();
             Check(SaveStore.HasSave && !gm.ContinueSavedGame(out var locked) && gm.state == GameState.Menu, "a save of a locked mission is refused");

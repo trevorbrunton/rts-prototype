@@ -200,6 +200,18 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void AFreeSegmentTooThinForFloatsNeverEndsInTheBlockedCell()
+        {
+            // review 4754559134: the midpoint of a sub-0.02 free segment rounded to x = 1.0, which floors into (1,5)
+            var from = new Vector3(0.9995f, 0f, 0.0002f);
+            var toward = new Vector3(1.0005f, 0f, 10.0002f);
+            System.Func<Vector2Int, bool> blocked = c => c == new Vector2Int(1, 5);
+            var end = AbilityRules.DashEnd(from, toward, 7f, blocked);
+            Assert.IsFalse(blocked(new Vector2Int(Mathf.FloorToInt(end.x), Mathf.FloorToInt(end.z))), "end is not in the blocked cell");
+            AssertDashPathClear(from, toward, end, 7f, blocked, "thin segment");
+        }
+
+        [Test]
         public void DashPathIsClearOverARandomSweep()
         {
             var rng = new System.Random(4753864);

@@ -91,17 +91,20 @@ namespace RTS
         /// Where to stop on the ray inside the last free cell, which the path entered at distance <paramref name="entered"/>
         /// and leaves at <paramref name="border"/> (into a blocked cell). The end stays on the ray, so the straight path to
         /// it only crosses cells already checked free. It backs off a small step (at most half the segment) from the
-        /// border; if rounding still puts it outside the free cell, it uses the middle of the segment, which is always
-        /// inside. A shallow-angle path therefore never loses its whole dash to a large back-off.
+        /// border; if rounding puts that outside the free cell it tries the middle of the segment, and if rounding
+        /// puts that outside too (a segment thinner than float precision) it returns 0, so the dash is refused. A shallow-angle path therefore never loses its whole dash to a large back-off.
         /// </summary>
+        static bool InCell(Vector3 p, Vector2Int c) => Mathf.FloorToInt(p.x) == c.x && Mathf.FloorToInt(p.z) == c.y;
+
         static float StopBefore(Vector3 from, Vector3 dir, Vector2Int freeCell, float entered, float border)
         {
             const float step = 0.01f;
             float seg = Mathf.Max(0f, border - entered);
-            float e = border - Mathf.Min(step, seg * 0.5f);
-            Vector3 p = from + dir * e;
-            if (Mathf.FloorToInt(p.x) != freeCell.x || Mathf.FloorToInt(p.z) != freeCell.y) e = entered + seg * 0.5f;
-            return Mathf.Max(0f, e);
+            float near = border - Mathf.Min(step, seg * 0.5f), mid = entered + seg * 0.5f;
+            // every candidate is checked as a float32 point; one that rounds out of the free cell is never returned
+            if (InCell(from + dir * near, freeCell)) return Mathf.Max(0f, near);
+            if (InCell(from + dir * mid, freeCell)) return Mathf.Max(0f, mid);
+            return 0f;   // the free segment is too thin to stop in: no dash (the start, which callers refuse)
         }
 
         public static float Tick(float timer, float dt) => Mathf.Max(0f, timer - dt);

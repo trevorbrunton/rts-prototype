@@ -298,8 +298,12 @@ namespace RTS
             return p;
         }
 
+        /// <summary>Automated tests only: make every progress write fail, as a full or read-only disk would.</summary>
+        public static bool FailProgressWritesForTest;
+
         public static bool SaveProgress(CampaignProgress p)
         {
+            if (FailProgressWritesForTest) { Debug.LogWarning("RTS: could not save campaign progress: write failure forced by a test"); return false; }
             if (WriteAtomically(ProgressPath, p.ToJson(), out var error)) return true;
             Debug.LogWarning("RTS: could not save campaign progress: " + error);
             return false;

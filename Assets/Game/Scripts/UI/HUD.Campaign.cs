@@ -312,7 +312,8 @@ namespace RTS
             BestFit(b.label, 18);
         }
 
-        static void DebriefContinue()
+        /// <summary>The debrief's Continue button (public so automated tests can press it).</summary>
+        public static void DebriefContinue()
         {
             var gm = GameManager.I;
             if (gm.mission == null) return;
