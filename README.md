@@ -22,7 +22,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 - **Saving:** Save game on the pause screen, Continue saved game on the main menu. Works in every scenario and mission. One save slot.
 - **Two placeholder factions**
   - **Directorate:** tough machines. Turrets reach 2 further.
-  - **Thornwild:** a living swarm. Units and structures regenerate when out of combat.
+  - **Thornwild:** a living swarm. Units and structures regenerate 1% of their health a second after 8 s out of combat.
 
   Each has a worker, a light ranged unit, a fast raider, a heavy unit, a main base, a supply structure, two production structures and a defensive turret.
 - **Abilities:** every unit type has one, with a recharge and sometimes a flux or health cost.
@@ -32,7 +32,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
   | Rigger | Field Repair | D | Restores 60 health to a friendly unit or structure. 25 flux, 20 s. |
   | Trooper | Overclock | D | Fires twice as fast for 6 s. Costs 8 health, 18 s. |
   | Lancer | Surge Dash | F | Bursts up to 7 toward a point. 12 s. |
-  | Bastion | Anchor | G | Toggle: can't move and stays on Hold (an order to chase something out of range is dropped), +3.5 range, shots splash half damage within 1.8. 1.2 s to deploy, 3 s. |
+  | Bastion | Anchor | G | Toggle: can't move and stays on Hold (an order to chase something out of range is dropped), +3.5 range, shots splash 35% of their damage within 1.8. 1.2 s to deploy, 3 s. |
   | Tender | Mend | D | Regrows 80 health over 6 s on a friendly unit or structure. 25 flux, 18 s. |
   | Spiner | Barbed Volley | D | One barb for 22 damage that halves the target's speed for 4 s. Range 7, 25 flux, 15 s. |
   | Ravager | Pounce | F | Leaps onto an enemy up to 6 away for 15 extra damage. 12 s. |
@@ -83,12 +83,16 @@ The skirmish AI (`AIController.cs`, with its rules in `AI/`) plays either factio
 - **Defends** any structure under attack, calling the attack force home if the base can't hold.
 - **Attacks** when it has enough units and a clear edge over the enemy army it knows about, and **retreats** to regroup when the fight in front of it turns (local strength compared with what it sees).
 - **Raids** enemy miners with fast units (Hard).
+- **Moves out** instead of idling: an army idle at home for 60-90 s (by difficulty) or big enough attacks anyway unless hopelessly outmatched, and Normal and Hard counter-attack right after beating off an attack.
+- **Researches** weapons 1, armour 1, then the level 2s when the bank covers the cost plus a reserve. Hard builds its research structure early and puts research first; Easy researches level 1s only, late.
+- **Uses abilities:** Overclock in a fight, Anchor while holding ground, Barbed Volley and Pounce on the best (Hard) or nearest target, Surge Dash to close on prey, Quake Stomp into crowds, Mend and Field Repair after fights. Hard decides every second, Normal often, Easy rarely.
+- **Rebuilds:** keeps a new main base's price in the bank while its only base is overrun, and sends a worker away to start one elsewhere.
 
 | | Easy | Normal | Hard |
 | --- | --- | --- | --- |
 | Thinks every | 2.5 s | 1.2 s | 0.5 s |
 | Workers, bases | 14, 1 (2nd late) | 30, 2 | 44, 3 |
-| First attack | 7 min | 5 min | 6 min, and bigger |
+| First attack | 6 min | 4:20 | 5 min, and bigger |
 | Retreats when below | 40% of the enemy's local strength | 70% | 80% |
 | Counter-picks units | no | yes | yes, more consistently |
 | Raids, focus fire, pulls back hurt units | no | no | yes |
@@ -194,7 +198,7 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 
 The campaign hooks use a temporary save folder, never your own saves. `tools/verify.sh` runs both checks, a smoke test of mission 3, and the EditMode tests (`Assets/Game/Tests/EditMode`).
 
-- `-rts-aitest SECONDS` plays AI-vs-AI skirmishes with no one at the keyboard, up to SECONDS of game time each, and logs one `RTS aitest result:` line per match (winner, time, and per side supply, workers, bases, attacks, retreats, expansions, raids, scouting, idle-army and supply-blocked seconds). Options: `-rts-ai-p0` and `-rts-ai-p1` set each slot's difficulty (`easy|normal|hard`), `-rts-faction 0|1` picks slot 0's faction, `-rts-seed N`, `-rts-matches N` (seed+i, factions swap every other match), `-rts-step S` (game seconds per frame, default 1/30) and `-rts-trace S` (a short state line every S game seconds). For example: `-rts-aitest 1500 -rts-ai-p0 hard -rts-ai-p1 normal -rts-matches 4`. Matches are repeatable: the game runs on a fixed step as fast as the machine allows (about 40x on this Mac), gameplay randomness comes from the seed, and the same seed gives the same result line whether it runs alone or in a sequence. Development builds only.
+- `-rts-aitest SECONDS` plays AI-vs-AI skirmishes with no one at the keyboard, up to SECONDS of game time each, and logs one `RTS aitest result:` line per match (winner, time, and per side supply, workers, bases, attacks, retreats, expansions, raids, scouting, idle-army and supply-blocked seconds, rebuilds, research levels, move-outs, pushes and ability uses by kind). Options: `-rts-ai-p0` and `-rts-ai-p1` set each slot's difficulty (`easy|normal|hard`), `-rts-faction 0|1` picks slot 0's faction, `-rts-seed N`, `-rts-matches N` (seed+i, factions swap every other match), `-rts-step S` (game seconds per frame, default 1/30) and `-rts-trace S` (a short state line every S game seconds). For example: `-rts-aitest 1500 -rts-ai-p0 hard -rts-ai-p1 normal -rts-matches 4`. Matches are repeatable: the game runs on a fixed step as fast as the machine allows (about 40x on this Mac), gameplay randomness comes from the seed, and the same seed gives the same result line whether it runs alone or in a sequence. Development builds only.
 - `-rts-touch on` turns on touch controls.
 - `-rts-abilitytest` uses every unit ability and researches both upgrade lines for both factions at 10x speed (or `-rts-fast N`), with the computer opponent switched off. It logs `RTS ability test: passed; ...` or an error for each failed check, then quits. `tools/verify.sh` runs it.
 - `-rts-dpi N` and `-rts-safe L,R,T,B` preview a phone's UI scale and notch insets in a desktop window.
@@ -227,6 +231,6 @@ Build a development player with `-executeMethod RTS.EditorTools.BuildTools.Build
 - The alert stings were picked by name and haven't been listened to and tuned yet.
 - Unit models are 5,000 to 8,500 triangles at full detail. Unity's Mesh LOD (generated on import) draws simpler versions when units are small on screen.
 - Phone UI has only been checked in desktop windows that emulate phone sizes, DPI and notches. It hasn't run on a real device yet.
-- In AI-vs-AI play the Thornwild tends to win mirror-difficulty matches; Hard still beats Normal in most seeds as either faction.
-- One special ability per unit type, and the computer opponent doesn't use abilities or research upgrades yet.
+- In AI-vs-AI mirror matches the factions win half each overall (self-play round 1b, [docs/selfplay/round-1b.md](docs/selfplay/round-1b.md)), but not per difficulty: the Thornwild win most Easy and Normal mirrors, the Directorate most Hard ones.
+- One special ability per unit type.
 - No accounts, cloud saves or subscriptions yet; one local save slot.
