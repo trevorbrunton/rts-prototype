@@ -239,13 +239,20 @@ namespace RTS
                 case TouchPhase.Moved:
                 case TouchPhase.Stationary:
                     if (!pDown) return;
-                    if (!dragging && (p.pos - pStart).magnitude > DragThresholdPx) dragging = true;
+                    if (!dragging && (p.pos - pStart).magnitude > DragThresholdPx)
+                    {
+                        dragging = true;
+                        // held still first, then dragged: a selection box instead of a pan (no Box press needed)
+                        if (!placeDrag && mode == Mode.Normal &&
+                            TouchGestures.OnDragStart(Time.unscaledTime - pDownTime, boxArmed, longPressFired) == TouchGestures.Drag.Box)
+                            boxing = true;
+                    }
                     if (dragging)
                     {
                         if (placeDrag) SetGhostFromScreen(p.pos);
                         else if (!boxing) CameraRig.I.PanScreen(pLast, p.pos);
                     }
-                    else if (!longPressFired && Time.unscaledTime - pDownTime > 0.55f && mode == Mode.Normal)
+                    else if (!longPressFired && Time.unscaledTime - pDownTime > TouchGestures.LongPress && mode == Mode.Normal)
                     {
                         longPressFired = true;
                         LongPress(p.pos);
@@ -364,6 +371,19 @@ namespace RTS
             if (list.Count == 0) { HUD.Message("You have no army units"); return; }
             Select(list);
         }
+
+        /// <summary>Selects every unit of this type the player has (the select-by-type buttons); twice quickly jumps to them.</summary>
+        public void SelectAllOfType(UnitDef def)
+        {
+            var all = W.units.FindAll(u => u != null && u.alive && u.owner == W.local && u.def == def);
+            if (all.Count == 0) return;
+            bool twice = lastTypeDef == def && Time.unscaledTime - lastTypeTime < 0.4f;
+            lastTypeDef = def; lastTypeTime = Time.unscaledTime;
+            Select(all.ConvertAll(u => (Entity)u));
+            if (twice) CameraRig.I.JumpTo(Centroid(all.ConvertAll(u => (Entity)u)));
+        }
+        UnitDef lastTypeDef;
+        float lastTypeTime = -10f;
 
         public int IdleWorkerCount()
         {

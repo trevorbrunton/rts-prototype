@@ -150,7 +150,23 @@ namespace RTS
                 yield return new WaitForSecondsRealtime(1f);
                 gm.Resume();
                 Time.timeScale = speed;
+                TypeButtonCheck();
             }
+        }
+
+        /// <summary>The select-by-type buttons: the row lists the player's combat types and a press selects all of one.</summary>
+        void TypeButtonCheck()
+        {
+            var w = World.I;
+            if (w == null) return;
+            var defs = new List<UnitDef>();
+            foreach (var u in w.units) if (u != null && u.alive && u.owner == w.local) defs.Add(u.def);
+            var row = UnitTypeRow.Build(defs, 4);
+            if (row.Count == 0) { Debug.Log("RTS type buttons: no combat units to check"); return; }
+            InputController.I.SelectAllOfType(row[0].def);
+            int want = w.units.FindAll(u => u != null && u.alive && u.owner == w.local && u.def == row[0].def).Count;
+            if (w.selection.Count != want) Debug.LogError("RTS type buttons: selected " + w.selection.Count + " of " + want + " " + row[0].def.name);
+            Debug.Log("RTS type buttons: checked (" + row.Count + " types, " + want + " " + row[0].def.name + ")");
         }
 
         // ---------- AI-vs-AI ----------

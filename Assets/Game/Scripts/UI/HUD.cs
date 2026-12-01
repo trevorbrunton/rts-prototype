@@ -394,7 +394,7 @@ namespace RTS
             if (!touch && helpDesk != null) return helpDesk;
             string common = "<b>Goal:</b> workers gather ore (blue crystals) and flux (green vents). Spend them on structures and units. Every unit uses supply, so build supply structures as you grow.\n\n";
             string desk = "<b>Mouse and keyboard</b>\nLeft-click select, drag to box-select, double-click or Ctrl-click to select all of a type on screen, Shift to add.\nRight-click to move, attack, gather, build or set a rally point.\nA attack-move, S stop, H hold. Q W E R T: build or train (shown on buttons). C cancel.\nCtrl+1-5 set group, 1-5 select group (twice to jump). F1 idle worker, F2 whole army, Space last alert, Backspace home.\nArrow keys, screen edges or middle-drag to pan; mouse wheel to zoom. Esc pause.";
-            string tch = "<b>Touch</b>\nTap a unit to select it; double-tap or long-press for all of that type on screen.\nWith units selected, tap the ground to move, an enemy to attack, a crystal to gather.\nLong-press the ground to attack-move. Drag to pan, pinch to zoom.\nBox button: the next drag selects an area. Set + a number saves a group; a number recalls it.\nWhen placing a structure, drag the outline and lift your finger to build.";
+            string tch = "<b>Touch</b>\nTap a unit to select it; double-tap or long-press for all of that type on screen.\nWith units selected, tap the ground to move, an enemy to attack, a crystal to gather.\nLong-press the ground to attack-move. Drag to pan, pinch to zoom.\nHold a finger still for a moment, then drag, to draw a selection box (or press Box first). The type buttons above the minimap select every unit of that type; press twice to jump to them. Set + a number saves a group; a number recalls it.\nWhen placing a structure, drag the outline and lift your finger to build.";
             string text = common + (touch ? tch + "\n\n" + desk : desk + "\n\n" + tch);
             if (touch) helpTouch = text; else helpDesk = text;
             return text;
@@ -497,7 +497,42 @@ namespace RTS
             clearBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x + 2 * (t + 6), y));
             baseBtn = UIKit.Button(g, "Base", "Base", () => { var hq = World.I.MainBase(World.I.local); if (hq != null) CameraRig.I.JumpTo(hq.Center); }, 24);
             baseBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x + 3 * (t + 6), y));
+            // thumb-first: one button per combat unit type, selecting all of that type anywhere (twice: jump to them)
+            y += UIKit.MinTouch + 6f;
+            for (int i = 0; i < typeBtns.Length; i++)
+            {
+                int k = i;
+                var b = UIKit.Button(g, "Type " + i, "", () => { if (k < typeRow.Count) input().SelectAllOfType(typeRow[k].def); }, 20);
+                b.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x + i * (t + 6), y));
+                b.label.resizeTextForBestFit = true; b.label.resizeTextMinSize = 12; b.label.resizeTextMaxSize = 20;
+                b.bg.gameObject.SetActive(false);
+                typeBtns[i] = b;
+            }
         }
+
+        readonly UIKit.Btn[] typeBtns = new UIKit.Btn[4];
+        List<UnitTypeRow.Entry> typeRow = new List<UnitTypeRow.Entry>();
+        readonly List<UnitDef> typeScratch = new List<UnitDef>();
+        float typeTimer;
+
+        void RefreshTypeRow(World w, bool full)
+        {
+            typeTimer -= Time.unscaledDeltaTime;
+            if (typeTimer > 0f && full == typeRowFull) return;
+            typeTimer = 0.4f; typeRowFull = full;
+            typeScratch.Clear();
+            foreach (var u in w.units) if (u != null && u.alive && u.owner == w.local) typeScratch.Add(u.def);
+            typeRow = UnitTypeRow.Build(typeScratch, typeBtns.Length);
+            for (int i = 0; i < typeBtns.Length; i++)
+            {
+                bool on = full && i < typeRow.Count;
+                SetActive(typeBtns[i].bg.gameObject, on);
+                if (!on) continue;
+                string text = typeRow[i].def.name + " " + typeRow[i].count;
+                typeBtns[i].SetText(text);
+            }
+        }
+        bool typeRowFull;
 
         float CardW = 130f;
         const float CardH = 112f, CardGap = 6f;
@@ -883,6 +918,7 @@ namespace RTS
             idleBtn.key.text = touch ? "" : "F1";
 
             RefreshFold(w, input, touch, idle);
+            RefreshTypeRow(w, !folded);
             if (folded) return;
             RefreshCommandCard(input, touch);
             RefreshSelection(w, input, touch);
