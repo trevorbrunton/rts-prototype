@@ -4,7 +4,7 @@ namespace RTS
 {
     public enum GameState { Menu, Playing, Paused, Ended }
     public enum ScenarioId { Skirmish, Holdout }
-    public enum Difficulty { Easy, Normal }
+    public enum Difficulty { Easy, Normal, Hard }
 
     /// <summary>
     /// Entry point. Creates itself when any scene starts, so the game needs no scene setup:

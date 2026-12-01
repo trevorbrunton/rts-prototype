@@ -83,9 +83,13 @@ namespace RTS
         }
 
         /// <summary>Applies armour and bonus damage.</summary>
-        public static float ComputeDamage(float baseDamage, bool hasBonus, float bonus, ArmorType bonusVs, Entity target)
+        public static float ComputeDamage(float baseDamage, bool hasBonus, float bonus, ArmorType bonusVs, Entity target) =>
+            ComputeDamage(baseDamage, hasBonus, bonus, bonusVs, target.armorType, target.armor);
+
+        /// <summary>The same rule from plain numbers, for planning without a target in the scene.</summary>
+        public static float ComputeDamage(float baseDamage, bool hasBonus, float bonus, ArmorType bonusVs, ArmorType targetType, float targetArmor)
         {
-            float dmg = baseDamage + (hasBonus && target.armorType == bonusVs ? bonus : 0f) - target.armor;
+            float dmg = baseDamage + (hasBonus && targetType == bonusVs ? bonus : 0f) - targetArmor;
             return Mathf.Max(0.5f, dmg);
         }
     }
