@@ -273,6 +273,58 @@ namespace RTS
             yield return null;
         }
 
+        /// <summary>
+        /// A skirmish AI that lost its last complete HQ but kept workers, ore and flux is saved and loaded; the
+        /// controller made fresh for the restored match must go on to rebuild (review 4753898482).
+        /// </summary>
+        IEnumerator RestoredAIRebuilds()
+        {
+            const string label = "restored AI rebuild";
+            var gm = GameManager.I;
+            gm.scenario = ScenarioId.Skirmish;
+            gm.StartGame();
+            Time.timeScale = 4f;
+            yield return new WaitForSecondsRealtime(2f);
+            gm.Pause();
+            var w = World.I; var foe = gm.enemy;
+            var f = foe.faction; var hqDef = f.Building(f.hq);
+            var hq = w.MainBase(foe);
+            Check(hq != null, label + ": the AI has an HQ to lose");
+            if (hq == null) { gm.QuitToMenu(); yield return null; yield break; }
+            // another structure keeps the AI in the match; enough ore and flux to pay for a new HQ
+            var depot = PlaceNear(f.Building(f.supply), foe, hq.Center + new Vector3(-7f, 0f, -7f));
+            Check(depot != null, label + ": room for a structure that keeps the AI in the match");
+            foe.ore += hqDef.ore + 200; foe.flux += hqDef.flux + 200;
+            foreach (var b in w.buildings.ToArray())
+                if (b.alive && b.owner == foe && b.def == hqDef) b.Die();
+            yield return null;
+            Check(w.MainBase(foe) == null, label + ": no complete HQ left");
+            int workers = 0;
+            foreach (var u in w.units) if (u.alive && u.owner == foe && u.IsWorker) workers++;
+            Check(workers > 0, label + ": the AI kept workers (" + workers + ")");
+            Check(gm.SaveCurrentGame(out var msg), label + ": save written (" + msg + ")");
+            gm.QuitToMenu();
+            yield return null;
+            Check(gm.ContinueSavedGame(out msg), label + ": save loaded (" + msg + ")");
+            if (World.I == null || gm.ai == null) { Check(false, label + ": restored match has an AI"); gm.QuitToMenu(); yield return null; yield break; }
+            w = World.I; foe = gm.enemy;
+            Check(w.MainBase(foe) == null && foe.ore >= hqDef.ore && foe.flux >= hqDef.flux, label + ": restored without an HQ, able to pay for one");
+            gm.Resume();
+            Time.timeScale = 4f;
+            bool rebuilding = false;
+            for (float waited = 0f; waited < 6f && !rebuilding; waited += 0.25f)
+            {
+                yield return new WaitForSecondsRealtime(0.25f);
+                if (World.I == null) break;
+                foreach (var b in World.I.buildings) if (b.alive && b.owner == foe && b.def == hqDef) { rebuilding = true; break; }
+                rebuilding |= gm.ai.stats.rebuilds > 0;
+            }
+            Check(rebuilding, label + ": the restored AI places a new HQ or sends a builder to (plan " + (gm.ai != null ? gm.ai.stats.plan : "none") + ")");
+            Debug.Log("RTS save test: " + label + ": " + (rebuilding ? "rebuild started" : "no rebuild") + ", plan " + (gm.ai != null ? gm.ai.stats.plan : "none"));
+            gm.QuitToMenu();
+            yield return null;
+        }
+
         static string FirstDifference(string a, string b)
         {
             var x = a.Split(';'); var y = b.Split(';');
@@ -308,6 +360,8 @@ namespace RTS
                     Check(lab.TryResearch(UpgradeType.Armor, out var rwhy), "skirmish: research started so its refund is checked (" + rwhy + ")");
                 }
             });
+            // before the mission round trips: the checks after them need the slot to hold the First Light save
+            yield return RestoredAIRebuilds();
             yield return SaveRoundTrip("holdout", () => { gm.scenario = ScenarioId.Holdout; gm.StartGame(); }, () => { gm.waves.nextWaveAt = World.I.elapsed; });
             yield return SaveRoundTrip("Hold the Line", () => gm.StartMission(1), () =>
             {
