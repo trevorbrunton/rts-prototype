@@ -33,6 +33,7 @@ namespace RTS
     ///     -rts-matches N                play N matches in a row, seed+i, swapping factions every other match
     ///     -rts-step S                   game seconds per frame (fixed step, for repeatable runs); default 1/30
     ///     -rts-trace S                  also log a short "RTS aitest trace:" state line every S game seconds
+    ///     -rts-mirror-starts            swap the two start positions (slot 0 in the far corner); factions and slots stay put
     /// </summary>
     public partial class DevHooks : MonoBehaviour
     {
@@ -181,6 +182,8 @@ namespace RTS
             };
             m.faction1 = Arg("-rts-faction1") != null ? SelfPlaySetup.ClampFaction(int.Parse(Arg("-rts-faction1"))) : SelfPlaySetup.DefaultOpponent(m.faction0);
             int matches = Arg("-rts-matches") != null ? Mathf.Max(1, int.Parse(Arg("-rts-matches"))) : 1;
+            Scenarios.MirrorStarts = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-mirror-starts") >= 0;
+            if (Scenarios.MirrorStarts) Debug.Log("RTS aitest: mirrored starts (slot 0 in the far corner)");
             Application.logMessageReceived += CountExceptions;
             for (int i = 0; i < matches; i++)
             {
@@ -190,6 +193,7 @@ namespace RTS
                 yield return RunAIMatch(mi);
             }
             Application.logMessageReceived -= CountExceptions;
+            Scenarios.MirrorStarts = false;
             Application.Quit();
         }
 
