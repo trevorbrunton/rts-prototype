@@ -23,7 +23,7 @@ namespace RTS
         public readonly List<Entity>[] groups = { new List<Entity>(), new List<Entity>(), new List<Entity>(), new List<Entity>(), new List<Entity>() };
 
         // pointer state (screen space, y up)
-        bool pDown, dragging, boxing, longPressFired, waitAllUp, pinching, placeDrag;
+        bool pDown, dragging, boxing, waitAllUp, pinching, placeDrag;
         Vector2 pStart, pLast;
         float pDownTime, lastTapTime, lastPinchDist;
         Vector2 lastPinchMid;
@@ -231,7 +231,7 @@ namespace RTS
                     if (HUD.IsPointerOverUI(p.pos)) { pDown = false; return; }
                     CameraRig.I.StopGlide();
                     pDown = true; pStart = pLast = p.pos; pDownTime = Time.unscaledTime;
-                    dragging = false; longPressFired = false;
+                    dragging = false; firstMoveStill = -1f;
                     boxing = boxArmed && mode == Mode.Normal;
                     placeDrag = mode == Mode.Placing;
                     if (placeDrag) SetGhostFromScreen(p.pos);
@@ -239,16 +239,24 @@ namespace RTS
                 case TouchPhase.Moved:
                 case TouchPhase.Stationary:
                     if (!pDown) return;
-                    if (!dragging && (p.pos - pStart).magnitude > DragThresholdPx) dragging = true;
+                    // how long the finger stayed still before it first moved at all (a slow drift counts as moving)
+                    if (firstMoveStill < 0f && (p.pos - pStart).magnitude > DragThresholdPx * TouchGestures.StillShare)
+                        firstMoveStill = Time.unscaledTime - pDownTime;
+                    if (!dragging && (p.pos - pStart).magnitude > DragThresholdPx)
+                    {
+                        dragging = true;
+                        // held still first, then dragged: a selection box instead of a pan (no Box press needed)
+                        if (!placeDrag && mode == Mode.Normal &&
+                            TouchGestures.OnDragStart(firstMoveStill < 0f ? 0f : firstMoveStill, boxArmed) == TouchGestures.Drag.Box)
+                        {
+                            boxing = true;
+                            boxFromHold = !boxArmed;
+                        }
+                    }
                     if (dragging)
                     {
                         if (placeDrag) SetGhostFromScreen(p.pos);
                         else if (!boxing) CameraRig.I.PanScreen(pLast, p.pos);
-                    }
-                    else if (!longPressFired && Time.unscaledTime - pDownTime > 0.55f && mode == Mode.Normal)
-                    {
-                        longPressFired = true;
-                        LongPress(p.pos);
                     }
                     pLast = p.pos;
                     break;
@@ -258,10 +266,15 @@ namespace RTS
                     pDown = false;
                     pLast = p.pos;
                     if (placeDrag) { SetGhostFromScreen(p.pos); TryPlace(false); }
-                    else if (boxing && dragging) { BoxSelect(pStart, p.pos, false); boxArmed = false; }
+                    else if (boxing && dragging) { BoxSelect(pStart, p.pos, false, clearIfEmpty: !boxFromHold); boxArmed = false; }
                     else if (dragging) CameraRig.I.EndDrag();
-                    else if (!dragging && !longPressFired) Tap(p.pos);
-                    dragging = boxing = placeDrag = false;
+                    else
+                    {
+                        var lift = TouchGestures.OnLift(Time.unscaledTime - pDownTime, dragging);
+                        if (lift == TouchGestures.Lift.LongPress && mode == Mode.Normal) LongPress(p.pos);
+                        else if (lift != TouchGestures.Lift.None) Tap(p.pos);
+                    }
+                    dragging = boxing = placeDrag = boxFromHold = false;
                     break;
             }
         }
@@ -316,6 +329,9 @@ namespace RTS
                     if (ctrl) AssignGroup(i); else RecallGroup(i);
                 }
             }
+            if (!ctrl && Input.GetKeyDown(GameSpeed.PauseKey)) GM.ToggleTacticalPause();
+            if (!ctrl && (Input.GetKeyDown(GameSpeed.SlowerKey) || Input.GetKeyDown(KeyCode.KeypadMinus))) GM.ChangeSpeed(-1);
+            if (!ctrl && (Input.GetKeyDown(GameSpeed.FasterKey) || Input.GetKeyDown(KeyCode.KeypadPlus))) GM.ChangeSpeed(1);
             if (Input.GetKeyDown(KeyCode.F1)) SelectIdleWorker();
             if (Input.GetKeyDown(KeyCode.F2)) SelectArmy();
             if (Input.GetKeyDown(KeyCode.Space) && W.lastAlertPos.HasValue) CameraRig.I.JumpTo(W.lastAlertPos.Value);
@@ -364,6 +380,19 @@ namespace RTS
             if (list.Count == 0) { HUD.Message("You have no army units"); return; }
             Select(list);
         }
+
+        /// <summary>Selects every unit of this type the player has (the select-by-type buttons); twice quickly jumps to them.</summary>
+        public void SelectAllOfType(UnitDef def)
+        {
+            var all = W.units.FindAll(u => u != null && u.alive && u.owner == W.local && u.def == def);
+            if (all.Count == 0) return;
+            bool twice = lastTypeDef == def && Time.unscaledTime - lastTypeTime < 0.4f;
+            lastTypeDef = def; lastTypeTime = Time.unscaledTime;
+            Select(all.ConvertAll(u => (Entity)u));
+            if (twice) CameraRig.I.JumpTo(Centroid(W.selection));   // what was selected (at most 60), not every unit of the type
+        }
+        UnitDef lastTypeDef;
+        float lastTypeTime = -10f;
 
         public int IdleWorkerCount()
         {
@@ -428,7 +457,11 @@ namespace RTS
             if (a.targeting == AbilityTargeting.Point)
             {
                 if (!CameraRig.I.ScreenToGround(screen, out var g)) return;
-                why = AbilityOrders.UseAtPoint(units, a, g);
+                var casters = new List<Unit>(units);
+                // while time is held it is checked now (a press that can't work keeps targeting on) and runs on Go
+                why = HeldCheck(casters, a, null);
+                if (why == null && !GM.HoldUntilResume(a.name, casters, () => AbilityOrders.UseAtPoint(casters.FindAll(u => u != null && u.alive), a, g)))
+                    why = AbilityOrders.UseAtPoint(units, a, g);
                 if (why == null) Effect.Marker(g, new Color(0.4f, 0.9f, 1f));
             }
             else
@@ -437,7 +470,10 @@ namespace RTS
                 if (e == null) why = a.targeting == AbilityTargeting.Enemy ? "Pick an enemy" : "Pick a friendly unit or structure";
                 else
                 {
-                    why = AbilityOrders.UseOn(units, a, e);
+                    var casters = new List<Unit>(units);
+                    why = HeldCheck(casters, a, e);
+                    if (why == null && !GM.HoldUntilResume(a.name, casters, () => e != null && e.alive ? AbilityOrders.UseOn(casters.FindAll(u => u != null && u.alive), a, e) : "The target is gone"))
+                        why = AbilityOrders.UseOn(units, a, e);
                     if (why == null) Effect.Marker(e.Pos, a.targeting == AbilityTargeting.Enemy ? new Color(1f, 0.3f, 0.25f) : new Color(0.3f, 1f, 0.4f));
                 }
             }
@@ -450,6 +486,23 @@ namespace RTS
                 return;
             }
             if (!keep) CancelMode();
+        }
+
+        /// <summary>
+        /// While time is held: why no selected caster could use this ability (on this target) right now, or null.
+        /// Returns null whenever time runs, so the normal path decides.
+        /// </summary>
+        string HeldCheck(List<Unit> casters, AbilityDef a, Entity target)
+        {
+            if (GM == null || !GM.speed.Held) return null;
+            string reason = null;
+            foreach (var u in casters)
+            {
+                if (!AbilityOrders.IsCaster(u, a)) continue;
+                if (target != null ? u.CanUseAbilityOn(target, out var r) : u.CanUseAbility(out r)) return null;
+                reason ??= r;
+            }
+            return reason ?? AbilityOrders.NoCaster;
         }
 
         /// <summary>Moorings: places the outline of a hulk to choose where it moors (same controls as placing a structure).</summary>
@@ -542,6 +595,7 @@ namespace RTS
             var units = OwnSelectedUnits();
             if (units.Count == 0) return;
             var targets = FormationPoints(g, units.Count);
+            GM.CancelHeldFor(units);   // a later order replaces a held ability
             for (int i = 0; i < units.Count; i++) units[i].AttackMoveTo(targets[i]);
             Effect.Marker(g, new Color(1f, 0.3f, 0.25f));
         }
@@ -558,6 +612,7 @@ namespace RTS
                 }
                 return;
             }
+            GM.CancelHeldFor(units);
             var targets = FormationPoints(g, units.Count);
             for (int i = 0; i < units.Count; i++)
             {
@@ -588,6 +643,7 @@ namespace RTS
                 else if (any) { Effect.Marker(node != null ? node.Pos : ground, new Color(0.3f, 1f, 0.4f)); HUD.Message("Rally point set"); }
                 return;
             }
+            GM.CancelHeldFor(units);   // whatever this right-click becomes, it replaces a held ability
 
             if (e != null && e.owner != W.local && W.CanSee(W.local, e))
             {
@@ -720,7 +776,11 @@ namespace RTS
             Select(list, add);
         }
 
-        void BoxSelect(Vector2 a, Vector2 b, bool add)
+        float firstMoveStill = -1f;
+        bool boxFromHold;
+
+        /// <summary>Selects what the box covers. An empty box clears the selection unless told not to (a box begun by holding).</summary>
+        void BoxSelect(Vector2 a, Vector2 b, bool add, bool clearIfEmpty = true)
         {
             var cam = CameraRig.I.cam;
             Rect r = Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
@@ -742,7 +802,7 @@ namespace RTS
                     if (sp.z > 0 && r.Contains(sp)) picked.Add(bld);
                 }
             }
-            if (picked.Count == 0) { if (!add) ClearSelection(); return; }
+            if (picked.Count == 0) { if (!add && clearIfEmpty) ClearSelection(); return; }
             Select(picked, add);
         }
     }

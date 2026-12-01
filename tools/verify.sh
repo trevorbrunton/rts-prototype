@@ -75,7 +75,7 @@ run_player() {
 
 echo "== smoke tests"
 for sc in skirmish holdout mission3; do
-  run_player $sc "RTS smoke test" -batchmode -nographics -rts-start $sc -rts-fast 4 -rts-quit-after 20
+  run_player $sc "RTS smoke test" -batchmode -nographics -rts-start $sc -rts-fast 4 -rts-quit-after 20 -rts-pausecheck
 done
 
 echo "== phone layout (touch, iPhone 15 DPI and notch, Low tier)"

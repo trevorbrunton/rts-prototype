@@ -92,12 +92,21 @@ namespace RTS
         readonly float[] siteSeenAt, siteBlockedUntil;
         readonly bool[] siteHasOre;
 
-        public AIController(World w, Player me, Player foe, Difficulty diff, int seed = 0)
+        // human-like slips for self-play (OpponentNoise); the default has none and draws no random numbers
+        readonly OpponentNoise noise;
+        readonly System.Random noiseRng;
+
+        public AIController(World w, Player me, Player foe, Difficulty diff, int seed = 0) : this(w, me, foe, AIProfile.For(diff), seed) { }
+
+        /// <summary>A computer player with a profile already adjusted (self-play tuning, build orders, personality) and optional slips.</summary>
+        public AIController(World w, Player me, Player foe, AIProfile profile, int seed, OpponentNoise noise = default)
         {
             this.w = w; this.me = me;
             f = me.faction;
             foeTurretBonus = foe != null ? foe.faction.turretRangeBonus : 0f;
-            profile = AIProfile.For(diff);
+            this.profile = profile;
+            this.noise = noise;
+            noiseRng = new System.Random(seed * 131 + me.id * 17 + 5);
             me.gatherMultiplier = profile.gatherMultiplier;
             rng = new System.Random(seed * 31 + me.id * 7919 + 17);
             plans = new ArmyPlanMachine(profile.firstAttackTime);
@@ -122,7 +131,7 @@ namespace RTS
             sinceThink += dt;
             timer -= dt;
             if (timer > 0f) return;
-            timer = profile.thinkInterval;
+            timer = profile.thinkInterval + noise.ThinkDelay(noiseRng);
             float step = sinceThink;
             sinceThink = 0f;
             Think(step);
@@ -162,8 +171,9 @@ namespace RTS
             // while the main base is adrift it trains nothing, and nothing new goes up around a moving hulk
             bool afloat = main.Adrift;
 
-            ManageWorkers();
-            if (!keepRebuildFunds && !afloat) { TrainWorkers(); ManageSupply(); }
+            bool workerLapse = OpponentNoise.Lapse(noiseRng, noise.workerLapse);
+            if (!workerLapse) ManageWorkers();
+            if (!keepRebuildFunds && !afloat) { if (!workerLapse) TrainWorkers(); ManageSupply(); }
             ManageExpansion();
             if (!keepRebuildFunds && !afloat) ManageStructures();
             ManageResearch();
@@ -171,8 +181,9 @@ namespace RTS
             ManageArmy();
             Scouting();
             if (profile.harass) ManageRaid();
-            if (profile.focusFire || profile.pullBackHurt) Micro();
-            UseAbilities();
+            bool microLapse = OpponentNoise.Lapse(noiseRng, noise.microLapse);
+            if ((profile.focusFire || profile.pullBackHurt) && !microLapse) Micro();
+            if (!microLapse) UseAbilities();
             CopyPlanStats();
         }
 
