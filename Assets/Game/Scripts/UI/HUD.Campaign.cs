@@ -81,7 +81,7 @@ namespace RTS
             var gm = GameManager.I;
             var camp = UIKit.Button(col, "Campaign", "Campaign", ShowCampaign, 32);
             camp.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(0, y));
-            camp.sub.text = CampaignDefs.ChapterTitle;
+            camp.sub.text = CampaignDefs.CampaignTitle + ": chapters 1 to 3";
             camp.sub.fontSize = 20;
             camp.label.rectTransform.Stretch(6, 6, 4, 26);
             continueBtn = UIKit.Button(col, "Continue", "Continue saved game", () =>
@@ -114,7 +114,7 @@ namespace RTS
         {
             int mi = CampaignDefs.IndexOf(s.missionId);
             string what = s.scenario == nameof(ScenarioId.Campaign) && mi >= 0
-                ? "Mission " + (mi + 1) + ": " + CampaignDefs.Missions[mi].title
+                ? "Chapter " + CampaignDefs.Missions[mi].chapter + ": " + CampaignDefs.Missions[mi].title
                 : s.scenario == nameof(ScenarioId.Holdout) ? "Holdout" : "Skirmish";
             return what + ", " + Clock(s.elapsed) + " in" + (string.IsNullOrEmpty(s.savedAt) ? "" : ", saved " + s.savedAt);
         }
@@ -173,30 +173,61 @@ namespace RTS
         UIKit.Btn[] missionBtns;
         Text campaignNote;
 
+        /// <summary>"You play the Compact" for a chapter's faction id.</summary>
+        static string PlayedBy(string factionId)
+        {
+            var f = Factions.ById(factionId);
+            return f != null ? "You play " + f.name.Replace("The ", "the ") : "";
+        }
+
+        /// <summary>One header row per playable chapter, then its missions; story-only chapters are listed in one line at the end.</summary>
         void BuildCampaignSelect()
         {
             int n = CampaignDefs.Missions.Count;
-            float height = 156f + n * 166f + 90f;
+            int chapters = CampaignDefs.Chapters.FindAll(c => c.Playable).Count;
+            const float ChapterH = 64f, MissionH = 150f, MissionGap = 16f;
+            float height = 156f + chapters * ChapterH + n * (MissionH + MissionGap) + 70f + 90f;
             campaignScreen = Backdrop("Campaign", 1f, new Vector2(1300, height), true, out var p, out var footer);
             var t = UIKit.Label(p, "Title", "CAMPAIGN", 56, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
             t.rectTransform.TopRow(-26, 70);
-            var sub = UIKit.Label(p, "Chapter", CampaignDefs.ChapterTitle + ". Ashfall, Gate 7. You command the Compact.", 26, UIKit.TextDim);
+            var sub = UIKit.Label(p, "Season", CampaignDefs.CampaignTitle + ". The Meridian is broken. Each chapter is told by one side.", 26, UIKit.TextDim);
             sub.rectTransform.TopRow(-100, 40);
             BestFit(sub, 16);
             float y = -156f;
             missionBtns = new UIKit.Btn[n];
-            for (int i = 0; i < n; i++)
+            var story = new StringBuilder();
+            foreach (var c in CampaignDefs.Chapters)
             {
-                int k = i;
-                var m = CampaignDefs.Missions[i];
-                missionBtns[i] = BigChoice(p, (i + 1) + ". " + m.title, "", new Vector2(30, y), 1240, 150, () =>
+                if (!c.Playable)
                 {
-                    if (GameManager.I.Progress.IsUnlocked(k)) ShowBriefing(k);
-                });
-                missionBtns[i].Rt.TopRow(y, 150);
-                BestFit(missionBtns[i].sub, 14);
-                y -= 166f;
+                    story.Append(story.Length == 0 ? "Story only for now: " : ", ").Append(c.number).Append(' ').Append(c.title);
+                    continue;
+                }
+                var head = UIKit.Label(p, "Chapter " + c.number, "<b>Chapter " + c.number + ": " + c.title + "</b>   " + c.place + "   <color=#41e0d1>" + PlayedBy(c.faction) + "</color>",
+                    28, UIKit.Accent, TextAnchor.LowerLeft);
+                head.rectTransform.TopRow(y, ChapterH - 8f);
+                BestFit(head, 16);
+                y -= ChapterH;
+                int num = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    var m = CampaignDefs.Missions[i];
+                    if (m.chapter != c.number) continue;
+                    int k = i;
+                    num++;
+                    missionBtns[i] = BigChoice(p, num + ". " + m.title, "", new Vector2(30, y), 1240, MissionH, () =>
+                    {
+                        if (GameManager.I.Progress.IsUnlocked(k)) ShowBriefing(k);
+                    });
+                    missionBtns[i].Rt.TopRow(y, MissionH);
+                    BestFit(missionBtns[i].sub, 14);
+                    y -= MissionH + MissionGap;
+                }
             }
+            var later = UIKit.Label(p, "Later", story.Append('.').ToString(), 22, UIKit.TextDim);
+            later.rectTransform.TopRow(y - 6, 56);
+            BestFit(later, 14);
+            y -= 70f;
             campaignNote = UIKit.Label(p, "Note", "", 24, UIKit.Gold);
             campaignNote.rectTransform.TopRow(y - 6, 76);
             BestFit(campaignNote, 15);
@@ -210,6 +241,7 @@ namespace RTS
             for (int i = 0; i < missionBtns.Length; i++)
             {
                 var b = missionBtns[i];
+                if (b == null) continue;
                 var m = CampaignDefs.Missions[i];
                 bool open = prog.IsUnlocked(i);
                 string status;
@@ -221,7 +253,7 @@ namespace RTS
                 b.SetEnabled(open);
                 b.SetOn(open && !prog.IsCompleted(i));
             }
-            string note = prog.CampaignComplete ? "Chapter complete. Gate 7 is lit. Replay any mission to beat your best time." : "";
+            string note = CampaignDefs.ProgressNote(prog);
             if (SaveStore.ProgressNotice != null) note = "<color=#ff8a80>" + SaveStore.ProgressNotice + "</color>" + (note.Length > 0 ? "\n" + note : "");
             campaignNote.text = note;
         }
@@ -259,7 +291,9 @@ namespace RTS
         {
             var m = CampaignDefs.Missions[briefingIndex];
             briefTitle.text = m.title.ToUpperInvariant();
-            briefSub.text = "Mission " + (briefingIndex + 1) + " of " + CampaignDefs.Missions.Count + "   " + m.subtitle;
+            var (pos, count) = CampaignDefs.PlaceInChapter(briefingIndex);
+            var chapter = CampaignDefs.Chapter(m.chapter);
+            briefSub.text = "Chapter " + m.chapter + ": " + chapter.title + ", mission " + pos + " of " + count + "   " + m.subtitle + "   " + PlayedBy(m.playerFaction);
             briefStory.text = m.story;
             var sb = new StringBuilder();
             foreach (var o in m.objectives)
@@ -330,7 +364,7 @@ namespace RTS
             var w = World.I;
             debriefTitle.text = gm.won ? "MISSION COMPLETE" : "MISSION FAILED";
             debriefTitle.color = gm.won ? new Color(0.55f, 1f, 0.65f) : new Color(1f, 0.55f, 0.5f);
-            debriefMission.text = "Mission " + (m.index + 1) + ": " + m.def.title;
+            debriefMission.text = "Chapter " + m.def.chapter + ": " + m.def.title;
             debriefDetail.text = gm.endDetail;   // the mission's detail plus any notice (progress not saved)
             var sb = new StringBuilder();
             if (w != null)
@@ -349,7 +383,7 @@ namespace RTS
             }
             debriefStats.text = sb.ToString();
             bool last = m.index + 1 >= CampaignDefs.Missions.Count;
-            debriefContinue.SetText(!gm.won ? "Try again" : last ? "Finish chapter" : "Next mission");
+            debriefContinue.SetText(!gm.won ? "Try again" : last ? "Finish" : CampaignDefs.IsLastInChapter(m.index) ? "Next chapter" : "Next mission");
         }
 
         // ---------- In-game: objective text and hint ----------

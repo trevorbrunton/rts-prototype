@@ -11,6 +11,12 @@ namespace RTS
     /// </summary>
     public static class MatchSnapshot
     {
+        static int FactionIndex(FactionDef f, int fallback)
+        {
+            int i = System.Array.IndexOf(Factions.All, f);
+            return i >= 0 ? i : fallback;
+        }
+
         public static SaveGame Capture(GameManager gm, World w)
         {
             var s = new SaveGame
@@ -19,8 +25,9 @@ namespace RTS
                 savedAt = System.DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
                 scenario = gm.scenario.ToString(),
                 missionId = gm.scenario == ScenarioId.Campaign && gm.missionIndex >= 0 && gm.missionIndex < CampaignDefs.Missions.Count ? CampaignDefs.Missions[gm.missionIndex].id : "",
-                factionIndex = gm.factionIndex,
-                enemyFactionIndex = gm.enemyFactionIndex,
+                // a campaign mission picks its own factions: save the ones it was built with, so it rebuilds the same way
+                factionIndex = gm.scenario == ScenarioId.Campaign ? FactionIndex(w.local?.faction, gm.factionIndex) : gm.factionIndex,
+                enemyFactionIndex = gm.scenario == ScenarioId.Campaign ? FactionIndex(gm.enemy?.faction, gm.enemyFactionIndex) : gm.enemyFactionIndex,
                 difficulty = (int)gm.difficulty,
                 fog = gm.fogEnabled,
                 elapsed = w.elapsed,
@@ -78,7 +85,7 @@ namespace RTS
                     def = b.def.id, owner = b.owner.id, cellX = b.cell.x, cellY = b.cell.y, hp = b.hp,
                     complete = b.complete, progress = b.progress, prodTimer = b.prodTimer, seen = b.seenByLocal,
                     hasRally = b.hasRally, rallyX = b.rallyPoint.x, rallyZ = b.rallyPoint.z, paid = b.paid, debrisUsed = b.debrisUsed,
-                    settle = b.SettleLeft, gateCd = b.GateCooldownLeft,
+                    settle = b.SettleLeft, gateCd = b.GateCooldownLeft, relocated = b.Relocated,
                 };
                 if (b.Adrift)
                 {
@@ -133,6 +140,7 @@ namespace RTS
                 if (adrift) b.RestoreAdrift(new Vector3(bs.x, 0f, bs.z), new Vector3(bs.driftX, 0f, bs.driftZ), bs.moorX >= 0 && bs.moorY >= 0, new Vector2Int(bs.moorX, bs.moorY));
                 else b.RestoreSettle(bs.settle);
                 b.RestoreGateCooldown(bs.gateCd);
+                b.RestoreRelocated(bs.relocated);
                 b.hp = Mathf.Clamp(bs.hp, 1f, b.maxHp);
                 if (!bs.complete) b.SetConstructionProgress(bs.progress);
                 foreach (var q in bs.queue)

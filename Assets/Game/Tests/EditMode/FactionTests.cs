@@ -80,7 +80,8 @@ namespace RTS.Tests
         public void RetiredNamesAreGoneFromTheCampaignText()
         {
             // objective ids ("habitat", "troopers", "sentry") are save keys, not text, and are left out on purpose
-            AssertNoRetiredName(CampaignDefs.ChapterTitle, "chapter title");
+            AssertNoRetiredName(CampaignDefs.CampaignTitle, "campaign title");
+            foreach (var c in CampaignDefs.Chapters) AssertNoRetiredName(c.title + " | " + c.place + " | " + c.summary, "chapter " + c.number);
             foreach (var m in CampaignDefs.Missions)
             {
                 AssertNoRetiredName(m.title + " | " + m.subtitle + " | " + m.story + " | " + m.debrief, m.id);

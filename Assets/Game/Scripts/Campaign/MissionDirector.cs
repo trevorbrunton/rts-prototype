@@ -14,17 +14,30 @@ namespace RTS
         readonly GameManager gm;
         readonly World w;
         readonly GateProp gate;
-        GameObject beacon;
+        GameObject marker;
+        string markerFor;
         float checkTimer, leashTimer;
-        readonly bool hasCore, hasBeacon;
+        readonly bool hasCore;
         int workersOnCore;
 
-        /// <summary>Gate core charge in seconds (mission 3).</summary>
+        /// <summary>Gate core charge in seconds (First Light, Under Gate 3).</summary>
         public float charge;
         /// <summary>Seconds of holding the core needed (the charge objective's target).</summary>
         public readonly float ChargeTime = 75f;
         /// <summary>Who stands on the core platform: 1 player only, -1 enemy only, 2 contested, 0 nobody.</summary>
         public int coreHolder;
+
+        /// <summary>Cold Salvage's Moorings objective: one of <paramref name="me"/>'s structures that cast off and has moored by the wrecks.</summary>
+        public static bool MooredBy(Building b, Player me) =>
+            b != null && b.alive && b.owner == me && b.complete && b.CanLift && !b.Adrift && b.Relocated &&
+            Unit.Dist2D(b.Center, Scenarios.WreckMoorSite) <= Scenarios.MoorRadius;
+
+        /// <summary>The gate's lattice glow (0 dark, 1 lit) at <paramref name="frac"/> of the charge: a relit gate brightens, one sung closed dims.</summary>
+        public static float GateGlow(bool closes, float frac)
+        {
+            frac = Mathf.Clamp01(frac);
+            return closes ? 0.6f * (1f - frac) : 0.1f + 0.9f * frac;
+        }
 
         public bool Won { get; private set; }
         public bool Lost { get; private set; }
@@ -35,10 +48,10 @@ namespace RTS
         public MissionDirector(GameManager gm, World w, int index, GateProp gate)
         {
             this.gm = gm; this.w = w; this.index = index; this.gate = gate;
-            def = CampaignDefs.Missions[index];
+            // the text for the enemy this match really has (an old chapter 1 save is rebuilt against the Drift)
+            def = CampaignDefs.MissionFor(index, gm.enemy != null ? gm.enemy.faction.id : null);
             tracker = new ObjectiveTracker(def.objectives);
             hasCore = def.objectives.Exists(o => o.id == "capture" || o.id == "charge");
-            hasBeacon = def.objectives.Exists(o => o.id == "beacon");
             if (Target("charge") > 0) ChargeTime = Target("charge");
             tracker.Changed += OnChanged;
             RefreshVisuals();
@@ -64,7 +77,7 @@ namespace RTS
             else if (s == ObjectiveState.Active && !d.bonus)
             {
                 HUD.Message("New objective: " + d.text);
-                // the swarm answers as soon as the core starts charging
+                // the enemy answers as soon as the core starts charging
                 if (d.id == "charge" && gm.waves != null && gm.waves.wave == 0) gm.waves.nextWaveAt = w.elapsed + 12f;
             }
             RefreshVisuals();
@@ -87,7 +100,7 @@ namespace RTS
             else if (!w.HasAnyBuilding(w.local))
             {
                 Lost = true;
-                Detail = "Every Compact structure on Ashfall was destroyed.";
+                Detail = def.defeat;
                 tracker.Finish();
             }
         }
@@ -106,11 +119,11 @@ namespace RTS
             coreHolder = mine > 0 && theirs == 0 ? 1 : theirs > 0 && mine == 0 ? -1 : mine > 0 ? 2 : 0;
             if (tracker.StateOf("charge") == ObjectiveState.Active && coreHolder == 1) charge = Mathf.Min(ChargeTime, charge + dt);
             gate?.SetHolder(coreHolder == 1 ? 1 : coreHolder == -1 ? -1 : 0);
-            gate?.SetCharge(0.1f + 0.9f * charge / ChargeTime);
+            gate?.SetCharge(GateGlow(def.gateCloses, charge / ChargeTime));
         }
 
         /// <summary>
-        /// The Drift raiders only care about the core: their soldiers that wander off it (chasing, or after a fight)
+        /// The enemy only cares about the core: their soldiers that wander off it (chasing, or after a fight)
         /// walk back to it instead of heading for the colony.
         /// </summary>
         void LeashGuards(float dt)
@@ -162,6 +175,15 @@ namespace RTS
                 case "capture": return coreHolder == 1;
                 case "charge": return charge >= ChargeTime;
                 case "fast": return tracker.StateOf("charge") == ObjectiveState.Done;
+                // Gate Anchors: a finished, linked pair; then one of ours inside it on the way through
+                case "anchors": return w.buildings.Exists(b => b.alive && b.owner == me && b.IsGate && b.GatePartner != null);
+                case "transit": return w.units.Exists(u => u.alive && u.owner == me && !u.IsWorker && u.InGate);
+                // Moorings: one of our structures moored (not adrift) by the wreck marker
+                case "moor": return w.buildings.Exists(b => MooredBy(b, me));
+                case "salvage": return me.salvaged >= Target(id);
+                case "phase": return w.units.Exists(u => u.alive && u.owner == me && u.Phased);
+                // resonance fields: a finished field structure (not the main base) near the gate core
+                case "field": return w.buildings.Exists(b => b.alive && b.owner == me && b.complete && b.def.fieldRadius > 0f && b.def.id != f.hq && Unit.Dist2D(b.Center, Scenarios.CoreCenter) <= Scenarios.FieldReach);
                 default: return false;
             }
         }
@@ -189,14 +211,15 @@ namespace RTS
             {
                 case "ore": return Counter(Mathf.FloorToInt(me.oreGathered), d.target);
                 case "flux": return Counter(Mathf.FloorToInt(me.fluxGathered), d.target);
+                case "salvage": return Counter(Mathf.FloorToInt(me.salvaged), d.target);
                 case "troopers": return Counter(CountRole(UnitRole.Light), d.target);
                 case "group": return Counter(GroupSoldiers(), d.target);
                 case "waves":
                     if (gm.waves == null) return "";
                     return gm.waves.wave < gm.waves.totalWaves
-                        ? "Raid " + (gm.waves.wave + 1) + " in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s"
-                        : "Last raid: " + gm.waves.Remaining + " left";
-                case "capture": return coreHolder == 2 ? "Contested" : coreHolder == -1 ? "Held by the Drift" : "";
+                        ? "Attack " + (gm.waves.wave + 1) + " in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s"
+                        : "Last attack: " + gm.waves.Remaining + " left";
+                case "capture": return coreHolder == 2 ? "Contested" : coreHolder == -1 ? "Held by " + LowerThe(gm.enemy.faction.name) : "";
                 case "charge":
                     return Mathf.FloorToInt(100f * charge / ChargeTime) + "%" + (coreHolder == 1 ? "  charging" : coreHolder != 0 ? "  paused: contested"
                         : workersOnCore > 0 ? "  paused: workers don't hold the core" : "  paused: no soldiers on the platform");
@@ -204,21 +227,37 @@ namespace RTS
             }
         }
 
+        /// <summary>"The Seamkin" mid-sentence: "the Seamkin".</summary>
+        static string LowerThe(string name) => name.StartsWith("The ") ? "the " + name.Substring(4) : name;
+
         static string Counter(int have, int target) => Mathf.Min(have, target) + " / " + target;
 
-        /// <summary>The beacon in mission 1 shows only while that objective is active.</summary>
+        /// <summary>Where an objective sends the player, if it has a place: Landfall's survey marker, Cold Salvage's wrecks.</summary>
+        static bool MarkerPoint(string id, out Vector3 at, out float radius)
+        {
+            switch (id)
+            {
+                case "beacon": at = Scenarios.LandfallBeacon; radius = 2f; return true;
+                case "moor": at = Scenarios.WreckMoorSite; radius = Scenarios.MoorRadius; return true;
+                default: at = default; radius = 0f; return false;
+            }
+        }
+
+        /// <summary>A ground marker shows while an objective with a place is the current one.</summary>
         void RefreshVisuals()
         {
-            bool showBeacon = hasBeacon && tracker.StateOf("beacon") == ObjectiveState.Active;
-            if (showBeacon && beacon == null)
-            {
-                beacon = new GameObject("Survey Marker");
-                beacon.transform.SetParent(World.Root, false);
-                beacon.transform.position = Scenarios.LandfallBeacon;
-                Visuals.Prim(PrimitiveType.Cylinder, beacon.transform, new Vector3(0, 0.03f, 0), new Vector3(4f, 0.02f, 4f), Visuals.Unlit(new Color(1f, 0.82f, 0.37f, 0.35f)), false);
-                Visuals.Prim(PrimitiveType.Cylinder, beacon.transform, new Vector3(0, 2f, 0), new Vector3(0.25f, 2f, 0.25f), Visuals.Unlit(new Color(1f, 0.82f, 0.37f, 0.8f)), false);
-            }
-            else if (!showBeacon && beacon != null) { Object.Destroy(beacon); beacon = null; }
+            var cur = tracker.Current;
+            string want = cur != null && MarkerPoint(cur.id, out _, out _) ? cur.id : null;
+            if (want == markerFor) return;
+            if (marker != null) { Object.Destroy(marker); marker = null; }
+            markerFor = want;
+            if (want == null) return;
+            MarkerPoint(want, out var at, out float radius);
+            marker = new GameObject("Objective Marker");
+            marker.transform.SetParent(World.Root, false);
+            marker.transform.position = at;
+            Visuals.Prim(PrimitiveType.Cylinder, marker.transform, new Vector3(0, 0.03f, 0), new Vector3(radius * 2f, 0.02f, radius * 2f), Visuals.Unlit(new Color(1f, 0.82f, 0.37f, 0.35f)), false);
+            Visuals.Prim(PrimitiveType.Cylinder, marker.transform, new Vector3(0, 2f, 0), new Vector3(0.25f, 2f, 0.25f), Visuals.Unlit(new Color(1f, 0.82f, 0.37f, 0.8f)), false);
         }
 
         public MissionSave Capture() => new MissionSave { objectives = tracker.Snapshot(), counter = charge };

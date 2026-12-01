@@ -183,5 +183,35 @@ namespace RTS.Tests
             var d = new ObjectiveDef { id = "ore", text = "Gather ore", target = 100 };
             Assert.AreEqual(100, d.target);
         }
+
+        [Test]
+        public void RestoreCountsAnObjectiveAddedSinceTheSaveAsDoneWhenTheSaveWasPastIt()
+        {
+            // a save from before "b" was added to the mission: it had already reached "c", so "b" is behind it
+            var t = new ObjectiveTracker(Defs());
+            Assert.IsTrue(t.Restore(new List<ObjectiveSave>
+            {
+                new ObjectiveSave { id = "a", state = "Done" },
+                new ObjectiveSave { id = "c", state = "Active" },
+                new ObjectiveSave { id = "x", state = "Active" },
+            }));
+            Assert.AreEqual(ObjectiveState.Done, t.StateOf("b"));
+            Assert.AreEqual(ObjectiveState.Active, t.StateOf("c"));
+            Assert.AreEqual("c", t.Current.id);
+        }
+
+        [Test]
+        public void RestoreLeavesAnObjectiveAddedAheadOfTheSaveToBePlayed()
+        {
+            // "c" was added after where the save had got to: it is still ahead and gets played
+            var t = new ObjectiveTracker(Defs());
+            Assert.IsTrue(t.Restore(new List<ObjectiveSave>
+            {
+                new ObjectiveSave { id = "a", state = "Done" },
+                new ObjectiveSave { id = "b", state = "Active" },
+            }));
+            Assert.AreEqual(ObjectiveState.Active, t.StateOf("b"));
+            Assert.AreEqual(ObjectiveState.Locked, t.StateOf("c"));
+        }
     }
 }

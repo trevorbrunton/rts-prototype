@@ -205,6 +205,20 @@ namespace RTS
             Check(homeTurret != null && Unit.Dist2D(homeTurret.Center, Scenarios.HoldGate) > Scenarios.SentryRadius, "Hold the Line: test turret placed at the camp");
             Check(gm.mission.tracker.StateOf("sentry") == ObjectiveState.Active, "Hold the Line: a turret at the camp doesn't complete the gate sentry objective (" + gm.mission.tracker.StateOf("sentry") + ")");
             PlaceNear(f.Building(f.turret), me, Scenarios.HoldGate + new Vector3(4, 0, 4));
+            // Gate Anchors: one alone isn't a link; a finished pair is, and a soldier walking through completes the lesson
+            var anchorDef = f.Building(f.gate);
+            var homeAnchor = PlaceNear(anchorDef, me, new Vector3(20, 0, 28));
+            yield return new WaitForSecondsRealtime(0.5f);
+            Check(gm.mission.tracker.StateOf("sentry") == ObjectiveState.Done, "Hold the Line: a Redoubt by the gate completes the sentry objective");
+            Check(gm.mission.tracker.StateOf("anchors") == ObjectiveState.Active, "Hold the Line: one Gate Anchor isn't a linked pair (" + gm.mission.tracker.StateOf("anchors") + ")");
+            var gateAnchor = PlaceNear(anchorDef, me, Scenarios.HoldGate + new Vector3(-5, 0, -5));
+            yield return new WaitForSecondsRealtime(0.5f);
+            Check(homeAnchor != null && gateAnchor != null && gm.mission.tracker.StateOf("anchors") == ObjectiveState.Done, "Hold the Line: two finished Gate Anchors link (" + gm.mission.tracker.StateOf("anchors") + ")");
+            var walker = w.units.Find(u => u.alive && u.owner == me && !u.IsWorker);
+            if (walker != null && homeAnchor != null) walker.Transit(homeAnchor);
+            float through = Time.realtimeSinceStartup + 20f;
+            while (gm.mission.tracker.StateOf("transit") != ObjectiveState.Done && Time.realtimeSinceStartup < through) yield return null;
+            Check(gm.mission.tracker.StateOf("transit") == ObjectiveState.Done, "Hold the Line: a soldier sent through the anchors completes the transit objective (" + gm.mission.tracker.StateOf("transit") + ")");
             float until = Time.realtimeSinceStartup + 60f;
             while (!gm.waves.Finished && Time.realtimeSinceStartup < until)
             {
@@ -218,6 +232,67 @@ namespace RTS
         }
 
         IEnumerator DriveFirstLight()
+        {
+            yield return HoldTheCore();
+        }
+
+        /// <summary>
+        /// Cold Salvage (the Drift): the Slipway at home and a Berth built by the wrecks don't count; the Slipway cast off and
+        /// moored by the wrecks does. Then a Drift raider breaks the camp and the salvage it pays completes the objective.
+        /// </summary>
+        IEnumerator DriveColdSalvage()
+        {
+            var gm = GameManager.I; var w = World.I; var me = w.local; var f = me.faction;
+            var t = gm.mission.tracker;
+            Check(t.StateOf("moor") == ObjectiveState.Active, "Cold Salvage: the Slipway at home isn't moored by the wrecks (" + t.StateOf("moor") + ")");
+            // a Berth built by the wrecks never cast off: it doesn't count
+            var berth = PlaceNear(f.Building(f.supply), me, Scenarios.WreckMoorSite + new Vector3(3, 0, -4));
+            yield return new WaitForSecondsRealtime(0.5f);
+            Check(berth != null && t.StateOf("moor") == ObjectiveState.Active, "Cold Salvage: a Berth built by the wrecks isn't a mooring (" + t.StateOf("moor") + ")");
+            if (berth != null) berth.Die();
+            var slip = w.buildings.Find(b => b.alive && b.owner == me && b.def.id == f.barracks);
+            var site = slip != null ? FreeCellNear(slip.def, Scenarios.WreckMoorSite - new Vector3(1.5f, 0, 1.5f)) : null;
+            string why = "no Slipway or no room";
+            Check(slip != null && site.HasValue && slip.MoorAt(site.Value, out why), "Cold Salvage: the Slipway casts off for the wrecks (" + why + ")");
+            float until = Time.realtimeSinceStartup + 40f;
+            while (t.StateOf("moor") != ObjectiveState.Done && Time.realtimeSinceStartup < until) yield return null;
+            Check(t.StateOf("moor") == ObjectiveState.Done, "Cold Salvage: mooring by the wrecks completes the Moorings objective (" + t.StateOf("moor") + ")");
+            Check(t.StateOf("salvage") == ObjectiveState.Active, "Cold Salvage: salvage is next (" + t.StateOf("salvage") + ")");
+            // a Drift raider really breaks the camp: units first, then structures, through the normal damage path
+            var raider = w.units.Find(u => u.alive && u.owner == me && !u.IsWorker);
+            Check(raider != null, "Cold Salvage: a raider to strip the camp");
+            if (raider == null) yield break;
+            float before = me.salvaged;
+            foreach (var u in w.units.ToArray())
+                if (u.alive && u.owner == gm.enemy && t.StateOf("salvage") != ObjectiveState.Done) { u.TakeDamage(u.hp + 1000f, raider); yield return new WaitForSecondsRealtime(0.3f); }
+            Check(me.salvaged > before, "Cold Salvage: killing camp units pays salvage (" + before + " -> " + me.salvaged + ")");
+            foreach (var b in w.buildings.ToArray())
+                if (b.alive && b.owner == gm.enemy && b.def.id != gm.enemy.faction.hq && t.StateOf("salvage") != ObjectiveState.Done) { b.TakeDamage(b.hp + 1000f, raider); yield return new WaitForSecondsRealtime(0.3f); }
+            Check(t.StateOf("salvage") == ObjectiveState.Done, "Cold Salvage: " + me.salvaged.ToString("0") + " ore of salvage completes the salvage objective (" + t.StateOf("salvage") + ")");
+            Check(gm.state == GameState.Playing, "Cold Salvage: still playing while the camp stands");
+            foreach (var b in w.buildings.ToArray()) if (b.alive && b.owner == gm.enemy) b.TakeDamage(b.hp + 1000f, raider);
+        }
+
+        /// <summary>Under Gate 3 (the Seamkin): a Sounding Post, a Purl phasing, then the core held while the song builds.</summary>
+        IEnumerator DriveUnderGate3()
+        {
+            var gm = GameManager.I; var w = World.I; var me = w.local; var f = me.faction;
+            var t = gm.mission.tracker;
+            Check(t.StateOf("field") == ObjectiveState.Active, "Under Gate 3: the Sounding Post at home isn't near the core (" + t.StateOf("field") + ")");
+            PlaceNear(f.Building(f.supply), me, Scenarios.CoreCenter + new Vector3(-10, 0, -10));
+            yield return new WaitForSecondsRealtime(0.5f);
+            Check(t.StateOf("field") == ObjectiveState.Done, "Under Gate 3: a finished Sounding Post near the core completes the field objective (" + t.StateOf("field") + ")");
+            Check(t.StateOf("phase") == ObjectiveState.Active, "Under Gate 3: Phasing is next (" + t.StateOf("phase") + ")");
+            var purl = w.units.Find(u => u.alive && u.owner == me && u.def.ability != null && u.def.ability.kind == AbilityKind.Phase);
+            string why = "no unit that phases";
+            Check(purl != null && purl.TryUseAbility(purl.Pos + new Vector3(3, 0, 3), out why), "Under Gate 3: a Purl phases (" + why + ")");
+            yield return new WaitForSecondsRealtime(0.4f);
+            Check(t.StateOf("phase") == ObjectiveState.Done, "Under Gate 3: phasing completes the Phasing objective (" + t.StateOf("phase") + ")");
+            yield return HoldTheCore();
+        }
+
+        /// <summary>Clears the platform, puts four soldiers on it and keeps it clear until the mission ends.</summary>
+        IEnumerator HoldTheCore()
         {
             var gm = GameManager.I; var w = World.I; var me = w.local;
             KillEnemyUnits(u => Unit.Dist2D(u.Pos, Scenarios.CoreCenter) < 12f);
@@ -235,6 +310,29 @@ namespace RTS
                 KillEnemyUnits(u => Unit.Dist2D(u.Pos, Scenarios.CoreCenter) < 16f);
                 yield return new WaitForSecondsRealtime(0.25f);
             }
+        }
+
+        /// <summary>Losing every structure ends the mission in defeat with its own line, and records nothing.</summary>
+        IEnumerator LoseCheck(int i)
+        {
+            var gm = GameManager.I;
+            var def = CampaignDefs.Missions[i];
+            bool started = gm.StartMission(i);
+            Check(started, def.title + ": starts for the defeat check");
+            if (!started) yield break;
+            Time.timeScale = 6f;
+            yield return new WaitForSecondsRealtime(0.5f);
+            var w = World.I;
+            Check(w.local.faction == def.PlayerFaction && gm.enemy.faction == def.EnemyFaction,
+                def.title + ": played as " + def.playerFaction + " against " + def.enemyFaction + " (got " + w.local.faction.id + " against " + gm.enemy.faction.id + ")");
+            Check(gm.mission != null && gm.mission.tracker.Current != null, def.title + ": objectives registered");
+            foreach (var b in w.buildings.ToArray()) if (b.owner == w.local) b.Die();
+            yield return WaitForEnd(20f);
+            Check(gm.state == GameState.Ended && !gm.won, def.title + ": losing every structure loses the mission (state " + gm.state + ", won " + gm.won + ")");
+            Check(gm.endDetail != null && gm.endDetail.Contains(def.defeat), def.title + ": the defeat line is shown (" + gm.endDetail + ")");
+            Check(!gm.Progress.IsCompleted(i), def.title + ": a defeat records nothing");
+            gm.QuitToMenu();
+            yield return null;
         }
 
         static string ObjectiveStates(MissionDirector m)
@@ -258,14 +356,25 @@ namespace RTS
             for (int i = 0; i < CampaignDefs.Missions.Count; i++)
             {
                 Check(gm.Progress.IsUnlocked(i), "mission " + (i + 1) + " unlocked before playing it");
-                gm.StartMission(i);
+                if (i + 1 < CampaignDefs.Missions.Count) Check(!gm.Progress.IsUnlocked(i + 1), "mission " + (i + 2) + " still locked");
+                // the new chapters' shells: defeat is reachable too
+                if (CampaignDefs.Missions[i].chapter > 1) yield return LoseCheck(i);
+                if (!gm.StartMission(i)) { Check(false, "mission " + (i + 1) + " starts"); break; }
                 Time.timeScale = 6f;
                 yield return new WaitForSecondsRealtime(0.5f);
                 Check(gm.mission != null && gm.mission.index == i, "mission " + (i + 1) + " director running");
                 Check(gm.SaveCurrentGame(out _) && SaveStore.HasSave, "mission " + (i + 1) + " saved mid-mission");
-                if (i == 0) yield return DriveLandfall();
-                else if (i == 1) yield return DriveHoldTheLine();
-                else yield return DriveFirstLight();
+                Check(World.I.local.faction == CampaignDefs.Missions[i].PlayerFaction && gm.enemy.faction == CampaignDefs.Missions[i].EnemyFaction,
+                      "mission " + (i + 1) + ": the factions its definition names");
+                switch (CampaignDefs.Missions[i].id)
+                {
+                    case "landfall": yield return DriveLandfall(); break;
+                    case "hold_the_line": yield return DriveHoldTheLine(); break;
+                    case "first_light": yield return DriveFirstLight(); break;
+                    case "cold_salvage": yield return DriveColdSalvage(); break;
+                    case "under_gate_3": yield return DriveUnderGate3(); break;
+                    default: Check(false, "no test driver for mission " + CampaignDefs.Missions[i].id); break;
+                }
                 yield return WaitForEnd(30f);
                 Check(gm.state == GameState.Ended && gm.won, "mission " + (i + 1) + " (" + CampaignDefs.Missions[i].title + ") won; state " + gm.state + ", objectives " +
                       (gm.mission != null ? ObjectiveStates(gm.mission) : "none"));
@@ -280,6 +389,7 @@ namespace RTS
             Check(gm.scenario == ScenarioId.Holdout, "back in the menu the scenario choice is Holdout again, not " + gm.scenario);
             gm.ReloadProgress();   // read it back from disk
             Check(gm.Progress.CampaignComplete, "progress file says the campaign is complete");
+            for (int c = 1; c <= 3; c++) Check(gm.Progress.ChapterComplete(c), "progress file says chapter " + c + " is complete");
             Check(gm.Progress.HasBonus(2), "First Light bonus recorded");
             Check(gm.Progress.BestTime(0) > 0f, "best time recorded");
             Debug.Log(failures == 0 ? "RTS campaign test: PASS" : "RTS campaign test: FAIL (" + failures + " checks)");
@@ -451,13 +561,76 @@ namespace RTS
             return x.Length == y.Length ? "" : " (different counts)";
         }
 
+        /// <summary>
+        /// A version 5 save of Hold the Line from before this build: the Drift attacked, the save held the menu's factions,
+        /// and the mission had no Gate Anchor objectives. It must load with the Drift (whatever chapter 1 uses now), the
+        /// same enemy units and structures, and its progress past the new objectives counted.
+        /// </summary>
+        IEnumerator OldChapterOneSave()
+        {
+            const string label = "old chapter 1 save";
+            var gm = GameManager.I;
+            Check(gm.StartMission(1), label + ": Hold the Line starts");
+            yield return null;
+            gm.Pause();
+            var s = MatchSnapshot.Capture(gm, World.I);
+            gm.QuitToMenu();
+            yield return null;
+            var from = Factions.All[s.enemyFactionIndex];
+            var to = Factions.Drift;
+            foreach (var u in s.units) if (u.owner == 1) u.def = SameRole(from, to, u.def);
+            foreach (var b in s.buildings)
+            {
+                if (b.owner != 1) continue;
+                b.def = SameSlot(from, to, b.def);
+                for (int q = 0; q < b.queue.Count; q++) b.queue[q] = SameRole(from, to, b.queue[q]);
+            }
+            s.version = 5; s.factionIndex = 2; s.enemyFactionIndex = 2;   // version 5 held the menu's choice, not the mission's
+            s.mission.objectives.RemoveAll(o => o.id == "anchors" || o.id == "transit");
+            foreach (var o in s.mission.objectives) o.state = o.id == "group" || o.id == "sentry" ? "Done" : o.id == "waves" ? "Active" : "Locked";
+            int units = s.units.FindAll(u => u.owner == 1).Count, buildings = s.buildings.FindAll(b => b.owner == 1).Count;
+            Check(SaveStore.WriteSave(s, out var err), label + ": written (" + err + ")");
+            Check(gm.ContinueSavedGame(out var msg), label + ": loads (" + msg + ")");
+            if (World.I == null || gm.mission == null) { Check(false, label + ": no match"); yield break; }
+            var w = World.I;
+            Check(w.local.faction == Factions.Compact && gm.enemy.faction == Factions.Drift, label + ": the Compact against the Drift, as saved (got " + w.local.faction.id + " against " + gm.enemy.faction.id + ")");
+            int gotUnits = 0, gotBuildings = 0;
+            foreach (var u in w.units) if (u.alive && u.owner == gm.enemy) gotUnits++;
+            foreach (var b in w.buildings) if (b.alive && b.owner == gm.enemy) gotBuildings++;
+            Check(gotUnits == units && gotBuildings == buildings, label + ": enemy units " + gotUnits + "/" + units + ", structures " + gotBuildings + "/" + buildings);
+            Check(gm.mission.def.enemyFaction == CampaignDefs.DriftId && !gm.mission.def.objectives.Exists(o => (o.text ?? "").Contains("Seamkin")),
+                  label + ": its objectives name the Drift it is played against");
+            var t = gm.mission.tracker;
+            Check(t.StateOf("anchors") == ObjectiveState.Done && t.StateOf("transit") == ObjectiveState.Done && t.Current != null && t.Current.id == "waves",
+                  label + ": the Gate Anchor objectives it never had count as done (" + ObjectiveStates(gm.mission) + ")");
+            gm.QuitToMenu();
+            SaveStore.DeleteSave();
+            yield return null;
+        }
+
+        /// <summary>The unit of <paramref name="to"/> with the role <paramref name="id"/> has in <paramref name="from"/>.</summary>
+        static string SameRole(FactionDef from, FactionDef to, string id)
+        {
+            if (!from.units.TryGetValue(id, out var u)) return id;
+            foreach (var v in to.units.Values) if (v.role == u.role) return v.id;
+            return id;
+        }
+
+        /// <summary>The structure of <paramref name="to"/> in the slot (main base, supply...) <paramref name="id"/> fills in <paramref name="from"/>.</summary>
+        static string SameSlot(FactionDef from, FactionDef to, string id)
+        {
+            var a = new[] { from.hq, from.supply, from.barracks, from.foundry, from.turret };
+            var b = new[] { to.hq, to.supply, to.barracks, to.foundry, to.turret };
+            int i = System.Array.IndexOf(a, id);
+            return i >= 0 ? b[i] : id;
+        }
+
         IEnumerator SaveTest()
         {
             var gm = GameManager.I;
             failures = 0;
-            // missions 2 and 3 must be unlocked for their saves to load
-            gm.Progress.RecordVictory(0, 600f, false);
-            gm.Progress.RecordVictory(1, 600f, false);
+            // the missions after the first must be unlocked for their saves to load
+            for (int i = 0; i + 1 < CampaignDefs.Missions.Count; i++) gm.Progress.RecordVictory(i, 600f, false);
             yield return SaveRoundTrip("skirmish", () => { gm.scenario = ScenarioId.Skirmish; gm.StartGame(); }, () =>
             {
                 // a queue and a structure under construction so both kinds get saved
@@ -487,6 +660,15 @@ namespace RTS
                 gm.waves.nextWaveAt = World.I.elapsed;
                 gm.mission.tracker.Complete("group");
             });
+            yield return SaveRoundTrip("Cold Salvage", () => gm.StartMission(CampaignDefs.IndexOf("cold_salvage")), () =>
+            {
+                // a structure adrift so Moorings state is in the round trip
+                var w = World.I; var f = w.local.faction;
+                var slip = w.buildings.Find(b => b.owner == w.local && b.def.id == f.barracks);
+                if (slip != null) slip.CastOff(out _);
+            });
+            yield return SaveRoundTrip("Under Gate 3", () => gm.StartMission(CampaignDefs.IndexOf("under_gate_3")), () => gm.mission.tracker.Complete("field"));
+            yield return OldChapterOneSave();
             yield return SaveRoundTrip("First Light", () => gm.StartMission(2), null);
 
             // a campaign save for a mission that isn't unlocked (progress reset since) is refused.
@@ -537,6 +719,16 @@ namespace RTS
             yield return new WaitForSecondsRealtime(1f);
             Shot(dir, "8-briefing");
             CheckFits("briefing");
+            yield return new WaitForSecondsRealtime(0.5f);
+            HUD.ShowBriefing(CampaignDefs.IndexOf("cold_salvage"));
+            yield return new WaitForSecondsRealtime(1f);
+            Shot(dir, "8b-briefing-chapter2");
+            CheckFits("chapter 2 briefing");
+            yield return new WaitForSecondsRealtime(0.5f);
+            HUD.ShowBriefing(CampaignDefs.IndexOf("under_gate_3"));
+            yield return new WaitForSecondsRealtime(1f);
+            Shot(dir, "8c-briefing-chapter3");
+            CheckFits("chapter 3 briefing");
             yield return new WaitForSecondsRealtime(0.5f);
             HUD.ShowMainMenu();
             gm.StartMission(0);

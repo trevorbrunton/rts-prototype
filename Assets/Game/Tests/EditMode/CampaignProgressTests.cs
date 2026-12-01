@@ -27,7 +27,8 @@ namespace RTS.Tests
             Assert.IsTrue(p.IsUnlocked(2));
             Assert.IsFalse(p.CampaignComplete);
             p.RecordVictory(2, 500f, false);
-            Assert.IsTrue(p.CampaignComplete);
+            Assert.IsTrue(p.ChapterComplete(1));
+            Assert.IsFalse(p.CampaignComplete, "chapters 2 and 3 are still to play");
         }
 
         [Test]
@@ -115,6 +116,61 @@ namespace RTS.Tests
             var back = CampaignProgress.FromJson(p.ToJson(), out var error);
             Assert.IsNull(error);
             Assert.IsFalse(back.IsUnlocked(1));
+        }
+
+        /// <summary>A campaign.json written before chapters 2 and 3 existed (three missions, version 1).</summary>
+        static string OldProgress(params string[] completed)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            foreach (var id in completed) parts.Add("{\"id\":\"" + id + "\",\"completed\":true,\"bestTime\":412.5,\"bonus\":false}");
+            return "{\"version\":1,\"missions\":[" + string.Join(",", parts) + "]}";
+        }
+
+        [Test]
+        public void OldProgressPartwayThroughChapterOneLoadsWithTheNewMissionsLocked()
+        {
+            var p = CampaignProgress.FromJson(OldProgress("landfall"), out var error);
+            Assert.IsNull(error);
+            Assert.IsTrue(p.IsCompleted(0));
+            Assert.AreEqual(412.5f, p.BestTime(0), 1e-4);
+            Assert.IsTrue(p.IsUnlocked(1));
+            Assert.IsFalse(p.IsUnlocked(2));
+            for (int i = 3; i < CampaignDefs.Missions.Count; i++)
+            {
+                Assert.IsFalse(p.IsUnlocked(i), CampaignDefs.Missions[i].id + " locked");
+                Assert.IsFalse(p.IsCompleted(i), CampaignDefs.Missions[i].id + " not completed");
+            }
+            Assert.IsFalse(p.ChapterComplete(1));
+        }
+
+        [Test]
+        public void OldProgressWithChapterOneDoneOpensOnlyChapterTwo()
+        {
+            var p = CampaignProgress.FromJson(OldProgress("landfall", "hold_the_line", "first_light"), out var error);
+            Assert.IsNull(error);
+            Assert.IsTrue(p.ChapterComplete(1));
+            Assert.IsFalse(p.ChapterComplete(2));
+            int salt = CampaignDefs.Missions.FindIndex(m => m.chapter == 2);
+            int nine = CampaignDefs.Missions.FindIndex(m => m.chapter == 3);
+            Assert.IsTrue(p.IsUnlocked(salt), "chapter 2 opens once chapter 1 is won");
+            Assert.IsFalse(p.IsCompleted(salt));
+            Assert.IsFalse(p.IsUnlocked(nine), "chapter 3 waits for chapter 2");
+            Assert.IsFalse(p.CampaignComplete, "the new chapters are still to play");
+        }
+
+        [Test]
+        public void ChaptersUnlockInOrder()
+        {
+            var p = CampaignProgress.New();
+            for (int i = 0; i < CampaignDefs.Missions.Count; i++)
+            {
+                Assert.IsTrue(p.IsUnlocked(i), CampaignDefs.Missions[i].id);
+                if (i + 1 < CampaignDefs.Missions.Count) Assert.IsFalse(p.IsUnlocked(i + 1), CampaignDefs.Missions[i + 1].id);
+                p.RecordVictory(i, 100f, false);
+            }
+            Assert.IsTrue(p.CampaignComplete);
+            for (int c = 1; c <= 3; c++) Assert.IsTrue(p.ChapterComplete(c), "chapter " + c);
+            Assert.IsFalse(p.ChapterComplete(4), "a story-only chapter has nothing to complete");
         }
     }
 }

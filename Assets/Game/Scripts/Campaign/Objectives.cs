@@ -132,8 +132,9 @@ namespace RTS
         }
 
         /// <summary>
-        /// Restores states by objective id. Unknown ids are ignored and missing ones keep their defaults, then the
-        /// primaries are tidied so exactly the first unfinished one is active. Returns false, changing nothing,
+        /// Restores states by objective id. Unknown ids are ignored. A missing primary counts as done when the save had
+        /// already reached a primary after it (an objective added to the mission since); other missing ones keep their
+        /// defaults. Then the primaries are tidied so exactly the first unfinished one is active. Returns false, changing nothing,
         /// for a null snapshot or an unknown state name.
         /// </summary>
         public bool Restore(List<ObjectiveSave> snapshot)
@@ -146,6 +147,17 @@ namespace RTS
                 if (int.TryParse(s.state, out _) || !Enum.TryParse(s.state, false, out ObjectiveState st) || !Enum.IsDefined(typeof(ObjectiveState), st)) return false;
                 int i = IndexOf(s.id);
                 if (i >= 0) next[i] = st;
+            }
+            // a primary the save doesn't know (added to the mission since) that sits before one the save had reached
+            // is behind the player: count it as done rather than send them back to it
+            var known = new HashSet<string>();
+            foreach (var s in snapshot) known.Add(s.id);
+            for (int i = 0; i < defs.Count; i++)
+            {
+                if (defs[i].bonus || known.Contains(defs[i].id)) continue;
+                for (int j = i + 1; j < defs.Count; j++)
+                    if (!defs[j].bonus && known.Contains(defs[j].id) && (next[j] == ObjectiveState.Done || next[j] == ObjectiveState.Active))
+                    { next[i] = ObjectiveState.Done; break; }
             }
             bool activeGiven = false;
             for (int i = 0; i < defs.Count; i++)

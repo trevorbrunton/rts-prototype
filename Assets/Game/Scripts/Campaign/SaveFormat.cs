@@ -64,6 +64,8 @@ namespace RTS
         public int moorX = -1, moorY = -1;
         /// <summary>Seconds of settling left after mooring. Version 5.</summary>
         public float settle;
+        /// <summary>It has cast off and moored somewhere new (Cold Salvage's Moorings objective). Missing (false) in older saves.</summary>
+        public bool relocated;
         /// <summary>Seconds until a Gate Anchor takes the next unit. Version 5.</summary>
         public float gateCd;
     }
@@ -98,9 +100,10 @@ namespace RTS
     public static class SaveCodec
     {
         /// <summary>Bump when the format changes in a way older code can't read. Saves of any other version are refused, not guessed at.</summary>
-        public const int CurrentVersion = 5;   // 2: mission, objectives and orders by name; 3: the Compact and the Drift ids (SaveMigration);
+        public const int CurrentVersion = 6;   // 2: mission, objectives and orders by name; 3: the Compact and the Drift ids (SaveMigration);
                                                // 4: three factions (the enemy's faction is saved), phase and recharge state per unit;
-                                               // 5: Moorings (structures adrift or settling) and Gate Anchors (recharge, units in a gate or heading for one)
+                                               // 5: Moorings (structures adrift or settling) and Gate Anchors (recharge, units in a gate or heading for one);
+                                               // 6: a campaign save's factions are the ones its mission was built with (chapters 2 and 3)
 
         public static string ToJson(SaveGame s) => JsonUtility.ToJson(s);
 
@@ -182,6 +185,7 @@ namespace RTS
     /// An id not in the table is left alone, and the loader skips anything it doesn't know.
     /// Version 4 added the Seamkin (faction 2), so the enemy's faction is saved; a version 2 or 3 save played the other
     /// of the first two. Its units had no phase or recharge state saved, so they load out of the Seam and ready.
+    /// Version 6 records a campaign save's own factions; a version 5 or older campaign save was the Compact against the Drift.
     /// </summary>
     public static class SaveMigration
     {
@@ -229,6 +233,13 @@ namespace RTS
                 foreach (var u in s.units) { u.gateLeft = 0f; u.gateX = u.gateY = -1; u.gateFromX = u.gateFromY = -1; u.anchorX = u.anchorY = -1; }
                 foreach (var p in s.players) p.lastRelocation = -999f;
                 s.version = 5;
+            }
+            if (s.version == 5)
+            {
+                // before chapters 2 and 3 every campaign mission was the Compact against the Drift; the save held the
+                // menu's skirmish choice instead, which the campaign ignored
+                if (s.scenario == nameof(ScenarioId.Campaign)) { s.factionIndex = 0; s.enemyFactionIndex = 1; }
+                s.version = 6;
             }
         }
     }

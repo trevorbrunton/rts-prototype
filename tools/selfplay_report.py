@@ -210,7 +210,8 @@ def main():
         hi = "p1" if lo == "p0" else "p0"
         return f"seed {h['seed']} {s[hi]['difficulty']} {s[hi]['faction']} lost to {s[lo]['difficulty']} {s[lo]['faction']}"
     w(f"**Difficulty order in cross matches:** the higher difficulty won {len(cross) - len(upsets) - cross_draws} of {len(cross)}; upsets: {len(upsets)}"
-      + ("" if not upsets else " (" + ", ".join(upset_text(h, s) for h, s, _ in upsets[:8]) + ")") + ".")
+      + ("" if not upsets else (" (" if len(upsets) <= 8 else f" (first 8 of {len(upsets)}: ")
+         + ", ".join(upset_text(h, s) for h, s, _ in upsets[:8]) + ")") + ".")
     w("")
 
     # ---- unit mixes of winners and losers

@@ -73,6 +73,7 @@ namespace RTS.Tests
             var m = w.SpawnBuilding(D.Building(D.hq), w.players[0], from, true);
             Assert.IsTrue(AllBlocked(w, from, 4));
             Assert.IsTrue(m.Working);
+            Assert.IsFalse(m.Relocated, "built where it stands");
 
             Assert.IsTrue(m.CastOff(out var why), why);
             Assert.IsTrue(m.Adrift);
@@ -88,6 +89,7 @@ namespace RTS.Tests
             Assert.IsTrue(AllFree(w, from, 4));
             Assert.AreEqual(to.x + 2f, m.Center.x, 1e-3); Assert.AreEqual(to.y + 2f, m.Center.z, 1e-3);
             Assert.IsTrue(m.Settling, "settles before it works again");
+            Assert.IsTrue(m.Relocated, "it has moored somewhere new");
             Assert.IsFalse(m.Working);
             Step(m, MooringTuning.SettleTime + 0.2f);
             Assert.IsTrue(m.Working);

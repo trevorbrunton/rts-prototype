@@ -11,7 +11,7 @@ namespace RTS
     /// </summary>
     public partial class Building
     {
-        bool adrift, hasMoorSite;
+        bool adrift, hasMoorSite, relocated;
         /// <summary>The current drift target has been checked on arrival (a plain drift order, no mooring site).</summary>
         bool arrivalChecked;
         /// <summary>Seconds until a hulk at rest looks again at whether something was built under it.</summary>
@@ -32,6 +32,10 @@ namespace RTS
         public bool HasMoorSite => adrift && hasMoorSite;
         public Vector2Int MoorSite => moorSite;
         public Vector3 DriftTarget => driftTo;
+        /// <summary>It has cast off and moored somewhere new at least once (Cold Salvage's Moorings objective).</summary>
+        public bool Relocated => relocated;
+        /// <summary>Puts back a saved "has moored somewhere new" (only for a structure that can cast off).</summary>
+        public void RestoreRelocated(bool value) { if (CanLift) relocated = value; }
 
         /// <summary>Centre of a footprint whose corner cell is <paramref name="c"/>.</summary>
         Vector3 SiteCenter(Vector2Int c) => new Vector3(c.x + def.size * 0.5f, 0f, c.y + def.size * 0.5f);
@@ -205,7 +209,7 @@ namespace RTS
             cell = moorSite;
             transform.position = SiteCenter(moorSite);
             w.grid.SetRect(cell.x, cell.y, def.size, def.size, 2);
-            adrift = false; hasMoorSite = false;
+            adrift = false; hasMoorSite = false; relocated = true;
             settleLeft = MooringTuning.SettleTime;
             UpdateModel();
             Fx.Play(FxType.Dust, Center, Color.white, def.size * 0.6f, 12);
