@@ -108,6 +108,17 @@ namespace RTS
             Application.quitting += () => TempSaveFolders.Delete(dir);
             SaveStore.Directory = dir;
             GameManager.I.ReloadProgress();
+            // a full-game entitlement kept in memory: checks never read or change the player's own
+            Entitlements.Source = new StubEntitlements(new MemoryEntitlements(Entitlement.Full));
+        }
+
+        /// <summary>An entitlement store that lives only for this run.</summary>
+        sealed class MemoryEntitlements : IEntitlementStore
+        {
+            readonly System.Collections.Generic.Dictionary<string, int> values = new System.Collections.Generic.Dictionary<string, int>();
+            public MemoryEntitlements(Entitlement start) { values["entitlement"] = (int)start; }
+            public int Get(string key, int fallback) => values.TryGetValue(key, out var v) ? v : fallback;
+            public void Set(string key, int value) => values[key] = value;
         }
 
         IEnumerator RunCampaignHooks()
@@ -344,6 +355,28 @@ namespace RTS
 
         // ---------- the campaign test ----------
 
+        /// <summary>The trial: a mission past chapter 1 is refused (start and load) until the stub unlocks the full game.</summary>
+        IEnumerator TrialGateCheck()
+        {
+            var gm = GameManager.I;
+            var keep = Entitlements.Source;
+            var trial = new StubEntitlements(new MemoryEntitlements(Entitlement.Trial));
+            Entitlements.Source = trial;
+            int later = CampaignDefs.Missions.FindIndex(m => m.chapter > Entitlements.TrialChapter);
+            if (later < 0) { Entitlements.Source = keep; yield break; }
+            for (int k = 0; k < later; k++) gm.Progress.RecordVictory(k, 600f, false);   // in progress terms it is open
+            Check(gm.Progress.IsUnlocked(later) && !gm.StartMission(later) && gm.state == GameState.Menu, "the trial refuses chapter " + CampaignDefs.Missions[later].chapter);
+            Check(gm.StartMission(0), "the trial plays chapter 1");
+            yield return null;
+            gm.QuitToMenu();
+            Check(trial.Unlock(out _) && gm.StartMission(later), "the unlocked stub plays chapter " + CampaignDefs.Missions[later].chapter);
+            yield return null;
+            gm.QuitToMenu();
+            Entitlements.Source = keep;
+            UseTempSaves();   // fresh progress for the rest of the test
+            Debug.Log("RTS campaign test: trial gate checked");
+        }
+
         IEnumerator CampaignTest()
         {
             var gm = GameManager.I;
@@ -353,6 +386,7 @@ namespace RTS
             // a locked mission is refused (as after a failed progress write, when Continue must not start the next one)
             Check(!gm.StartMission(1) && gm.state == GameState.Menu && gm.mission == null, "a locked mission doesn't start");
             yield return FailedProgressWriteThenContinue();
+            yield return TrialGateCheck();
             for (int i = 0; i < CampaignDefs.Missions.Count; i++)
             {
                 Check(gm.Progress.IsUnlocked(i), "mission " + (i + 1) + " unlocked before playing it");
