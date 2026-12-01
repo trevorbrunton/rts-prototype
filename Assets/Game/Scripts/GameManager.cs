@@ -180,7 +180,11 @@ namespace RTS
                 commanders = new CommanderDirector(world);
                 commanders.Setup(spawnMissing: restore == null, restore);   // a save brings its own (or a respawn wait if it had fallen)
                 if (restore == null)
+                {
                     foreach (var u in world.units) if (u.owner == world.local && !u.IsWorker && !u.def.isCommander) u.followsCommander = true;
+                    // the scenario's own army rallies (the holdout's barracks) give way to the squad, so new soldiers join it
+                    foreach (var b in world.buildings) if (b.owner == world.local && !b.def.dropOff && b.hasRally) b.hasRally = false;
+                }
             }
             state = GameState.Playing;
             checkTimer = 2f;

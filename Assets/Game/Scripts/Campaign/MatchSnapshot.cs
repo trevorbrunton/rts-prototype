@@ -62,13 +62,12 @@ namespace RTS
                     phaseLeft = u.PhaseTimeLeft, phaseX = u.PhaseTarget.x, phaseZ = u.PhaseTarget.z, abilityCd = u.AbilityCooldownLeft,
                     hasPhaseFrom = u.Phased, phaseFromX = u.Phased ? u.PhaseOrigin.x : 0f, phaseFromZ = u.Phased ? u.PhaseOrigin.z : 0f,
                     paid = u.paid, anchored = u.Anchored, heldBeforeAnchor = u.HeldBeforeAnchor,
-                    follows = u.followsCommander, squadX = u.squadDest.x, squadZ = u.squadDest.z,
+                    follows = u.followsCommander,
                 };
                 if (u.order == OrderType.Attack)
                 {
                     var t = u.target != null && u.target.alive ? u.target.Pos : u.Pos;
                     us.order = nameof(OrderType.AttackMove); us.destX = t.x; us.destZ = t.z;
-                    if (u.followsCommander) { us.squadX = t.x; us.squadZ = t.z; }   // a squad fight, not a player's attack-move: stays in the squad
                 }
                 if (u.gatherNode != null && !u.gatherNode.depleted) { us.nodeX = u.gatherNode.cell.x; us.nodeY = u.gatherNode.cell.y; }
                 if (u.buildTarget != null && u.buildTarget.alive) { us.buildX = u.buildTarget.cell.x; us.buildY = u.buildTarget.cell.y; }
@@ -175,7 +174,6 @@ namespace RTS
                 u.carryType = us.carryType == 1 ? ResourceType.Flux : ResourceType.Ore;
                 u.lastGatherType = us.gatherType == 1 ? ResourceType.Flux : ResourceType.Ore;
                 u.followsCommander = us.follows;
-                u.squadDest = new Vector3(us.squadX, 0f, us.squadZ);
                 restored.Add((u, us));
             }
 

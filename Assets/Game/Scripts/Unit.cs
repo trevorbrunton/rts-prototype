@@ -19,8 +19,6 @@ namespace RTS
         public bool moving;
         /// <summary>Squad games: keeps a slot behind the commander and fights near it (CommanderDirector).</summary>
         public bool followsCommander;
-        /// <summary>Where the squad last sent it; an attack-move anywhere else is the player's order.</summary>
-        public Vector3 squadDest;
 
         List<Vector3> path;
         int pathIdx;

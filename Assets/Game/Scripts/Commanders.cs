@@ -65,11 +65,6 @@ namespace RTS
             if (engaged || distToSlot <= SlotSlack) return false;
             return order == OrderType.Idle || order == OrderType.AttackMove;
         }
-
-        /// <summary>Orders that mean the player has taken this unit (an attack-move elsewhere is checked by destination).</summary>
-        public static bool ReleasedBy(OrderType order) =>
-            order == OrderType.Move || order == OrderType.Hold || order == OrderType.Gather || order == OrderType.ReturnCargo ||
-            order == OrderType.Build || order == OrderType.Transit;
     }
 
     /// <summary>Spawns, brings back and leads the commanders of a running match. Ticked by GameManager.</summary>
@@ -79,13 +74,19 @@ namespace RTS
         readonly Dictionary<Player, Unit> commanders = new Dictionary<Player, Unit>();
         readonly Dictionary<Player, RespawnClock> clocks = new Dictionary<Player, RespawnClock>();
         readonly HashSet<Player> fallen = new HashSet<Player>();
+        readonly HashSet<Player> noBaseWarned = new HashSet<Player>();
         float followTimer;
         Vector3 lastFacing = Vector3.forward;
 
         public CommanderDirector(World w) { this.w = w; }
 
         public Unit For(Player p) => commanders.TryGetValue(p, out var u) && u != null && u.alive ? u : null;
-        public float RespawnLeft(Player p) => clocks.TryGetValue(p, out var c) ? c.Left : 0f;
+        /// <summary>Seconds until a fallen commander returns; a full wait if it fell this frame and the clock hasn't started.</summary>
+        public float RespawnLeft(Player p)
+        {
+            if (For(p) != null || !clocks.TryGetValue(p, out var c)) return 0f;
+            return c.Left > 0f ? c.Left : CommanderRules.RespawnTime;
+        }
 
         /// <summary>Takes any commander already on the map (a loaded save) and spawns the missing ones by each main base.</summary>
         public void Setup(bool spawnMissing, SaveGame restore = null)
@@ -124,8 +125,15 @@ namespace RTS
                 if (clock.Tick(dt, alive))
                 {
                     var u = Spawn(p);
-                    if (u != null && p == w.local) HUD.Message(u.def.name + " is back at your base");
+                    if (u != null) { if (p == w.local) HUD.Message(u.def.name + " is back at your base"); }
+                    else
+                    {
+                        // no main base to come back to: try again shortly, so the commander returns as soon as one stands
+                        clock.Restore(0.5f);
+                        if (p == w.local && noBaseWarned.Add(p)) HUD.Message(p.faction.commander.name + " returns when you have a main base");
+                    }
                 }
+                if (alive) noBaseWarned.Remove(p);
             }
             followTimer -= dt;
             if (followTimer > 0f) return;
@@ -144,17 +152,10 @@ namespace RTS
             foreach (var u in w.units)
             {
                 if (u == null || !u.alive || u.owner != p || !u.followsCommander || u.def.isCommander) continue;
-                // the player sent it somewhere else: it has left the squad
-                if (SquadFormation.ReleasedBy(u.order) || u.order == OrderType.AttackMove && Unit.Dist2D(u.destination, u.squadDest) > 0.1f)
-                {
-                    u.followsCommander = false;
-                    continue;
-                }
                 var s = SquadFormation.Slot(c.Pos, lastFacing, slot++);
                 if (!SquadFormation.ShouldRegroup(u.order, u.target != null, Unit.Dist2D(u.Pos, s))) continue;
                 var spot = w.grid.IsBlockedWorld(s) ? MapGrid.CellCenter(w.grid.NearestFree(w.grid.WorldToCell(s), 4)) : s;
                 u.AttackMoveTo(spot);
-                u.squadDest = u.destination;
             }
         }
     }

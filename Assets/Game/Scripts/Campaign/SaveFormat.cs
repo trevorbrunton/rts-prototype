@@ -26,9 +26,8 @@ namespace RTS
         public int nodeX = -1, nodeY = -1;     // gather node cell
         public int buildX = -1, buildY = -1;   // structure being built
         public bool wave;                       // part of a raider wave
-        /// <summary>Squad games: follows its side's commander, and where the squad last sent it. Missing in older saves (false).</summary>
+        /// <summary>Squad games: follows its side's commander. Missing in older saves (false).</summary>
         public bool follows;
-        public float squadX, squadZ;
         /// <summary>Seconds left in the Seam (0: not phased) and where the unit re-emerges. Version 4.</summary>
         public float phaseLeft, phaseX, phaseZ;
         /// <summary>Where a phased unit went into the Seam, the far end of its way back to open ground. Version 4; saves

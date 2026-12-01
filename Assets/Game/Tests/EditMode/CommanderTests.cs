@@ -119,16 +119,5 @@ namespace RTS.Tests
             Assert.IsTrue(SquadFormation.ShouldRegroup(OrderType.AttackMove, false, 5f), "an earlier regroup to an old slot");
             Assert.IsFalse(SquadFormation.ShouldRegroup(OrderType.Ability, false, 5f));
         }
-
-        [Test]
-        public void PlayerOrdersReleaseAFollowerButFightsDoNot()
-        {
-            Assert.IsTrue(SquadFormation.ReleasedBy(OrderType.Move));
-            Assert.IsTrue(SquadFormation.ReleasedBy(OrderType.Hold));
-            Assert.IsTrue(SquadFormation.ReleasedBy(OrderType.Transit));
-            Assert.IsFalse(SquadFormation.ReleasedBy(OrderType.Attack), "auto-targeting a nearby enemy keeps it in the squad");
-            Assert.IsFalse(SquadFormation.ReleasedBy(OrderType.Idle));
-            Assert.IsFalse(SquadFormation.ReleasedBy(OrderType.Ability));
-        }
     }
 }

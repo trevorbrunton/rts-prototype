@@ -56,10 +56,19 @@ namespace RTS
             Expect(near < 8f, "followers keep close to the commander (mean " + near.ToString("0.0") + ")");
             Expect(Unit.Dist2D(mine.Pos, start) > 5f, "the commander moved");
 
+            // a fight near the squad keeps it a squad: units that engage on their own stay members
+            int before = followers.FindAll(u => u != null && u.alive && u.followsCommander).Count;
+            var foeDef = gm.enemy.faction.Unit(gm.enemy.faction.Building(gm.enemy.faction.barracks).trains[0]);
+            for (int i = 0; i < 2; i++) w.SpawnUnit(foeDef, gm.enemy, mine.Pos + new Vector3(5f + i, 0f, 3f));
+            yield return new WaitForSecondsRealtime(3f);
+            var alive = followers.FindAll(u => u != null && u.alive);
+            Expect(alive.TrueForAll(u => u.followsCommander), "followers that fought on their own are still in the squad (" + alive.FindAll(u => u.followsCommander).Count + " of " + alive.Count + ", " + before + " before)");
+
             // a player order releases a follower; Follow takes it back
             var f0 = followers.Find(u => u != null && u.alive);
             if (f0 == null) { Expect(false, "a follower is still alive to release"); Finish(fails); yield break; }
-            f0.MoveTo(f0.Pos + new Vector3(4f, 0f, 0f));
+            InputController.I.Select(f0);
+            InputController.I.MoveOrderToWorld(f0.Pos + new Vector3(4f, 0f, 0f), false);   // as a right-click on the ground
             yield return new WaitForSecondsRealtime(1f);
             Expect(!f0.followsCommander, "a move order releases a follower");
             InputController.I.Select(f0);
