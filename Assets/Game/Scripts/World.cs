@@ -112,6 +112,8 @@ namespace RTS
                     bool own = !b.Adrift && x >= b.cell.x && x < b.cell.x + s && y >= b.cell.y && y < b.cell.y + s;
                     if (grid.IsBlocked(x, y) && !own) { reason = "Not open ground"; return false; }
                 }
+            // ground troops must be able to get at it: not a sealed rock pocket (its own old footprint is fine: rock-free)
+            if (!grid.OnMainGround(site)) { reason = "Ground troops couldn't reach it there"; return false; }
             if (b.owner == local && fog != null && !fog.IsExplored(site)) { reason = "You haven't explored there"; return false; }
             return true;
         }

@@ -54,7 +54,7 @@ namespace RTS
                 u.model = modelT;
                 Art.AddPickCollider(go, new Vector3(def.radius * 2f, def.Height, def.radius * 2f), new Vector3(0, def.Height * 0.5f, 0));
                 // owner colour disc under the model so ownership reads at a glance
-                Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.02f, 0), new Vector3(def.radius * 1.6f, 0.01f, def.radius * 1.6f), Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.3f)), false);
+                u.ownerDisc = Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.02f, 0), new Vector3(def.radius * 1.6f, 0.01f, def.radius * 1.6f), Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.3f)), false);
                 topY = def.Height;
                 u.motion.Init(modelT, null, def.model);
             }

@@ -111,11 +111,37 @@ namespace RTS.Tests
             Think(w, ai);
             Assert.IsTrue(hq.HasMoorSite, "the computer picked somewhere else");
             Assert.AreNotEqual(first, hq.MoorSite);
+            var newCentre = new Vector3(hq.MoorSite.x + 2f, 0, hq.MoorSite.y + 2f);
+            foreach (var u in w.units)
+                if (u.owner == w.players[0] && u.IsWorker && u.order == OrderType.Move)
+                    Assert.Less(Unit.Dist2D(u.destination, newCentre), 3f, "workers still on their way follow the base to its new site");
             for (int i = 0; i < 1200 && hq.Adrift; i++) hq.Step(0.1f);
             Assert.IsFalse(hq.Adrift, "and moored there");
         }
 
         // ---------- Gate Anchors ----------
+
+        [Test]
+        public void AHurtUnitOnItsWayToAGateIsNotPulledBack()
+        {
+            var w = NewWorld(Factions.Compact, Factions.Drift);
+            var me = w.players[0]; var foe = w.players[1];
+            w.expansionSites.Add(new Vector2Int(6, 6));
+            w.SpawnBuilding(C.Building(C.hq), me, new Vector2Int(6, 6), true);
+            for (int i = 0; i < 3; i++) w.SpawnUnit(C.WorkerDef, me, new Vector3(5f + i, 0, 14f)).Stop();
+            var gate = C.Building(C.gate);
+            w.SpawnBuilding(gate, me, new Vector2Int(12, 6), true);
+            var far = w.SpawnBuilding(gate, me, new Vector2Int(60, 60), true);
+            var hurt = w.SpawnUnit(C.Unit("picket"), me, new Vector3(50f, 0, 50f));
+            hurt.hp = hurt.maxHp * 0.15f;
+            hurt.Transit(far);
+            for (int i = 0; i < 3; i++) w.SpawnUnit(D.Unit("deckhand"), foe, new Vector3(53f + i, 0, 50f)).HoldPosition();   // close by
+            var ai = new AIController(w, me, foe, Difficulty.Hard, 1);   // Hard pulls hurt units back
+            Assert.IsTrue(ai.profile.pullBackHurt);
+            Think(w, ai, 3);
+            Assert.AreEqual(OrderType.Transit, hurt.order, "the gate trip is kept: pull-back and gate dispatch agree");
+            Assert.AreSame(far, hurt.TransitAnchor);
+        }
 
         static FactionDef C => Factions.Compact;
 

@@ -267,6 +267,33 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void AUnitInTheGateShowsNothingAtTheAnchorAndSaysSo()
+        {
+            var w = NewWorld();
+            var me = w.players[0];
+            var a = w.SpawnBuilding(Gate, me, new Vector2Int(5, 5), true);
+            var b = w.SpawnBuilding(Gate, me, new Vector2Int(32, 32), true);
+            var rigger = w.SpawnUnit(C.WorkerDef, me, new Vector3(8f, 0, 6f));
+            rigger.carry = 5; rigger.carryType = ResourceType.Ore;
+            rigger.Step(0.05f);   // shows its cargo
+            Assert.IsTrue(a.TryAccept(rigger, out var why), why);
+            rigger.MoveTo(new Vector3(30f, 0, 25f));   // an order given on the way waits until it is out
+            Step(w, 0.2f);
+            foreach (var r in rigger.GetComponentsInChildren<Renderer>())
+                if (rigger.selectionRing == null || r.gameObject != rigger.selectionRing)
+                    Assert.IsFalse(r.gameObject.activeInHierarchy, r.gameObject.name + " still shows at the anchor");
+            Assert.AreEqual("In the gate", HUD.OrderText(rigger), "not Moving while inside");
+            Assert.AreEqual(OrderType.Move, rigger.order, "the order is kept");
+            Step(w, GateTuning.TransitDelay);
+            Assert.IsFalse(rigger.InGate);
+            Assert.AreEqual("Moving", HUD.OrderText(rigger), "and runs once it is out");
+            int shown = 0;
+            foreach (var r in rigger.GetComponentsInChildren<Renderer>()) if (r.gameObject.activeInHierarchy) shown++;
+            Assert.Greater(shown, 0, "visible again");
+            Assert.Less(b.EdgeDistance(rigger.Pos), 6f);
+        }
+
+        [Test]
         public void AnEnemyCannotUseYourAnchors()
         {
             var w = NewWorld();

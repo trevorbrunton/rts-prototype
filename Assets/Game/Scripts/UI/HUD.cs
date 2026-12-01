@@ -1071,8 +1071,10 @@ namespace RTS
             }
         }
 
-        static string OrderText(Unit u)
+        /// <summary>The order line of the selection panel (public for tests).</summary>
+        public static string OrderText(Unit u)
         {
+            if (u.InGate) return "In the gate";   // an order given meanwhile is kept and runs once it is out
             switch (u.order)
             {
                 case OrderType.Move: return "Moving";
@@ -1084,7 +1086,7 @@ namespace RTS
                 case OrderType.Hold: return "Holding position";
                 case OrderType.Ability: return "Moving to use " + (u.Ability != null ? u.Ability.name : "ability");
                 case OrderType.Transit: return "Heading for the Gate Anchor";
-                default: return u.InGate ? "In the gate" : "Idle";
+                default: return "Idle";
             }
         }
 

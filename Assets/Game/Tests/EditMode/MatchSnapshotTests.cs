@@ -347,6 +347,29 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void AHulksSavedTargetIsKeptOnLoadEvenIfABlockerIsRestoredFirst()
+        {
+            var w = DriftWorld();
+            var me = w.players[0]; var f = me.faction;
+            var berth = w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(4, 4), true);
+            Assert.IsTrue(berth.CastOff(out var why), why);
+            berth.DriftTo(new Vector3(30.5f, 0, 30.5f));
+            berth.Step(0.5f);
+            var to = berth.DriftTarget;
+            Assert.AreEqual(30.5f, to.x, 1e-3);
+            var save = RoundTrip(w);
+            // something now stands on the target (the hulk's order was given before it went up)
+            save.buildings.Insert(0, new BuildingSave { def = "bunkhouse", owner = 1, cellX = 30, cellY = 30, hp = 400f, complete = true, progress = 1f });
+
+            var w2 = DriftWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
+            var back = w2.buildings.Find(x => x.def.id == f.supply);
+            Assert.IsTrue(back.Adrift);
+            Assert.AreEqual(to.x, back.DriftTarget.x, 1e-3, "no new target picked on load");
+            Assert.AreEqual(to.z, back.DriftTarget.z, 1e-3);
+        }
+
+        [Test]
         public void TheComputersLastRelocationSurvivesALoad()
         {
             var w = DriftWorld();

@@ -254,6 +254,44 @@ namespace RTS.Tests
             Assert.Less(Unit.Dist2D(m.Center, new Vector3(26f, 0, 26f)), 10f, "as close as it could get");
         }
 
+        /// <summary>A ring of rock around a 6x6 pocket (36 open cells: more than a small-room check would ask for).</summary>
+        static void SealedPocket(World w, int x0, int y0)
+        {
+            w.grid.SetRect(x0, y0, 8, 1, 1); w.grid.SetRect(x0, y0 + 7, 8, 1, 1);
+            w.grid.SetRect(x0, y0, 1, 8, 1); w.grid.SetRect(x0 + 7, y0, 1, 8, 1);
+        }
+
+        [Test]
+        public void AHulkNeverStopsInASealedRockPocket()
+        {
+            var w = NewWorld();
+            SealedPocket(w, 20, 20);
+            Assert.IsTrue(w.grid.HasWayOut(new Vector2Int(24, 24), 20), "the pocket is roomy: a size check alone would pass it");
+            Assert.IsFalse(w.grid.OnMainGround(new Vector2Int(24, 24)), "but it is cut off from the main ground");
+            Assert.IsTrue(w.grid.OnMainGround(new Vector2Int(5, 5)));
+            var m = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(6, 6), true);
+            Assert.IsTrue(m.CastOff(out var why), why);
+            m.DriftTo(new Vector3(24f, 0, 24f));
+            Step(m, 60f);
+            Assert.IsTrue(w.grid.OnMainGround(w.grid.WorldToCell(m.Center)), "it stopped at " + m.Center + ", outside the pocket");
+            Assert.IsFalse(m.MoorAt(new Vector2Int(23, 23), out why), "and can't moor inside it");
+            StringAssert.Contains("reach", why);
+            Assert.IsTrue(m.MoorAt(new Vector2Int(10, 10), out why), "open ground is still fine: " + why);
+        }
+
+        [Test]
+        public void ATerrainChangeIsSeenByTheMainGroundCheck()
+        {
+            var w = NewWorld();
+            Assert.IsTrue(w.grid.OnMainGround(new Vector2Int(24, 24)));
+            SealedPocket(w, 20, 20);
+            Assert.IsFalse(w.grid.OnMainGround(new Vector2Int(24, 24)), "recomputed after the rock went in");
+            w.grid.SetRect(23, 20, 1, 1, 0);   // a gap in the ring
+            Assert.IsTrue(w.grid.OnMainGround(new Vector2Int(24, 24)), "and again after it opened");
+            w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(30, 30), true);
+            Assert.IsTrue(w.grid.OnMainGround(new Vector2Int(31, 31)), "structures don't cut the ground: they can be destroyed");
+        }
+
         [Test]
         public void AHulkSentToTheMapEdgeStopsWhereMeleeCanReachIt()
         {

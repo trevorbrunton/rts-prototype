@@ -16,6 +16,7 @@ namespace RTS
         float gateLeft;
         Building gateTo;          // the anchor it comes out of
         Building gateFrom;        // the anchor it went in by
+        GameObject ownerDisc;     // the owner-colour disc under a model (hidden in the gate with the model)
 
         /// <summary>Inside a Gate Anchor on the way to the other one.</summary>
         public bool InGate => inGate;
@@ -92,6 +93,9 @@ namespace RTS
         void ShowInGate(bool on)
         {
             if (model != null) model.gameObject.SetActive(!on);
+            if (ownerDisc != null) ownerDisc.SetActive(!on);
+            // the cargo cube stays hidden while inside (Step doesn't update it then) and comes back with the next Step
+            if (on && carryVisual != null) carryVisual.SetActive(false);
             if (on && World.I != null && owner != World.I.local) SetVisible(false);
         }
 
