@@ -85,14 +85,20 @@ namespace RTS
         void Start()
         {
             Audio.Music("Menu");
-            PlaytestLog.Write("session_start", ("build", Application.version));
-            Application.quitting += () => PlaytestLog.Write("session_end");
+            // the playtest log's session_start waits for the first frame, after every Start (DevHooks turns the log off for test runs)
+            Application.quitting += () =>
+            {
+                if ((state == GameState.Playing || state == GameState.Paused) && World.I != null) PlaytestLog.Write("match_quit", MatchFields());
+                PlaytestLog.Write("session_end");
+            };
         }
+
+        bool sessionLogged;
 
         /// <summary>What the playtest log records about the running match.</summary>
         (string, string)[] MatchFields() => new[]
         {
-            ("scenario", scenario.ToString()), ("mission", mission != null ? mission.def.id : ""),
+            ("scenario", scenario.ToString()), ("mission", mission != null ? mission.def.id : ""), ("index", mission != null ? mission.index.ToString() : ""),
             ("difficulty", difficulty.ToString()), ("army", armySize.ToString()), ("faction", PlayerFaction != null ? PlayerFaction.id : ""),
             ("seconds", World.I != null ? Mathf.RoundToInt(World.I.elapsed).ToString() : "0"),
             ("objective", mission != null && mission.tracker.Current != null ? mission.tracker.Current.id : ""),
@@ -295,13 +301,15 @@ namespace RTS
             won = victory;
             var fields = new System.Collections.Generic.List<(string, string)>(MatchFields()) { ("result", victory ? "victory" : "defeat") };
             PlaytestLog.Write("match_end", fields.ToArray());
-            if (!victory && World.I != null && World.I.local != null)
+            if (!victory && World.I != null && World.I.local != null && World.I.local.isHuman)
             {
                 // one plain-language tip with every defeat: the biggest problem first
                 var me = World.I.local;
-                int workers = 0;
-                foreach (var u in World.I.units) if (u.owner == me && u.alive && u.IsWorker) workers++;
-                var tip = TipBook.ForDefeat(workers, me.ore, tips != null ? tips.supplyBlockedSeconds : 0f);
+                // the most workers the player had (they are usually dead by now); -1 where none can be trained
+                bool canTrainWorkers = false;
+                foreach (var b in World.I.buildings) if (b.owner == me && b.alive && b.def.trains.Contains(me.faction.worker)) { canTrainWorkers = true; break; }
+                int peak = canTrainWorkers && tips != null ? tips.peakWorkers : -1;
+                var tip = TipBook.ForDefeat(peak, me.ore, tips != null ? tips.supplyBlockedSeconds : 0f);
                 detail += "\n<color=#ffd15e>" + TipBook.Text(tip, me.faction.Building(me.faction.supply).name, me.faction.Building(me.faction.barracks).name) + "</color>";
             }
             endTitle = victory ? "Victory" : "Defeat";
@@ -328,6 +336,11 @@ namespace RTS
 
         void Update()
         {
+            if (!sessionLogged)
+            {
+                sessionLogged = true;
+                PlaytestLog.Write("session_start", ("build", Application.version), ("local", System.DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+            }
             if (state == GameState.Paused && Input.GetKeyDown(KeyCode.Escape)) { Resume(); return; }
             if (state != GameState.Playing || World.I == null) return;
             float dt = Time.deltaTime;

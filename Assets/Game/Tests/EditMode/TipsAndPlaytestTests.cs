@@ -38,31 +38,12 @@ namespace RTS.Tests
         [Test]
         public void TheDefeatTipNamesTheBiggestProblem()
         {
-            Assert.AreEqual(Tip.MoreWorkers, TipBook.ForDefeat(workers: 6, unspentOre: 100, supplyBlockedSeconds: 0));
-            Assert.AreEqual(Tip.SpendResources, TipBook.ForDefeat(workers: 18, unspentOre: 900, supplyBlockedSeconds: 0));
-            Assert.AreEqual(Tip.SupplyBlocked, TipBook.ForDefeat(workers: 18, unspentOre: 100, supplyBlockedSeconds: 60));
-            Assert.AreEqual(Tip.UsePause, TipBook.ForDefeat(workers: 18, unspentOre: 100, supplyBlockedSeconds: 0));
-        }
-
-        [Test]
-        public void ReturnDaysCountFromTheFirstLaunch()
-        {
-            var first = new DateTime(2026, 12, 1, 22, 0, 0);
-            var sessions = new List<DateTime> { first, new DateTime(2026, 12, 2, 9, 0, 0), new DateTime(2026, 12, 8, 20, 0, 0) };
-            var r = PlaytestStats.Returns(sessions);
-            Assert.IsTrue(r.day1, "played again the next calendar day");
-            Assert.IsTrue(r.day7, "played on day 7");
-            var once = PlaytestStats.Returns(new List<DateTime> { first, first.AddHours(1) });
-            Assert.IsFalse(once.day1); Assert.IsFalse(once.day7);
-        }
-
-        [Test]
-        public void Day7AllowsADayEitherSide()
-        {
-            var first = new DateTime(2026, 12, 1, 10, 0, 0);
-            Assert.IsTrue(PlaytestStats.Returns(new List<DateTime> { first, first.AddDays(6) }).day7);
-            Assert.IsTrue(PlaytestStats.Returns(new List<DateTime> { first, first.AddDays(8) }).day7);
-            Assert.IsFalse(PlaytestStats.Returns(new List<DateTime> { first, first.AddDays(10) }).day7);
+            Assert.AreEqual(Tip.MoreWorkers, TipBook.ForDefeat(peakWorkers: 6, unspentOre: 100, supplyBlockedSeconds: 0));
+            Assert.AreEqual(Tip.SpendResources, TipBook.ForDefeat(peakWorkers: 18, unspentOre: 900, supplyBlockedSeconds: 0));
+            Assert.AreEqual(Tip.SupplyBlocked, TipBook.ForDefeat(peakWorkers: 18, unspentOre: 100, supplyBlockedSeconds: 60));
+            Assert.AreEqual(Tip.UsePause, TipBook.ForDefeat(peakWorkers: 18, unspentOre: 100, supplyBlockedSeconds: 0));
+            Assert.AreEqual(Tip.SpendResources, TipBook.ForDefeat(peakWorkers: -1, unspentOre: 900, supplyBlockedSeconds: 0), "no workers to train there: never the worker tip");
+            Assert.AreEqual(Tip.MoreWorkers, TipBook.ForDefeat(TipBook.WorkerTarget - 1, 0, 0), "the threshold is the number the tip names");
         }
 
         [Test]
@@ -73,6 +54,21 @@ namespace RTS.Tests
             StringAssert.Contains("\"event\":\"match_end\"", line);
             StringAssert.Contains("\"result\":\"defeat\"", line);
             Assert.IsFalse(line.Contains("\n"));
+        }
+
+        [Test]
+        public void LogLinesIgnoreTheCultureAndEscapeControlCharacters()
+        {
+            var keep = System.Threading.Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("th-TH");
+                string line = PlaytestLog.Line("e", new DateTime(2026, 12, 2, 8, 5, 9, DateTimeKind.Utc), ("note", "tab\there"), ("empty", null));
+                StringAssert.Contains("\"utc\":\"2026-12-02T08:05:09Z\"", line, "Gregorian, colons, whatever the culture");
+                StringAssert.Contains("tab\\u0009here", line);
+                Assert.IsFalse(line.Contains("\t"));
+            }
+            finally { System.Threading.Thread.CurrentThread.CurrentCulture = keep; }
         }
     }
 }

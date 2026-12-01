@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Playtest return report (docs/design/live-ops.md, section 5).
+"""Playtest return report (days are the tester's local calendar days, logged by the game) (docs/design/live-ops.md, section 5).
 
 Usage:  tools/playtest_report.py FOLDER       one playtest.jsonl per tester (any *.jsonl in FOLDER)
         tools/playtest_report.py --selftest   checks the maths on built-in examples
@@ -11,15 +11,20 @@ import collections, datetime, glob, json, os, sys
 
 
 def parse(lines):
+    """Events that parse as JSON objects with an event name and a readable UTC time; anything else is skipped."""
     events = []
     for line in lines:
         line = line.strip()
         if not line:
             continue
         try:
-            events.append(json.loads(line))
-        except json.JSONDecodeError:
+            e = json.loads(line)
+            if not isinstance(e, dict) or "event" not in e:
+                continue
+            when(e)
+        except (json.JSONDecodeError, ValueError, KeyError, TypeError):
             continue
+        events.append(e)
     return events
 
 
@@ -27,13 +32,24 @@ def when(e):
     return datetime.datetime.strptime(e["utc"], "%Y-%m-%dT%H:%M:%SZ")
 
 
+def day(e):
+    """The tester's own calendar day: the local date the game logged, else the UTC date."""
+    try:
+        return datetime.date.fromisoformat(e["local"])
+    except (KeyError, ValueError, TypeError):
+        return when(e).date()
+
+
 def returns(events):
-    starts = sorted(when(e) for e in events if e.get("event") == "session_start")
-    if not starts:
+    days = sorted(day(e) for e in events if e.get("event") == "session_start")
+    if not days:
         return False, False
-    first = starts[0].date()
-    days = {(s.date() - first).days for s in starts}
-    return 1 in days, any(6 <= d <= 8 for d in days)
+    offsets = {(d - days[0]).days for d in days}
+    return 1 in offsets, any(6 <= o <= 8 for o in offsets)
+
+
+def where_of(e):
+    return (e.get("mission") or e.get("scenario", "?")) + (" @ " + e["objective"] if e.get("objective") else "")
 
 
 def summarise(testers):
@@ -45,12 +61,26 @@ def summarise(testers):
         a, b = returns(events)
         d1 += a
         d7 += b
-        won = [e.get("mission") for e in events if e.get("event") == "match_end" and e.get("result") == "victory" and e.get("mission")]
-        reach[won[-1] if won else "(none)"] += 1
+        # furthest by campaign order (the logged index), not the last win: replays of early missions don't count down
+        won = [e for e in events if e.get("event") == "match_end" and e.get("result") == "victory" and e.get("mission")]
+        best = max(won, key=lambda e: int(e.get("index") or -1), default=None)
+        reach[best["mission"] if best else "(none)"] += 1
+        open_match = None
         for e in events:
-            if e.get("event") in ("match_quit",) or (e.get("event") == "match_end" and e.get("result") == "defeat"):
-                where = (e.get("mission") or e.get("scenario", "?")) + (" @ " + e["objective"] if e.get("objective") else "")
-                stops[(e["event"], where)] += 1
+            ev = e.get("event")
+            if ev == "match_start":
+                if open_match is not None:   # started another without ending this one: the app was closed or killed
+                    stops[("match_abandoned", where_of(open_match))] += 1
+                open_match = e
+            elif ev in ("match_end", "match_quit"):
+                open_match = None
+                if ev == "match_quit" or e.get("result") == "defeat":
+                    stops[(ev, where_of(e))] += 1
+            elif ev == "session_start" and open_match is not None:
+                stops[("match_abandoned", where_of(open_match))] += 1
+                open_match = None
+        if open_match is not None:
+            stops[("match_abandoned", where_of(open_match))] += 1
     return {"testers": n, "d1": d1, "d7": d7, "reach": reach, "stops": stops}
 
 
@@ -71,19 +101,26 @@ def selftest():
         d = {"event": event, "utc": utc}
         d.update(kw)
         return json.dumps(d)
-    a = parse([ev("session_start", "2026-12-01T22:00:00Z"), ev("session_start", "2026-12-02T09:00:00Z"),
-               ev("match_end", "2026-12-02T09:20:00Z", mission="landfall", result="victory"),
-               ev("session_start", "2026-12-08T20:00:00Z"),
-               ev("match_quit", "2026-12-08T20:10:00Z", mission="hold_the_line", objective="anchors")])
-    b = parse([ev("session_start", "2026-12-01T10:00:00Z"), ev("session_start", "2026-12-01T12:00:00Z"),
-               ev("match_end", "2026-12-01T12:10:00Z", mission="landfall", result="defeat", objective="bunkhouse"), "not json"])
+    a = parse([ev("session_start", "2026-12-01T22:00:00Z", local="2026-12-02"), ev("session_start", "2026-12-02T21:00:00Z", local="2026-12-03"),
+               ev("match_start", "2026-12-02T21:01:00Z", mission="first_light", index="2"),
+               ev("match_end", "2026-12-02T21:20:00Z", mission="first_light", index="2", result="victory"),
+               ev("match_end", "2026-12-02T21:40:00Z", mission="landfall", index="0", result="victory"),
+               ev("session_start", "2026-12-08T20:00:00Z", local="2026-12-09"),
+               ev("match_quit", "2026-12-08T20:10:00Z", mission="hold_the_line", objective="anchors"),
+               ev("match_start", "2026-12-08T20:20:00Z", mission="cold_salvage", objective="cast_off")])
+    # UTC days differ but the tester's local day is the same: not a day-1 return
+    b = parse([ev("session_start", "2026-12-01T10:00:00Z", local="2026-12-01"), ev("session_start", "2026-12-01T23:30:00Z", local="2026-12-01"),
+               ev("match_end", "2026-12-01T12:10:00Z", mission="landfall", result="defeat", objective="bunkhouse"),
+               "not json", "[1, 2]", '{"event": "x", "utc": "2026/12/01"}'])
+    assert len(b) == 3, b
     assert returns(a) == (True, True), returns(a)
     assert returns(b) == (False, False), returns(b)
     s = summarise({"a": a, "b": b})
     assert s["testers"] == 2 and s["d1"] == 1 and s["d7"] == 1, s
-    assert s["reach"]["landfall"] == 1 and s["reach"]["(none)"] == 1, s["reach"]
+    assert s["reach"]["first_light"] == 1 and s["reach"]["(none)"] == 1, s["reach"]
     assert s["stops"][("match_quit", "hold_the_line @ anchors")] == 1, s["stops"]
     assert s["stops"][("match_end", "landfall @ bunkhouse")] == 1, s["stops"]
+    assert s["stops"][("match_abandoned", "cold_salvage @ cast_off")] == 1, s["stops"]
     assert "D1 return: 1 (50%)" in report(s)
     print("playtest_report selftest: PASS")
 
