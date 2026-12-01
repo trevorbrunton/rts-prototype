@@ -33,14 +33,26 @@ namespace RTS
             if (body != null && !string.IsNullOrEmpty(clipPath)) TrySetupClips(clipPath);
         }
 
+        // idle, walk and attack clips per model path, looked up once per model rather than once per unit spawned
+        static readonly System.Collections.Generic.Dictionary<string, (AnimationClip, AnimationClip, AnimationClip)> clipCache =
+            new System.Collections.Generic.Dictionary<string, (AnimationClip, AnimationClip, AnimationClip)>();
+
+        static (AnimationClip idle, AnimationClip walk, AnimationClip attack) ClipsFor(string path)
+        {
+            if (clipCache.TryGetValue(path, out var c)) return c;
+            var clips = Resources.LoadAll<AnimationClip>(path);
+            c = clips == null || clips.Length == 0 ? (null, null, null)
+                : (Find(clips, "idle_gun", "idle"), Find(clips, "walk_gun", "walk", "run"), Find(clips, "shoot_small", "shoot", "punch", "bite_front", "attack", "weapon"));
+            clipCache[path] = c;
+            return c;
+        }
+
         void TrySetupClips(string path)
         {
-            var clips = Resources.LoadAll<AnimationClip>(path);
-            if (clips == null || clips.Length == 0) return;
+            var (idle, walk, attack) = ClipsFor(path);
+            if (idle == null && walk == null) return;
             var animator = body.GetComponentInChildren<Animator>();
             if (animator == null) animator = body.GetChild(0).gameObject.AddComponent<Animator>();
-            AnimationClip idle = Find(clips, "idle_gun", "idle"), walk = Find(clips, "walk_gun", "walk", "run"), attack = Find(clips, "shoot_small", "shoot", "punch", "bite_front", "attack", "weapon");
-            if (idle == null && walk == null) return;
             graph = PlayableGraph.Create("RTS model");
             graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
             mixer = AnimationMixerPlayable.Create(graph, 3);

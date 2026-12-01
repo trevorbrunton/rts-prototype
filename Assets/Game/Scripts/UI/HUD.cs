@@ -108,6 +108,8 @@ namespace RTS
             return c;
         }
 
+        CanvasScaler[] scalers;
+
         /// <summary>Pretend screen DPI for previewing phone scaling on a desktop window (0 = use the real one).</summary>
         public static float DebugDpi;
 
@@ -122,7 +124,8 @@ namespace RTS
             bool touch = GameManager.I != null && GameManager.I.touchMode;
             float dpi = DebugDpi > 0f ? DebugDpi : Screen.dpi;
             bool physical = touch && dpi > 0f && (Application.isMobilePlatform || DebugDpi > 0f);
-            foreach (var cs in new[] { scaler, worldScaler })
+            scalers ??= new[] { scaler, worldScaler };
+            foreach (var cs in scalers)
             {
                 if (physical)
                 {
@@ -289,14 +292,22 @@ namespace RTS
             return b;
         }
 
+        /// <summary>A volume slider that also follows changes made elsewhere (the menu and pause screens share the values).</summary>
+        static Slider VolumeSlider(Transform parent, string name, System.Func<float> get, UnityEngine.Events.UnityAction<float> set)
+        {
+            var s = UIKit.Slider(parent, name, name, get(), set);
+            Audio.VolumesChanged += () => { if (s != null && !Mathf.Approximately(s.value, get())) s.SetValueWithoutNotify(get()); };
+            return s;
+        }
+
         static void AudioSliders(Transform parent, Vector2 pos, float width)
         {
             float w = (width - 40f) / 3f;
-            var a = UIKit.Slider(parent, "Master", "Master", Audio.Master, v => Audio.Master = v);
+            var a = VolumeSlider(parent, "Master", () => Audio.Master, v => Audio.Master = v);
             ((RectTransform)a.transform.parent).Place(new Vector2(0, 1), new Vector2(w, 64), pos);
-            var m = UIKit.Slider(parent, "Music", "Music", Audio.MusicVol, v => Audio.MusicVol = v);
+            var m = VolumeSlider(parent, "Music", () => Audio.MusicVol, v => Audio.MusicVol = v);
             ((RectTransform)m.transform.parent).Place(new Vector2(0, 1), new Vector2(w, 64), pos + new Vector2(w + 20, 0));
-            var e = UIKit.Slider(parent, "Effects", "Effects", Audio.EffectsVol, v => Audio.EffectsVol = v);
+            var e = VolumeSlider(parent, "Effects", () => Audio.EffectsVol, v => Audio.EffectsVol = v);
             ((RectTransform)e.transform.parent).Place(new Vector2(0, 1), new Vector2(w, 64), pos + new Vector2(2 * (w + 20), 0));
         }
 
@@ -335,17 +346,23 @@ namespace RTS
             help.SetActive(false);
         }
 
+        static string helpTouch, helpDesk;
+
         static string HelpText(bool touch)
         {
+            if (touch && helpTouch != null) return helpTouch;
+            if (!touch && helpDesk != null) return helpDesk;
             string common = "<b>Goal:</b> workers gather ore (blue crystals) and flux (green vents). Spend them on structures and units. Every unit uses supply, so build supply structures as you grow.\n\n";
             string desk = "<b>Mouse and keyboard</b>\nLeft-click select, drag to box-select, double-click or Ctrl-click to select all of a type on screen, Shift to add.\nRight-click to move, attack, gather, build or set a rally point.\nA attack-move, S stop, H hold. Q W E R T: build or train (shown on buttons). C cancel.\nCtrl+1-5 set group, 1-5 select group (twice to jump). F1 idle worker, F2 whole army, Space last alert, Backspace home.\nArrow keys, screen edges or middle-drag to pan; mouse wheel to zoom. Esc pause.";
             string tch = "<b>Touch</b>\nTap a unit to select it; double-tap or long-press for all of that type on screen.\nWith units selected, tap the ground to move, an enemy to attack, a crystal to gather.\nLong-press the ground to attack-move. Drag to pan, pinch to zoom.\nBox button: the next drag selects an area. Set + a number saves a group; a number recalls it.\nWhen placing a structure, drag the outline and lift your finger to build.";
-            return common + (touch ? tch + "\n\n" + desk : desk + "\n\n" + tch);
+            string text = common + (touch ? tch + "\n\n" + desk : desk + "\n\n" + tch);
+            if (touch) helpTouch = text; else helpDesk = text;
+            return text;
         }
 
         void LateUpdate()
         {
-            if (help.activeSelf && GameManager.I != null) helpText.text = HelpText(GameManager.I.touchMode);
+            if (help.activeSelf && GameManager.I != null) { var t = HelpText(GameManager.I.touchMode); if (!ReferenceEquals(helpText.text, t)) helpText.text = t; }
         }
 
         // ---------- In-game HUD ----------
@@ -452,7 +469,7 @@ namespace RTS
             for (int i = 0; i < 8; i++)
             {
                 int k = i;
-                var b = UIKit.Button(cardPanel, "Slot " + i, "", () => PressCard(k), 22, true);
+                var b = UIKit.Button(cardPanel, "Slot " + i, "", () => PressCard(k), 22, true, false);   // CommandCard.Press plays the sound
                 b.Rt.Place(new Vector2(0, 1), new Vector2(CardW, CardH), new Vector2(10 + (i % 4) * (CardW + CardGap), -10 - (i / 4) * (CardH + CardGap)));
                 b.label.alignment = TextAnchor.LowerCenter;
                 b.label.rectTransform.Stretch(4, 4, 4, 26);
@@ -474,6 +491,18 @@ namespace RTS
             tooltipPanel.Place(new Vector2(1, 0), new Vector2(cw + 20, 92), new Vector2(-12, 12 + ch + 20 + 8));
             tooltipText = UIKit.Label(tooltipPanel, "Text", "", 22, UIKit.Text, TextAnchor.MiddleLeft);
             tooltipText.rectTransform.Stretch(18, 18, 6, 6);
+        }
+
+        int cardSig;
+        float cardTimer;
+
+        static int CardSignature(InputController input)
+        {
+            var w = World.I;
+            int h = w.selection.Count * 31 + (int)input.mode * 7 + (input.placingDef != null ? input.placingDef.GetHashCode() : 0);
+            for (int i = 0; i < w.selection.Count && i < 4; i++) h = h * 17 + w.selection[i].GetHashCode();
+            h = h * 13 + Mathf.FloorToInt(w.local.ore) * 3 + Mathf.FloorToInt(w.local.flux) + w.local.supplyUsed * 101 + w.local.SupplyLimit * 7;
+            return h;
         }
 
         void PressCard(int i)
@@ -641,6 +670,7 @@ namespace RTS
             int W = w.width, H = w.height;
             if (minimap == null || minimap.width != W || minimap.height != H)
             {
+                if (minimap != null) Destroy(minimap);
                 minimap = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
                 minimapPixels = new Color32[W * H];
             }
@@ -700,10 +730,10 @@ namespace RTS
         RectTransform topBar, slimBar;
         UIKit.Btn hideBtn, slimArmy, slimIdle;
 
-        /// <summary>Folded: the selection panel, command card and quick buttons give way to one slim bar. Remembered between sessions.</summary>
         /// <summary>For automated screenshots: fold or unfold the touch HUD.</summary>
         public static void SetFolded(bool v) { FoldPref = v; if (I != null) I.peekSuppressedCount = -1; }
 
+        /// <summary>Folded: the selection panel, command card and quick buttons give way to one slim bar. Remembered between sessions.</summary>
         static bool FoldPref
         {
             get => PlayerPrefs.GetInt("hud_folded", 0) == 1;
@@ -750,7 +780,8 @@ namespace RTS
             SetActive(armyBtn.bg.gameObject, full);
             SetActive(idleBtn.bg.gameObject, full);
             foreach (var b in groupBtns) SetActive(b.bg.gameObject, full);
-            foreach (var b in new[] { setBtn, boxBtn, clearBtn, baseBtn }) SetActive(b.bg.gameObject, full && touch);
+            touchOnlyBtns ??= new[] { setBtn, boxBtn, clearBtn, baseBtn };
+            foreach (var b in touchOnlyBtns) SetActive(b.bg.gameObject, full && touch);
             if (!full) { SetActive(hintPanel.gameObject, false); SetActive(tooltipPanel.gameObject, false); }
             SetActive(slimBar.gameObject, folded);
             SetActive(hideBtn.bg.gameObject, touch && !folded);
@@ -758,6 +789,8 @@ namespace RTS
             slimIdle.SetOn(idle > 0);
             if (compact) topBar.offsetMax = new Vector2(-(12 + 150 + 12 + (touch ? 158 : 0)), -10);
         }
+
+        UIKit.Btn[] touchOnlyBtns;
 
         void RefreshGame(GameManager gm)
         {
@@ -811,7 +844,10 @@ namespace RTS
 
         void RefreshCommandCard(InputController input, bool touch)
         {
-            cardData = CommandCard.Build();
+            // rebuild the buttons only when the selection, mode or resources change, or every quarter second for cooldowns and queues
+            int sig = CardSignature(input);
+            cardTimer -= Time.unscaledDeltaTime;
+            if (sig != cardSig || cardTimer <= 0f) { cardData = CommandCard.Build(); cardSig = sig; cardTimer = 0.25f; }
             var me = World.I.local;
             for (int i = 0; i < 8; i++)
             {
@@ -1082,7 +1118,7 @@ namespace RTS
             foreach (var (name, get, set) in new (string, System.Func<float>, UnityEngine.Events.UnityAction<float>)[]
                      { ("Master", () => Audio.Master, v => Audio.Master = v), ("Music", () => Audio.MusicVol, v => Audio.MusicVol = v), ("Effects", () => Audio.EffectsVol, v => Audio.EffectsVol = v) })
             {
-                var s = UIKit.Slider(p, name, name, get(), set);
+                var s = VolumeSlider(p, name, get, set);
                 ((RectTransform)s.transform.parent).Place(new Vector2(0, 1), new Vector2(w, 60), new Vector2(40, y));
                 y -= 64;
             }
@@ -1096,7 +1132,8 @@ namespace RTS
             pauseTouchBtn.SetText("Touch controls: " + (gm.touchMode ? "on" : "off"));
             pauseTouchBtn.SetOn(gm.touchMode);
             pauseGfxBtn.SetText(GraphicsLabel());
-            pauseHelp.text = HelpText(gm.touchMode);
+            var ht = HelpText(gm.touchMode);
+            if (!ReferenceEquals(pauseHelp.text, ht)) pauseHelp.text = ht;
         }
 
         // ---------- End ----------

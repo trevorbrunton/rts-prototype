@@ -100,23 +100,24 @@ namespace RTS
             // faint grid every 8 units helps judge distance
             var lineColor = Visuals.Unlit(new Color(0f, 0f, 0f, 0.12f));
             for (int x = 8; x < w.width; x += 8)
-                Visuals.Prim(PrimitiveType.Cube, World.Root, new Vector3(x, 0.005f, w.height * 0.5f), new Vector3(0.06f, 0.01f, w.height), lineColor, false);
+                Visuals.Prim(PrimitiveType.Cube, Scenery, new Vector3(x, 0.005f, w.height * 0.5f), new Vector3(0.06f, 0.01f, w.height), lineColor, false);
             for (int z = 8; z < w.height; z += 8)
-                Visuals.Prim(PrimitiveType.Cube, World.Root, new Vector3(w.width * 0.5f, 0.005f, z), new Vector3(w.width, 0.01f, 0.06f), lineColor, false);
+                Visuals.Prim(PrimitiveType.Cube, Scenery, new Vector3(w.width * 0.5f, 0.005f, z), new Vector3(w.width, 0.01f, 0.06f), lineColor, false);
         }
 
-        /// <summary>A tiled ground texture: the theme's texture when present, otherwise generated noise.</summary>
+        // one ground material per colour and map size, kept for the whole session (restarts reuse it, nothing leaks)
+        static readonly Dictionary<(Color, int, int), Material> groundMats = new Dictionary<(Color, int, int), Material>();
+
+        /// <summary>A tiled ground material from generated noise, cached so restarting a match doesn't create new GPU textures.</summary>
         static Material GroundMaterial(Color c, World w)
         {
-            var m = new Material(Visuals.Lit(Color.white));
-            var tex = Art.Texture(Theme.GroundTexture);
-            float tile = 6f;
-            if (tex == null) { tex = NoiseTexture(c); tile = 10f; }
-            else m.color = Color.Lerp(Color.white, c * 3f, 0.25f);
-            tex.wrapMode = TextureWrapMode.Repeat;
-            m.mainTexture = tex;
+            if (groundMats.TryGetValue((c, w.width, w.height), out var m) && m != null) return m;
+            const float tile = 10f;
+            var tex = NoiseTexture(c);
+            m = new Material(Visuals.Lit(Color.white)) { name = "Ground", mainTexture = tex };
             if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
             m.mainTextureScale = new Vector2(w.width / tile, w.height / tile);
+            groundMats[(c, w.width, w.height)] = m;
             return m;
         }
 
@@ -147,6 +148,20 @@ namespace RTS
             return t;
         }
 
+        /// <summary>Static map dressing (rocks, decor, grid lines) lives under one object so it can be batched.</summary>
+        static Transform Scenery
+        {
+            get
+            {
+                var t = World.Root.Find("Scenery");
+                if (t == null) { t = new GameObject("Scenery").transform; t.SetParent(World.Root, false); }
+                return t;
+            }
+        }
+
+        /// <summary>Combines the static scenery into a few big batches once the map is built.</summary>
+        public static void BatchScenery() => StaticBatchingUtility.Combine(Scenery.gameObject);
+
         /// <summary>Scatters small decorative props on open ground. Purely visual; pathing is unaffected.</summary>
         public static void Decorate(World w)
         {
@@ -157,12 +172,11 @@ namespace RTS
                 var cell = new Vector2Int(rng.Next(2, w.width - 2), rng.Next(2, w.height - 2));
                 if (w.grid.IsBlocked(cell)) continue;
                 var go = new GameObject("Decor");
-                go.transform.SetParent(World.Root, false);
+                go.transform.SetParent(Scenery, false);
                 go.transform.position = MapGrid.CellCenter(cell) + new Vector3((float)rng.NextDouble() - 0.5f, 0, (float)rng.NextDouble() - 0.5f);
                 float sz = 0.4f + (float)rng.NextDouble() * 0.5f;
-                var m = Art.Spawn(Theme.Decor[rng.Next(Theme.Decor.Length)], go.transform, new Vector2(sz, sz), sz, (float)rng.NextDouble() * 360f, null);
+                var m = Art.Spawn(Theme.Decor[rng.Next(Theme.Decor.Length)], go.transform, new Vector2(sz, sz), sz, (float)rng.NextDouble() * 360f, null, 1f, false);
                 if (m == null) { Object.Destroy(go); return; }
-                foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
         }
 
@@ -173,7 +187,7 @@ namespace RTS
             if (Theme.RockModels.Length > 0 && Art.Prefab(Theme.RockModels[0]) != null)
             {
                 var holder = new GameObject("Rock").transform;
-                holder.SetParent(World.Root, false);
+                holder.SetParent(Scenery, false);
                 var rng = new System.Random(r.x * 7919 + r.y * 104729 + r.width);
                 // fill the blocked rectangle with rock models about two cells across, overlapping a little
                 for (float x = r.x + 1f; x < r.xMax; x += 1.6f)
@@ -183,11 +197,11 @@ namespace RTS
                         spot.SetParent(holder, false);
                         spot.position = new Vector3(Mathf.Min(x, r.xMax - 1f), 0f, Mathf.Min(z, r.yMax - 1f));
                         float sz = 2.2f + (float)rng.NextDouble() * 0.8f;
-                        Art.Spawn(Theme.RockModels[rng.Next(Theme.RockModels.Length)], spot, new Vector2(sz, sz), hgt * (0.8f + (float)rng.NextDouble() * 0.4f), (float)rng.NextDouble() * 360f, null);
+                        Art.Spawn(Theme.RockModels[rng.Next(Theme.RockModels.Length)], spot, new Vector2(sz, sz), hgt * (0.8f + (float)rng.NextDouble() * 0.4f), (float)rng.NextDouble() * 360f, null, 1f, false);
                     }
                 return;
             }
-            var go = Visuals.Prim(PrimitiveType.Cube, World.Root, new Vector3(r.x + r.width * 0.5f, hgt * 0.5f, r.y + r.height * 0.5f), new Vector3(r.width, hgt, r.height), Visuals.Lit(new Color(0.42f, 0.38f, 0.34f)), false);
+            var go = Visuals.Prim(PrimitiveType.Cube, Scenery, new Vector3(r.x + r.width * 0.5f, hgt * 0.5f, r.y + r.height * 0.5f), new Vector3(r.width, hgt, r.height), Visuals.Lit(new Color(0.42f, 0.38f, 0.34f)), false);
             go.name = "Rock";
         }
 

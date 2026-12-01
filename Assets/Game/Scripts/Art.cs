@@ -40,7 +40,7 @@ namespace RTS
         /// footprint fits 'footprint' (x/z) and its height does not exceed 'maxHeight'. The model sits on y = 0.
         /// Returns the holder transform, or null when the model is missing.
         /// </summary>
-        public static Transform Spawn(string path, Transform parent, Vector2 footprint, float maxHeight, float yaw, Color? tint, float accentMix = 1f)
+        public static Transform Spawn(string path, Transform parent, Vector2 footprint, float maxHeight, float yaw, Color? tint, float accentMix = 1f, bool castShadows = true)
         {
             var prefab = Prefab(path);
             if (prefab == null) return null;
@@ -64,7 +64,7 @@ namespace RTS
             string dir = path.Contains("/") ? path.Substring(0, path.LastIndexOf('/')) : "";
             foreach (var r in rends)
             {
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                r.shadowCastingMode = castShadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = true;
                 var mats = r.sharedMaterials;
                 bool changed = false;
@@ -93,7 +93,7 @@ namespace RTS
         {
             if (tex == null) return src;
             if (textured.TryGetValue(src, out var m) && m != null) return m;
-            m = new Material(src) { name = src.name, mainTexture = tex, color = Color.white };
+            m = new Material(src) { name = src.name, mainTexture = tex, color = Color.white, enableInstancing = true };
             textured[src] = m;
             return m;
         }
@@ -120,7 +120,7 @@ namespace RTS
         public static Material Tinted(Material src, Color c)
         {
             if (tinted.TryGetValue((src, c), out var m) && m != null) return m;
-            m = new Material(src) { name = src.name + " (team)" };
+            m = new Material(src) { name = src.name + " (team)", enableInstancing = true };
             // accent parts take the owner colour outright (a multiply would muddy it against orange or red trim)
             if (m.HasProperty("_Color")) m.SetColor("_Color", c);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
@@ -155,15 +155,18 @@ namespace RTS
             bc.size = size; bc.center = center;
         }
 
-        /// <summary>Finds a child whose name contains any of the given words (case-insensitive).</summary>
+        /// <summary>Finds a child whose name is, or failing that contains, one of the given words (case-insensitive).
+        /// Exact names win over partial matches, and the instantiated model root itself (named "...(Clone)") is skipped,
+        /// so a model called "turret_double" doesn't match "turret" before its real "turret" child does.</summary>
         public static Transform FindChild(Transform root, params string[] words)
         {
-            foreach (var t in root.GetComponentsInChildren<Transform>(true))
-            {
-                if (t == root) continue;
-                var n = t.name.ToLowerInvariant();
-                foreach (var w in words) if (n.Contains(w)) return t;
-            }
+            var all = root.GetComponentsInChildren<Transform>(true);
+            foreach (var w in words)
+                foreach (var t in all)
+                    if (t != root && !t.name.EndsWith("(Clone)") && t.name.ToLowerInvariant() == w) return t;
+            foreach (var w in words)
+                foreach (var t in all)
+                    if (t != root && !t.name.EndsWith("(Clone)") && t.name.ToLowerInvariant().Contains(w)) return t;
             return null;
         }
     }
