@@ -349,6 +349,16 @@ namespace RTS.Tests
             BuildOrderPool.Apply(shared, System.Array.IndexOf(BuildOrderPool.Names, "turtle"));
             TuningOverrides.ApplyToProfile(shared, 0, t, TuningScope.Slot);
             Assert.AreEqual(90f, shared.firstAttackTime); Assert.IsTrue(shared.harass);
+
+            // seatN.* is one seat's change in the shared position (AI head-to-head screens: tested as it will be accepted)
+            var s = TuningOverrides.Parse("seat1.firstAttackTime=150");
+            Assert.DoesNotThrow(() => TuningOverrides.Validate(s));
+            var p1 = AIProfile.For(Difficulty.Normal); TuningOverrides.ApplyToProfile(p1, 1, s, TuningScope.Shared);
+            var p0 = AIProfile.For(Difficulty.Normal); TuningOverrides.ApplyToProfile(p0, 0, s, TuningScope.Shared);
+            var late = AIProfile.For(Difficulty.Normal); TuningOverrides.ApplyToProfile(late, 1, s, TuningScope.Slot);
+            Assert.AreEqual(150f, p1.firstAttackTime);
+            Assert.AreEqual(AIProfile.For(Difficulty.Normal).firstAttackTime, p0.firstAttackTime);
+            Assert.AreEqual(AIProfile.For(Difficulty.Normal).firstAttackTime, late.firstAttackTime);
         }
 
         [Test]

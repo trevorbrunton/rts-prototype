@@ -45,7 +45,7 @@ Presets: `eval` is map, starts, resources, noise, builds and personality (the ga
 
 ## Tuning overrides
 
-`-rts-tuning FILE` (and `TUNING=` for `tools/selfplay.sh`): one change per line, `key = value` or `key *= factor`. Keys: `drift.salvageShare`, `drift.deckhand.hp`, `seamkin.purl.ability.cooldown`, `ai.normal.attackPowerRatio` (or `ai.all.`), `slot0.firstAttackTime` (one seat only). Unknown keys stop the run with `RTS aitest error:`; they are never ignored. `-rts-tuning-catalog FILE` writes every key with its value and type.
+`-rts-tuning FILE` (and `TUNING=` for `tools/selfplay.sh`): one change per line, `key = value` or `key *= factor`. Keys: `drift.salvageShare`, `drift.deckhand.hp`, `seamkin.purl.ability.cooldown`, `ai.normal.attackPowerRatio` (or `ai.all.`), `slot0.firstAttackTime` (one seat only, applied after the sampled opening and personality: exploit builds), `seat0.firstAttackTime` (one seat only, in the shared position: AI tweaks screened head to head exactly as they would be accepted). Unknown keys stop the run with `RTS aitest error:`; they are never ignored. `-rts-tuning-catalog FILE` writes every key with its value and type.
 
 ## Providers
 

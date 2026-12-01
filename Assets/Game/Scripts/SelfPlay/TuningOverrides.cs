@@ -4,6 +4,9 @@ using System.Reflection;
 
 namespace RTS
 {
+    /// <summary>Which profile lines ApplyToProfile takes: ai.* and seatN.* (Shared), slotN.* (Slot) or all, in file order.</summary>
+    public enum TuningScope { All, Shared, Slot }
+
     /// <summary>
     /// Balance and AI tweaks given at run time (-rts-tuning FILE), so a tuning round can try many changes on one build.
     /// One override per line, "key = value" to set or "key *= factor" to scale; '#' starts a comment. Keys:
@@ -11,13 +14,13 @@ namespace RTS
     ///   faction.unit.field             a unit or structure number, e.g. drift.deckhand.hp, compact.redoubt.range
     ///   faction.unit.ability.field     a unit's ability number, e.g. seamkin.purl.ability.cooldown
     ///   ai.easy|normal|hard|all.field  a computer player's profile (AIProfile), e.g. ai.normal.attackPowerRatio
-    ///   slot0.field, slot1.field       the profile of one self-play slot only (exploit builds)
+    ///   slot0.field, slot1.field       one self-play seat only, applied last, after the sampled opening and
+    ///                                  personality, so it plays as written (exploit builds)
+    ///   seat0.field, seat1.field       one seat only, in the shared position with ai.* (AI tweaks screened head to head,
+    ///                                  tested exactly as they would be accepted)
     /// Only numbers and switches (0/1) can be changed. Unknown keys are refused, never ignored.
     /// Accepted tweaks are written back into Defs.cs and AIProfile.cs by hand; this is for trying them.
     /// </summary>
-    /// <summary>Which profile lines ApplyToProfile takes: ai.* (Shared), slotN.* (Slot) or both, in file order (All).</summary>
-    public enum TuningScope { All, Shared, Slot }
-
     public static class TuningOverrides
     {
         public struct Override
@@ -51,7 +54,7 @@ namespace RTS
             return list;
         }
 
-        static bool IsProfileKey(string key) => key.StartsWith("ai.") || key.StartsWith("slot0.") || key.StartsWith("slot1.");
+        static bool IsProfileKey(string key) => key.StartsWith("ai.") || key.StartsWith("slot0.") || key.StartsWith("slot1.") || key.StartsWith("seat0.") || key.StartsWith("seat1.");
 
         /// <summary>Changes the shared faction definitions. Profile keys are left for ApplyToProfile.</summary>
         public static DefUndo ApplyToDefs(List<Override> list)
@@ -73,12 +76,13 @@ namespace RTS
         /// <summary>Changes one computer player's profile: ai.&lt;its difficulty&gt;, ai.all and slot&lt;n&gt; keys, in file order.</summary>
         public static void ApplyToProfile(AIProfile p, int slot, List<Override> list, TuningScope scope = TuningScope.All)
         {
-            string diff = "ai." + p.difficulty.ToString().ToLowerInvariant() + ".", slotKey = "slot" + slot + ".";
+            string diff = "ai." + p.difficulty.ToString().ToLowerInvariant() + ".", slotKey = "slot" + slot + ".", seatKey = "seat" + slot + ".";
             foreach (var o in list)
             {
                 bool shared = scope != TuningScope.Slot, slotted = scope != TuningScope.Shared;
                 string field = shared && o.key.StartsWith(diff) ? o.key.Substring(diff.Length)
                              : shared && o.key.StartsWith("ai.all.") ? o.key.Substring(7)
+                             : shared && o.key.StartsWith(seatKey) ? o.key.Substring(seatKey.Length)
                              : slotted && o.key.StartsWith(slotKey) ? o.key.Substring(slotKey.Length) : null;
                 if (field == null) continue;
                 Set(p, ProfileField(field, o.key), o, null);
@@ -95,7 +99,7 @@ namespace RTS
                     var parts = o.key.Split('.');
                     if (parts[0] == "ai" && (parts.Length != 3 || System.Array.IndexOf(new[] { "easy", "normal", "hard", "all" }, parts[1]) < 0))
                         throw new System.ArgumentException("tuning key " + o.key + ": use ai.easy|normal|hard|all.<field>");
-                    if (parts[0] != "ai" && parts.Length != 2) throw new System.ArgumentException("tuning key " + o.key + ": use slot0.<field> or slot1.<field>");
+                    if (parts[0] != "ai" && parts.Length != 2) throw new System.ArgumentException("tuning key " + o.key + ": use slot0|slot1|seat0|seat1.<field>");
                     CheckType(ProfileField(parts[parts.Length - 1], o.key), o);
                 }
                 else
