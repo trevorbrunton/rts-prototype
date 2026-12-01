@@ -5,6 +5,7 @@
 #  3. development macOS player build (must log "RTS build: Succeeded")
 #  4. headless smoke test of both scenarios and campaign mission 3 (20 s, 4x speed, staged battle, pause/resume): no exceptions, must finish
 #  5. phone-layout run: touch on, phone DPI and notch, Low tier, screenshots incl. the folded HUD: no exceptions
+#  5b. campaign screens at 1280x720 touch with a notch: screenshots, every element inside the safe area
 #  6. short stress run (50 a side): no exceptions, must finish
 #  6b. ability and research test (-rts-abilitytest): every check must pass
 #  6c. campaign test (each mission scripted to victory, unlocks) and save test (save, clear, load, compare)
@@ -77,6 +78,9 @@ done
 
 echo "== phone layout (touch, iPhone 15 DPI and notch, Low tier)"
 run_player phone "RTS screenshot: .*6-folded" -screen-fullscreen 0 -screen-width 1278 -screen-height 590 -rts-start skirmish -rts-touch on -rts-dpi 230 -rts-safe 88,88,0,32 -rts-quality low -rts-shots "$OUT/phone-shots"
+
+echo "== campaign screens on a 16:9 touch screen with a notch (no DPI: the 1280-wide touch layout)"
+run_player campaignshots "RTS campaign shots: PASS" -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -rts-touch on -rts-safe 88,88,0,32 -rts-campaignshots "$OUT/campaign-shots"
 
 echo "== short stress run (50 a side)"
 run_player stress "RTS stress test" -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -rts-stress 50

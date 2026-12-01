@@ -471,6 +471,16 @@ namespace RTS
                     yield return new WaitForSeconds(a.duration + 0.3f);
                     Expect(t.EdgeDistance(u.Pos) - u.radius < 1.5f, tag + ": landed next to the target");
                     Expect(t.hp < hp0, tag + ": target hurt");
+                    // a target that gets away mid-leap isn't hit: the pounce lands where it was
+                    var u2 = TestUnit(def, p, c + new Vector3(-8f, 0f, 6f));
+                    var t2 = TestUnit(enemyHeavy, other, u2.Pos + new Vector3(a.range - 1f, 0f, 0f));
+                    t2.HoldPosition();
+                    float hp2 = t2.hp;
+                    Expect(u2.TryUseAbility(t2, out why) && u2.Leaping, tag + ": second pouncer leaps (" + why + ")");
+                    t2.transform.position += new Vector3(0f, 0f, 6f);
+                    yield return new WaitForSeconds(a.duration + 0.05f);
+                    Expect(!u2.Leaping, tag + ": second leap finished");
+                    Expect(Mathf.Approximately(t2.hp, hp2), tag + ": a target that moved away isn't hurt by the landing (" + hp2 + " -> " + t2.hp + ")");
                     break;
                 }
                 case AbilityKind.Stomp:

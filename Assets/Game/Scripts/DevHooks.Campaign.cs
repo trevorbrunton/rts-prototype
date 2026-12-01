@@ -83,12 +83,22 @@ namespace RTS
 
         // ---------- driving each mission ----------
 
-        /// <summary>Meets every Landfall condition at once; the tracker then completes them in order.</summary>
-        static void DriveLandfall()
+        /// <summary>
+        /// Meets every Landfall condition at once; the tracker then completes them in order. First checks that a soldier
+        /// standing on the survey marker doesn't count: the objective asks for a Rigger.
+        /// </summary>
+        IEnumerator DriveLandfall()
         {
             var w = World.I; var me = w.local; var f = me.faction;
             var riggers = w.units.FindAll(u => u.owner == me && u.IsWorker);
             InputController.I.Select(riggers[0]);
+            var soldier = w.SpawnUnit(f.Unit("trooper"), me, Scenarios.LandfallBeacon);
+            soldier.HoldPosition();
+            yield return new WaitForSecondsRealtime(0.5f);
+            var m = GameManager.I.mission;
+            Check(m.tracker.StateOf("select") == ObjectiveState.Done, "Landfall: selecting a Rigger completes the first objective");
+            Check(m.tracker.StateOf("beacon") == ObjectiveState.Active, "Landfall: a Trooper on the survey marker doesn't complete the Rigger objective (" + m.tracker.StateOf("beacon") + ")");
+            soldier.Die();
             riggers[0].Stop();
             riggers[0].transform.position = Scenarios.LandfallBeacon;
             me.oreGathered += 100; me.fluxGathered += 20;
@@ -103,6 +113,12 @@ namespace RTS
             var group = InputController.I.groups[0];
             group.Clear();
             foreach (var u in w.units) if (u.owner == me && !u.IsWorker) group.Add(u);
+            // a turret back at the camp isn't "near the gate"
+            var homeTurret = PlaceNear(f.Building(f.turret), me, new Vector3(20, 0, 18));
+            yield return new WaitForSecondsRealtime(0.5f);
+            Check(gm.mission.tracker.StateOf("group") == ObjectiveState.Done, "Hold the Line: control group objective done");
+            Check(homeTurret != null && Unit.Dist2D(homeTurret.Center, Scenarios.HoldGate) > Scenarios.SentryRadius, "Hold the Line: test turret placed at the camp");
+            Check(gm.mission.tracker.StateOf("sentry") == ObjectiveState.Active, "Hold the Line: a turret at the camp doesn't complete the gate sentry objective (" + gm.mission.tracker.StateOf("sentry") + ")");
             PlaceNear(f.Building(f.turret), me, Scenarios.HoldGate + new Vector3(4, 0, 4));
             float until = Time.realtimeSinceStartup + 60f;
             while (!gm.waves.Finished && Time.realtimeSinceStartup < until)
@@ -159,7 +175,7 @@ namespace RTS
                 yield return new WaitForSecondsRealtime(0.5f);
                 Check(gm.mission != null && gm.mission.index == i, "mission " + (i + 1) + " director running");
                 Check(gm.SaveCurrentGame(out _) && SaveStore.HasSave, "mission " + (i + 1) + " saved mid-mission");
-                if (i == 0) DriveLandfall();
+                if (i == 0) yield return DriveLandfall();
                 else if (i == 1) yield return DriveHoldTheLine();
                 else yield return DriveFirstLight();
                 yield return WaitForEnd(30f);
@@ -187,17 +203,17 @@ namespace RTS
         struct Counts
         {
             public int units, buildings, resources, waveUnits, wave, explored, queued;
-            public float elapsed, ore, hp;
+            public float elapsed, ore, flux, hp;
             public string objectives, sample, upgrades;
         }
 
         static Counts Count()
         {
             var gm = GameManager.I; var w = World.I;
-            var c = new Counts { elapsed = w.elapsed, ore = w.local.ore, objectives = gm.mission != null ? ObjectiveStates(gm.mission) : "" };
+            var c = new Counts { elapsed = w.elapsed, ore = w.local.ore, flux = w.local.flux, objectives = gm.mission != null ? ObjectiveStates(gm.mission) : "" };
             // research in progress is refunded in the save, so count its cost as ore and flux in hand
             foreach (var b in w.buildings)
-                if (b.alive && b.Researching && b.owner == w.local) { UpgradeRules.Cost(b.research, b.ResearchLevel, out int ro, out _, out _); c.ore += ro; }
+                if (b.alive && b.Researching && b.owner == w.local) { UpgradeRules.Cost(b.research, b.ResearchLevel, out int ro, out int rf, out _); c.ore += ro; c.flux += rf; }
             var up = new System.Text.StringBuilder();
             foreach (var p in w.players) up.Append(p.id).Append(':').Append(p.WeaponLevel).Append('/').Append(p.ArmorLevel).Append(' ');
             c.upgrades = up.ToString();
@@ -239,6 +255,7 @@ namespace RTS
             Check(before.resources == after.resources, label + ": resource nodes " + before.resources + " vs " + after.resources);
             Check(Mathf.Abs(before.elapsed - after.elapsed) < 0.05f, label + ": game time " + before.elapsed + " vs " + after.elapsed);
             Check(Mathf.Abs(before.ore - after.ore) < 0.5f, label + ": ore " + before.ore + " vs " + after.ore);
+            Check(Mathf.Abs(before.flux - after.flux) < 0.5f, label + ": flux " + before.flux + " vs " + after.flux);
             Check(Mathf.Abs(before.hp - after.hp) < 1f, label + ": total hit points " + before.hp + " vs " + after.hp);
             Check(before.queued == after.queued, label + ": production queues " + before.queued + " vs " + after.queued);
             Check(before.upgrades == after.upgrades, label + ": upgrade levels " + before.upgrades + " vs " + after.upgrades);
@@ -283,11 +300,12 @@ namespace RTS
                 // a researched level (must survive) and a research in progress (refunded in the save)
                 w.local.upgradeLevel[(int)UpgradeType.Weapons] = 1;
                 var labCell = FreeCellNear(f.Building(f.researchAt), hq.Center + new Vector3(-8, 0, 6));
+                Check(labCell.HasValue, "skirmish: room for a research structure");
                 if (labCell.HasValue)
                 {
                     var lab = w.SpawnBuilding(f.Building(f.researchAt), w.local, labCell.Value, true);
                     w.local.ore += 300; w.local.flux += 300;
-                    if (!lab.TryResearch(UpgradeType.Armor, out var rwhy)) Debug.Log("RTS save test: could not start research: " + rwhy);
+                    Check(lab.TryResearch(UpgradeType.Armor, out var rwhy), "skirmish: research started so its refund is checked (" + rwhy + ")");
                 }
             });
             yield return SaveRoundTrip("holdout", () => { gm.scenario = ScenarioId.Holdout; gm.StartGame(); }, () => { gm.waves.nextWaveAt = World.I.elapsed; });
@@ -318,17 +336,26 @@ namespace RTS
 
         // ---------- screenshots ----------
 
+        void CheckFits(string screen)
+        {
+            var overflow = HUD.I.CampaignScreenOverflow();
+            Check(overflow == null, screen + " fits the safe area at " + Screen.width + "x" + Screen.height + ": " + overflow);
+        }
+
         IEnumerator CampaignShots(string dir)
         {
             var gm = GameManager.I;
+            failures = 0;
             Directory.CreateDirectory(dir);
             HUD.ShowCampaign();
             yield return new WaitForSecondsRealtime(1.5f);
             Shot(dir, "7-campaign");
+            CheckFits("mission select");
             yield return new WaitForSecondsRealtime(0.5f);
             HUD.ShowBriefing(0);
             yield return new WaitForSecondsRealtime(1f);
             Shot(dir, "8-briefing");
+            CheckFits("briefing");
             yield return new WaitForSecondsRealtime(0.5f);
             HUD.ShowMainMenu();
             gm.StartMission(0);
@@ -339,11 +366,13 @@ namespace RTS
             Shot(dir, "9-mission-hint");
             yield return new WaitForSecondsRealtime(0.5f);
             Time.timeScale = 4f;
-            DriveLandfall();
+            yield return DriveLandfall();
             yield return WaitForEnd(20f);
             yield return new WaitForSecondsRealtime(1f);
             Shot(dir, "10-debrief");
+            CheckFits("debrief");
             yield return new WaitForSecondsRealtime(1f);
+            Debug.Log(failures == 0 ? "RTS campaign shots: PASS" : "RTS campaign shots: FAIL (" + failures + " checks)");
         }
     }
 }

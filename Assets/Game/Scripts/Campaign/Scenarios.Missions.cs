@@ -9,6 +9,8 @@ namespace RTS
         public static readonly Vector3 LandfallGate = new Vector3(44, 0, 42);
         public static readonly Vector3 LandfallBeacon = new Vector3(36, 0, 33);
         public static readonly Vector3 HoldGate = new Vector3(36, 0, 36);
+        /// <summary>A Sentry Turret counts as "near the gate" (Hold the Line) when its centre is this close to it.</summary>
+        public const float SentryRadius = 12f;
         public static readonly Vector3 CoreCenter = new Vector3(55, 0, 55);
         public const float CoreRadius = 6f;
 

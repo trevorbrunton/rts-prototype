@@ -36,8 +36,8 @@ namespace RTS
     {
         /// <summary>Seconds between path re-plans while chasing a target (attacks and targeted abilities).</summary>
         public const float RepathInterval = 0.8f;
-        /// <summary>Dash paths are checked for blocked ground at this spacing.</summary>
-        public const float DashStep = 0.25f;
+        /// <summary>A Pounce strikes on landing only if the target's edge is at most this far from the pouncer's edge.</summary>
+        public const float PounceContact = 0.75f;
         /// <summary>A dash shorter than this is refused as "No room to dash".</summary>
         public const float MinDashDistance = 0.5f;
         public const string StopResearchHotkey = "V";
