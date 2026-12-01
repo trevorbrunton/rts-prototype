@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace RTS
 {
-    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered, salvaged; public int unitsBuilt, unitsLost, kills; public int[] upgrades; }
+    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered, salvaged, oreFromDebris; public int unitsBuilt, unitsLost, kills; public int[] upgrades; }
 
     [Serializable]
     public class UnitSave
@@ -22,6 +22,14 @@ namespace RTS
         public int nodeX = -1, nodeY = -1;     // gather node cell
         public int buildX = -1, buildY = -1;   // structure being built
         public bool wave;                       // part of a raider wave
+        /// <summary>Seconds left in the Seam (0: not phased) and where the unit re-emerges. Version 4.</summary>
+        public float phaseLeft, phaseX, phaseZ;
+        /// <summary>Where a phased unit went into the Seam, the far end of its way back to open ground. Version 4; saves
+        /// without it (hasPhaseFrom false) use where the unit is.</summary>
+        public bool hasPhaseFrom;
+        public float phaseFromX, phaseFromZ;
+        /// <summary>Seconds until its ability is ready again. Version 4; older saves load ready.</summary>
+        public float abilityCd;
         public bool paid;                       // trained, so it gives salvage (Entity.paid)
         public bool anchored, heldBeforeAnchor; // Anchor toggled on, and whether it was on Hold before (older saves: false)
     }
@@ -38,6 +46,8 @@ namespace RTS
         public float rallyX, rallyZ;
         public int rallyNodeX = -1, rallyNodeY = -1;
         public List<string> queue = new List<string>();
+        /// <summary>Ore a Sounding Post has already turned out of its debris pile (0 in saves from before the pile, which load full).</summary>
+        public float debrisUsed;
     }
 
     [Serializable] public class ResourceSave { public int type, cellX, cellY, amount; public bool seen; }
@@ -54,6 +64,8 @@ namespace RTS
         /// <summary>Campaign mission id (CampaignDefs), empty outside the campaign.</summary>
         public string missionId;
         public int factionIndex, difficulty;
+        /// <summary>The computer opponent's faction (index into Factions.All). Version 4; older saves get the other of the first two.</summary>
+        public int enemyFactionIndex = 1;
         public bool fog = true;
         public float elapsed;
         public string fogExplored;
@@ -68,7 +80,8 @@ namespace RTS
     public static class SaveCodec
     {
         /// <summary>Bump when the format changes in a way older code can't read. Saves of any other version are refused, not guessed at.</summary>
-        public const int CurrentVersion = 3;   // 2: mission, objectives and orders by name; 3: the Compact and the Drift ids (SaveMigration)
+        public const int CurrentVersion = 4;   // 2: mission, objectives and orders by name; 3: the Compact and the Drift ids (SaveMigration);
+                                               // 4: three factions (the enemy's faction is saved), phase and recharge state per unit
 
         public static string ToJson(SaveGame s) => JsonUtility.ToJson(s);
 
@@ -95,7 +108,10 @@ namespace RTS
             if (string.IsNullOrEmpty(s.scenario) || int.TryParse(s.scenario, out _) || !Enum.TryParse(s.scenario, false, out ScenarioId sc) || !Enum.IsDefined(typeof(ScenarioId), sc))
                 return "Unknown scenario \"" + s.scenario + "\" in the save.";
             if (sc == ScenarioId.Campaign && CampaignDefs.IndexOf(s.missionId) < 0) return "Unknown campaign mission \"" + s.missionId + "\" in the save.";
-            if (s.factionIndex < 0 || s.factionIndex > 1) return "Unknown faction in the save.";
+            // before version 4 there were two factions and the enemy was always the other one
+            int factions = s.version < 4 ? 2 : Factions.All.Length;
+            if (s.factionIndex < 0 || s.factionIndex >= factions) return "Unknown faction in the save.";
+            if (s.version >= 4 && (s.enemyFactionIndex < 0 || s.enemyFactionIndex >= factions)) return "Unknown enemy faction in the save.";
             if (float.IsNaN(s.elapsed) || float.IsInfinity(s.elapsed) || s.elapsed < 0f) return "The save's game time is invalid.";
             if (s.players == null || s.players.Count == 0) return "The save has no players.";
             s.units ??= new List<UnitSave>();
@@ -105,15 +121,23 @@ namespace RTS
             s.mission ??= new MissionSave();
             s.mission.objectives ??= new List<ObjectiveSave>();
             foreach (var u in s.units)
+            {
                 if (u == null || string.IsNullOrEmpty(u.def) || u.owner < 0 || u.owner >= s.players.Count) return "The save has a unit with a bad owner or type.";
+                if (!Finite(u.phaseLeft) || u.phaseLeft < 0f || !Finite(u.phaseX) || !Finite(u.phaseZ) || !Finite(u.abilityCd) || u.abilityCd < 0f
+                    || !Finite(u.phaseFromX) || !Finite(u.phaseFromZ))
+                    return "The save has a unit with a bad ability state.";
+            }
             foreach (var b in s.buildings)
             {
                 if (b == null || string.IsNullOrEmpty(b.def) || b.owner < 0 || b.owner >= s.players.Count) return "The save has a structure with a bad owner or type.";
+                if (!Finite(b.debrisUsed) || b.debrisUsed < 0f) return "The save has a structure with a bad debris pile.";
                 b.queue ??= new List<string>();
             }
             foreach (var r in s.resources) if (r == null || r.amount < 0) return "The save has a bad resource node.";
             return null;
         }
+
+        static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
     }
 
     /// <summary>
@@ -121,6 +145,8 @@ namespace RTS
     /// ids; version 3 renamed them for the Compact and the Drift. The faction is saved by index, which didn't change
     /// (0: Directorate, now the Compact; 1: Thornwild, now the Drift). Objective ids are mission data and stay as they were.
     /// An id not in the table is left alone, and the loader skips anything it doesn't know.
+    /// Version 4 added the Seamkin (faction 2), so the enemy's faction is saved; a version 2 or 3 save played the other
+    /// of the first two. Its units had no phase or recharge state saved, so they load out of the Seam and ready.
     /// </summary>
     public static class SaveMigration
     {
@@ -154,6 +180,12 @@ namespace RTS
                     for (int i = 0; i < b.queue.Count; i++) b.queue[i] = Map(b.queue[i]);
                 }
                 s.version = 3;
+            }
+            if (s.version == 3)
+            {
+                s.enemyFactionIndex = 1 - s.factionIndex;
+                foreach (var u in s.units) { u.phaseLeft = 0f; u.abilityCd = 0f; }
+                s.version = 4;
             }
         }
     }

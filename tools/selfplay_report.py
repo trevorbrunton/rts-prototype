@@ -76,6 +76,9 @@ def mix(side):
     return out
 
 
+FACTION_ORDER = ["compact", "drift", "seamkin"]   # menu order (Factions.All)
+
+
 def pct(a, b):
     return "-" if b == 0 else f"{100.0 * a / b:.0f}%"
 
@@ -110,11 +113,23 @@ def main():
         w(f"- Match length: median {st.median(lengths):.0f} s, range {min(lengths):.0f}-{max(lengths):.0f} s")
     w("")
 
-    # ---- win rates by pairing and faction
+    # factions in menu order, then any others the logs name
+    factions = [f for f in FACTION_ORDER if any(s[x]["faction"] == f for _, s, _ in matches for x in ("p0", "p1"))]
+    factions += sorted({s[x]["faction"] for _, s, _ in matches for x in ("p0", "p1")} - set(factions))
+
+    def wins_of(ms, faction):
+        """Wins for a faction in these matches, and the matches it played (a mirror match counts once, as a win)."""
+        won = sum(1 for h, s, _ in ms if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == faction)
+        played = sum(1 for _, s, _ in ms if faction in (s["p0"]["faction"], s["p1"]["faction"]))
+        return won, played
+
+    # ---- win rates by difficulty pairing and faction
     w("## Win rates")
     w("")
-    w("| Pairing (p0 vs p1) | Matches | p0 wins | p1 wins | Draws | Compact wins | Drift wins | Median length |")
-    w("|---|---|---|---|---|---|---|---|")
+    w("A faction's wins are out of the decided matches it played in that row.")
+    w("")
+    w("| Pairing (p0 vs p1) | Matches | p0 wins | p1 wins | Draws | " + " | ".join(f"{f.capitalize()} wins" for f in factions) + " | Median length |")
+    w("|---|---|---|---|---|" + "---|" * len(factions) + "---|")
     by_pair = defaultdict(list)
     for m in matches:
         h, s, _ = m
@@ -124,16 +139,50 @@ def main():
         p0w = sum(1 for h, _, _ in ms if h["winner"] == "p0")
         p1w = sum(1 for h, _, _ in ms if h["winner"] == "p1")
         dr = len(ms) - p0w - p1w
-        dw = sum(1 for h, s, _ in ms if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "compact")
-        tw = sum(1 for h, s, _ in ms if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "drift")
+        decided = [m for m in ms if m[0]["winner"] in ("p0", "p1")]
+        cells = []
+        for f in factions:
+            won, played = wins_of(decided, f)
+            cells.append(f"{won}/{played} ({pct(won, played)})")
         med = st.median([num(h["time"]) for h, _, _ in ms])
         w(f"| {pair[0]} vs {pair[1]} | {len(ms)} | {p0w} ({pct(p0w, len(ms))}) | {p1w} ({pct(p1w, len(ms))}) | {dr} | "
-          f"{dw} ({pct(dw, dw + tw)}) | {tw} ({pct(tw, dw + tw)}) | {med:.0f} s |")
+          + " | ".join(cells) + f" | {med:.0f} s |")
     w("")
-    mirror = [m for m in matches if m[1]["p0"]["difficulty"] == m[1]["p1"]["difficulty"]]
-    md = sum(1 for h, s, _ in mirror if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "compact")
-    mt = sum(1 for h, s, _ in mirror if h["winner"] in ("p0", "p1") and s[h["winner"]]["faction"] == "drift")
-    w(f"**Faction balance in mirror-difficulty matches:** Compact {md} wins, Drift {mt} wins ({pct(md, md + mt)} Compact).")
+
+    # ---- faction pairings
+    w("## Faction pairings")
+    w("")
+    w("Each pairing of two factions over all difficulty pairings, and over mirror difficulties only (the fair test of "
+      "faction balance). Win shares are of decided matches.")
+    w("")
+    w("| Factions | Matches | Wins | Draws | Mirror-difficulty matches | Mirror-difficulty wins |")
+    w("|---|---|---|---|---|---|")
+    by_factions = defaultdict(list)
+    for m in matches:
+        _, s, _ = m
+        a, b = s["p0"]["faction"], s["p1"]["faction"]
+        key = tuple(sorted((a, b), key=lambda f: factions.index(f)))
+        by_factions[key].append(m)
+    for key in sorted(by_factions, key=lambda k: (factions.index(k[0]), factions.index(k[1]))):
+        ms = by_factions[key]
+        mirror_ms = [m for m in ms if m[1]["p0"]["difficulty"] == m[1]["p1"]["difficulty"]]
+
+        def split(sub):
+            decided = [m for m in sub if m[0]["winner"] in ("p0", "p1")]
+            if key[0] == key[1]:
+                return f"{len(decided)} decided"
+            a, _ = wins_of(decided, key[0])
+            b, _ = wins_of(decided, key[1])
+            return f"{key[0].capitalize()} {a} ({pct(a, a + b)}), {key[1].capitalize()} {b} ({pct(b, a + b)})"
+        draws = sum(1 for h, _, _ in ms if h["winner"] not in ("p0", "p1"))
+        w(f"| {key[0]} vs {key[1]} | {len(ms)} | {split(ms)} | {draws} | {len(mirror_ms)} | {split(mirror_ms)} |")
+    w("")
+    mirror = [m for m in matches if m[1]["p0"]["difficulty"] == m[1]["p1"]["difficulty"] and m[0]["winner"] in ("p0", "p1")]
+    parts = []
+    for f in factions:
+        won, played = wins_of([m for m in mirror if m[1]["p0"]["faction"] != m[1]["p1"]["faction"]], f)
+        parts.append(f"{f.capitalize()} {won}/{played} ({pct(won, played)})")
+    w("**Faction balance in mirror-difficulty matches** (decided, faction mirrors left out): " + ", ".join(parts) + ".")
     # slot bias: in a mirror both sides play by the same rules, so p0 against p1 should be even
     def slot_split(ms):
         return (sum(1 for h, _, _ in ms if h["winner"] == "p0"), sum(1 for h, _, _ in ms if h["winner"] == "p1"))
@@ -144,13 +193,24 @@ def main():
             a, b = slot_split(ms)
             per_diff.append(f"{d} {a}-{b}")
     s0, s1 = slot_split(mirror)
-    p0_compact = sum(1 for _, s, _ in matches if s["p0"]["faction"] == "compact")
-    w(f"**p0 vs p1 by slot (mirror matches):** p0 {s0} wins, p1 {s1} wins ({pct(s0, s0 + s1)} p0; " + ", ".join(per_diff) + "). "
-      f"Slot 0 played the Compact in {p0_compact} of {n} matches.")
+    slot0 = ", ".join(f"{f.capitalize()} {sum(1 for _, s_, _ in matches if s_['p0']['faction'] == f)}" for f in factions)
+    w(f"**p0 vs p1 by slot (decided mirror-difficulty matches):** p0 {s0} wins, p1 {s1} wins ({pct(s0, s0 + s1)} p0; " + ", ".join(per_diff) + "). "
+      f"Slot 0 played: {slot0} (of {n} matches).")
+    # cross matches: compare the two sides' difficulty ranks in each match (either slot may hold the higher one)
+    rank = {"easy": 0, "normal": 1, "hard": 2}
     cross = [m for m in matches if m[1]["p0"]["difficulty"] != m[1]["p1"]["difficulty"]]
-    upsets = [m for m in cross if m[0]["winner"] == "p1"]
-    w(f"**Difficulty order in cross matches:** the higher difficulty (p0) won {len(cross) - len(upsets) - sum(1 for h,_,_ in cross if h['winner']=='draw')} of {len(cross)}; upsets: {len(upsets)}"
-      + ("" if not upsets else " (" + ", ".join(f"seed {h['seed']} {s['p0']['difficulty']} {s['p0']['faction']} lost to {s['p1']['difficulty']} {s['p1']['faction']}" for h, s, _ in upsets[:8]) + ")") + ".")
+
+    def higher(s):
+        return "p0" if rank.get(s["p0"]["difficulty"], -1) > rank.get(s["p1"]["difficulty"], -1) else "p1"
+    upsets = [m for m in cross if m[0]["winner"] in ("p0", "p1") and m[0]["winner"] != higher(m[1])]
+    cross_draws = sum(1 for h, _, _ in cross if h["winner"] not in ("p0", "p1"))
+
+    def upset_text(h, s):
+        lo = h["winner"]
+        hi = "p1" if lo == "p0" else "p0"
+        return f"seed {h['seed']} {s[hi]['difficulty']} {s[hi]['faction']} lost to {s[lo]['difficulty']} {s[lo]['faction']}"
+    w(f"**Difficulty order in cross matches:** the higher difficulty won {len(cross) - len(upsets) - cross_draws} of {len(cross)}; upsets: {len(upsets)}"
+      + ("" if not upsets else " (" + ", ".join(upset_text(h, s) for h, s, _ in upsets[:8]) + ")") + ".")
     w("")
 
     # ---- unit mixes of winners and losers
@@ -158,11 +218,12 @@ def main():
     w("")
     w("Average units trained per match (combat units and workers), winners vs losers, by faction.")
     w("")
-    for faction in ("compact", "drift"):
+    for faction in factions:
         tot = {"win": defaultdict(int), "lose": defaultdict(int)}
         cnt = {"win": 0, "lose": 0}
         research = {"win": [], "lose": []}
         salvage = {"win": [], "lose": []}
+        debris = {"win": [], "lose": []}
         for h, s, _ in matches:
             if h["winner"] not in ("p0", "p1"):
                 continue
@@ -176,6 +237,7 @@ def main():
                 r = s[side].get("researched", "0/0").split("/")
                 research[key].append(num(r[0]) + num(r[1]))
                 salvage[key].append(num(s[side].get("salvaged", 0)))
+                debris[key].append(num(s[side].get("debris", 0)))
         types = sorted(set(tot["win"]) | set(tot["lose"]))
         w(f"**The {faction.capitalize()}** ({cnt['win']} wins, {cnt['lose']} losses)")
         w("")
@@ -191,6 +253,9 @@ def main():
             w(f"| upgrade levels researched | {rw:.1f} | {rl:.1f} |")
         if any(salvage["win"]) or any(salvage["lose"]):
             w(f"| ore salvaged | {st.mean(salvage['win']) if salvage['win'] else 0:.0f} | {st.mean(salvage['lose']) if salvage['lose'] else 0:.0f} |")
+        if any(debris["win"]) or any(debris["lose"]):
+            # Sounding Post trickle, kept out of "mined" (which is ore and flux gathered by workers)
+            w(f"| ore from debris | {st.mean(debris['win']) if debris['win'] else 0:.0f} | {st.mean(debris['lose']) if debris['lose'] else 0:.0f} |")
         w("")
 
     # ---- economy curves

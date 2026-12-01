@@ -17,6 +17,8 @@ namespace RTS
         public GameState state = GameState.Menu;
         public ScenarioId scenario = ScenarioId.Skirmish;
         public int factionIndex;
+        /// <summary>The computer opponent's faction in a skirmish or holdout (any of the three, the same as the player's too).</summary>
+        public int enemyFactionIndex = 1;
         public Difficulty difficulty = Difficulty.Normal;
         public bool touchMode;
         public bool fogEnabled = true;
@@ -91,20 +93,37 @@ namespace RTS
             RenderSettings.ambientLight = new Color(0.45f, 0.47f, 0.52f);
         }
 
-        public FactionDef PlayerFaction => Factions.All[factionIndex];
-        public FactionDef EnemyFaction => Factions.All[1 - factionIndex];
+        /// <summary>Whether the player chose an opponent in the menu; until then picking a faction picks its usual opponent.</summary>
+        bool opponentPicked;
+
+        /// <summary>The menu's faction button: also sets the usual opponent (no accidental mirror) unless one was picked.</summary>
+        public void PickFaction(int k)
+        {
+            factionIndex = SelfPlaySetup.ClampFaction(k);
+            if (!opponentPicked) enemyFactionIndex = SelfPlaySetup.DefaultOpponent(factionIndex);
+        }
+
+        /// <summary>The menu's opponent button. The choice then stays when the player changes faction.</summary>
+        public void PickOpponent(int k)
+        {
+            enemyFactionIndex = SelfPlaySetup.ClampFaction(k);
+            opponentPicked = true;
+        }
+
+        public FactionDef PlayerFaction => Factions.All[SelfPlaySetup.ClampFaction(factionIndex)];
+        public FactionDef EnemyFaction => Factions.All[SelfPlaySetup.ClampFaction(enemyFactionIndex)];
 
         public void StartGame() => BeginMatch(null);
 
         // what the main menu had selected before a campaign mission or a loaded game took over; QuitToMenu puts it back
-        (ScenarioId scenario, int faction, Difficulty difficulty, bool fog)? menuChoice;
+        (ScenarioId scenario, int faction, int enemyFaction, Difficulty difficulty, bool fog)? menuChoice;
 
-        void RememberMenuChoice() { if (menuChoice == null) menuChoice = (scenario, factionIndex, difficulty, fogEnabled); }
+        void RememberMenuChoice() { if (menuChoice == null) menuChoice = (scenario, factionIndex, enemyFactionIndex, difficulty, fogEnabled); }
 
         void RestoreMenuChoice()
         {
             if (menuChoice == null) return;
-            (scenario, factionIndex, difficulty, fogEnabled) = menuChoice.Value;
+            (scenario, factionIndex, enemyFactionIndex, difficulty, fogEnabled) = menuChoice.Value;
             menuChoice = null;
         }
 
@@ -189,8 +208,8 @@ namespace RTS
                 return false;
             }
             RememberMenuChoice();
-            var prev = (scenario, missionIndex, factionIndex, difficulty, fogEnabled);
-            scenario = sc; missionIndex = mi; factionIndex = save.factionIndex;
+            var prev = (scenario, missionIndex, factionIndex, enemyFactionIndex, difficulty, fogEnabled);
+            scenario = sc; missionIndex = mi; factionIndex = save.factionIndex; enemyFactionIndex = save.enemyFactionIndex;
             difficulty = (Difficulty)Mathf.Clamp(save.difficulty, 0, System.Enum.GetValues(typeof(Difficulty)).Length - 1);
             fogEnabled = save.fog;
             try
@@ -206,7 +225,7 @@ namespace RTS
             catch (System.Exception e)
             {
                 Debug.LogError("RTS: saved game could not be restored: " + e);
-                (scenario, missionIndex, factionIndex, difficulty, fogEnabled) = prev;
+                (scenario, missionIndex, factionIndex, enemyFactionIndex, difficulty, fogEnabled) = prev;
                 QuitToMenu();
                 message = "The saved game could not be restored.";
                 return false;

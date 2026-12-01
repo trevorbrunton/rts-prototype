@@ -197,11 +197,12 @@ namespace RTS
 
         /// <summary>
         /// The human sees what the fog of war shows (everything when fog is off). Every other player, computer or not,
-        /// sees only what its own units and structures see, by the same circles.
+        /// sees only what its own units and structures see, by the same circles. Nobody but its owner sees a unit in the Seam.
         /// </summary>
         public bool CanSee(Player viewer, Entity e)
         {
             if (e.owner == viewer) return true;
+            if (!e.Targetable) return false;
             if (viewer == local && viewer.isHuman) return e.visibleToLocal;
             var v = VisionOf(viewer);
             if (v == null) return true;
@@ -220,7 +221,16 @@ namespace RTS
 
         public bool IsValidTarget(Entity attacker, Entity t)
         {
-            return t != null && t.alive && t.owner != attacker.owner && CanSee(attacker.owner, t);
+            return t != null && t.alive && t.Targetable && t.owner != attacker.owner && CanSee(attacker.owner, t);
+        }
+
+        /// <summary>Whether a point lies in one of this player's resonance fields (FieldRules; only the Seamkin have them).</summary>
+        public bool InField(Player p, Vector3 pos)
+        {
+            if (p == null || !p.HasFields) return false;
+            foreach (var b in buildings)
+                if (b.owner == p && b.alive && FieldRules.Covers(b.def, b.complete, b.Center, pos)) return true;
+            return false;
         }
 
         /// <summary>Nearest visible enemy within range. Prefers units that can fight back, then other units, then buildings.</summary>
@@ -230,7 +240,7 @@ namespace RTS
             Vector3 p = from.Pos;
             foreach (var u in units)
             {
-                if (u.owner == from.owner || !u.alive || !CanSee(from.owner, u)) continue;
+                if (u.owner == from.owner || !u.alive || !u.Targetable || !CanSee(from.owner, u)) continue;
                 float d = Unit.Dist2D(p, u.Pos) - u.radius;
                 if (d > range) continue;
                 float score = d - (u.IsWorker ? 0f : 4f);
@@ -320,6 +330,7 @@ namespace RTS
         void Push(Unit a, Unit b, float dt)
         {
             if (!b.alive) return;
+            if (a.Phased || b.Phased) return;   // a unit in the Seam neither shoves nor is shoved
             if (a.IgnoresCrowding && b.IgnoresCrowding) return;
             if (a.IgnoresCrowding && b.owner == a.owner && b.IsWorker) return;
             if (b.IgnoresCrowding && a.owner == b.owner && a.IsWorker) return;
@@ -399,7 +410,7 @@ namespace RTS
                 p.x = Mathf.Clamp(p.x, 0.5f, width - 0.5f);
                 p.z = Mathf.Clamp(p.z, 0.5f, height - 0.5f);
                 var c = grid.WorldToCell(p);
-                if (grid.IsBlocked(c) && grid.Kind(c.x, c.y) != 3)
+                if (grid.IsBlocked(c) && grid.Kind(c.x, c.y) != 3 && !u.Phased)   // the Seam passes under rocks and structures
                 {
                     Vector3 free = MapGrid.CellCenter(grid.NearestFree(c, 10));
                     p = Vector3.MoveTowards(p, free, 6f * dt);

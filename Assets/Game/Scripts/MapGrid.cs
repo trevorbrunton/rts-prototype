@@ -68,6 +68,34 @@ namespace RTS
             return c;
         }
 
+        /// <summary>
+        /// Whether a free cell opens onto at least <paramref name="room"/> free cells (4-connected, itself included): a
+        /// unit put there can walk away, rather than sit in a small pocket walled in by structures or rock.
+        /// </summary>
+        public bool HasWayOut(Vector2Int c, int room)
+        {
+            if (IsBlocked(c)) return false;
+            wayOutSeen.Clear(); wayOutQueue.Clear();
+            int start = c.y * w + c.x;
+            wayOutSeen.Add(start); wayOutQueue.Enqueue(start);
+            while (wayOutQueue.Count > 0)
+            {
+                if (wayOutSeen.Count >= room) return true;
+                int cur = wayOutQueue.Dequeue();
+                int cx = cur % w, cy = cur / w;
+                for (int k = 0; k < 4; k++)
+                {
+                    int nx = cx + DX[k], ny = cy + DY[k];
+                    if (IsBlocked(nx, ny)) continue;
+                    int ni = ny * w + nx;
+                    if (wayOutSeen.Add(ni)) wayOutQueue.Enqueue(ni);
+                }
+            }
+            return wayOutSeen.Count >= room;
+        }
+        readonly HashSet<int> wayOutSeen = new HashSet<int>();
+        readonly Queue<int> wayOutQueue = new Queue<int>();
+
         /// <summary>Clear straight line between two points (sampled), used for path smoothing.</summary>
         public bool LineOfSight(Vector3 a, Vector3 b)
         {

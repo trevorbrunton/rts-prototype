@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -158,6 +159,137 @@ namespace RTS.Tests
             Assert.AreEqual(w.units.Count - 1, w2.units.Count, "unknown type and bad owner left out");
         }
 
+        static World SeamkinWorld()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
+            var w = World.Create(40, 40);
+            w.AddPlayer("A", Factions.Seamkin, Color.magenta, true);
+            w.AddPlayer("B", Factions.Compact, Color.red, false);
+            return w;
+        }
+
+        [Test]
+        public void APhasedUnitIsSavedAndComesBackPhased()
+        {
+            var w = SeamkinWorld();
+            var me = w.players[0];
+            var purl = w.SpawnUnit(Factions.Seamkin.Unit("purl"), me, new Vector3(10f, 0, 10f));
+            var other = w.SpawnUnit(Factions.Seamkin.Unit("purl"), me, new Vector3(20f, 0, 20f));
+            Assert.IsTrue(purl.TryUseAbility(new Vector3(16f, 0, 12f), out var why), why);
+            purl.Step(0.5f);
+            float left = purl.PhaseTimeLeft, cd = purl.AbilityCooldownLeft;
+            Vector3 to = purl.PhaseTarget, at = purl.Pos;
+            Assert.Greater(left, 0f);
+            var save = RoundTrip(w);
+
+            var w2 = SeamkinWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
+            var back = w2.units.Find(u => Unit.Dist2D(u.Pos, at) < 0.01f);
+            Assert.IsNotNull(back, "the phased unit is restored where it was in the Seam");
+            Assert.IsTrue(back.Phased);
+            Assert.IsFalse(back.Targetable);
+            Assert.AreEqual(left, back.PhaseTimeLeft, 1e-3);
+            Assert.AreEqual(to.x, back.PhaseTarget.x, 1e-3); Assert.AreEqual(to.z, back.PhaseTarget.z, 1e-3);
+            Assert.AreEqual(cd, back.AbilityCooldownLeft, 1e-3, "the recharge is saved too");
+            var still = w2.units.Find(u => u != back);
+            Assert.IsFalse(still.Phased);
+            Assert.AreEqual(0f, still.AbilityCooldownLeft, 1e-4);
+            back.Step(left + 0.1f);
+            Assert.IsFalse(back.Phased, "re-emerges after the rest of its time");
+        }
+
+        /// <summary>A rock wall at x 10-12 across the whole map, and structures over x 13-20 near z 20.</summary>
+        static void WallAndBlockedFarSide(World w)
+        {
+            w.grid.SetRect(10, 0, 3, 40, 1);
+            w.grid.SetRect(13, 14, 8, 13, 2);
+        }
+
+        /// <summary>A Purl that phased from (7.5, 20.5) toward (15.5, 20.5) and was saved while under the rock wall.</summary>
+        SaveGame PurlSavedUnderRock(out Vector3 from, out Vector3 at)
+        {
+            var w = SeamkinWorld();
+            w.grid.SetRect(10, 0, 3, 40, 1);
+            from = new Vector3(7.5f, 0, 20.5f);
+            var purl = w.SpawnUnit(Factions.Seamkin.Unit("purl"), w.players[0], from);
+            Assert.IsTrue(purl.TryUseAbility(new Vector3(15.5f, 0, 20.5f), out var why), why);
+            for (int i = 0; i < 40 && !w.grid.IsBlockedWorld(purl.Pos); i++) purl.Step(0.05f);
+            Assert.IsTrue(purl.Phased);
+            Assert.IsTrue(w.grid.IsBlockedWorld(purl.Pos), "saved while under the rock, at " + purl.Pos);
+            at = purl.Pos;
+            return RoundTrip(w);
+        }
+
+        [Test]
+        public void ALoadedPhaseRemembersWhereItWentIn()
+        {
+            var save = PurlSavedUnderRock(out var from, out var at);
+            Assert.IsTrue(save.units[0].hasPhaseFrom);
+            Assert.AreEqual(from.x, save.units[0].phaseFromX, 1e-3); Assert.AreEqual(from.z, save.units[0].phaseFromZ, 1e-3);
+
+            var w2 = SeamkinWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
+            WallAndBlockedFarSide(w2);   // its exit is now covered: the way back runs to where it went in, past the rock
+            var back = w2.units[0];
+            Assert.AreEqual(at.x, back.Pos.x, 1e-3, "restored under the rock");
+            for (int i = 0; i < 80 && back.Phased; i++) back.Step(0.05f);
+            Assert.IsFalse(back.Phased);
+            Assert.IsFalse(w2.grid.IsBlockedWorld(back.Pos), "came out on open ground, not in the rock, at " + back.Pos);
+            Assert.Less(back.Pos.x, 10f, "on the side it went in from");
+        }
+
+        [Test]
+        public void AnOlderPhaseSaveWithoutTheEntryPointUsesWhereTheUnitIs()
+        {
+            var save = PurlSavedUnderRock(out _, out var at);
+            string json = SaveCodec.ToJson(save);
+            json = Regex.Replace(json, "\"(hasPhaseFrom|phaseFromX|phaseFromZ)\":[^,}]*,?", "");
+            StringAssert.DoesNotContain("phaseFrom", json);
+            Assert.IsTrue(SaveCodec.TryParse(json, out var old, out var error), error);
+            Assert.IsFalse(old.units[0].hasPhaseFrom);
+            var w2 = SeamkinWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, old));
+            var back = w2.units[0];
+            Assert.IsTrue(back.Phased);
+            Assert.AreEqual(at.x, back.Pos.x, 1e-3);
+            for (int i = 0; i < 80 && back.Phased; i++) back.Step(0.05f);
+            Assert.IsFalse(back.Phased, "still re-emerges");
+        }
+
+        [Test]
+        public void ASoundingPostsDebrisPileIsSaved()
+        {
+            var w = SeamkinWorld();
+            var me = w.players[0];
+            var def = Factions.Seamkin.Building(Factions.Seamkin.supply);
+            var post = w.SpawnBuilding(def, me, new Vector2Int(10, 10), true);
+            for (int i = 0; i < 100; i++) post.Step(1f);
+            float left = post.DebrisLeft, fromDebris = me.oreFromDebris;
+            Assert.Less(left, def.debrisPool);
+            var save = RoundTrip(w);
+            var w2 = SeamkinWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
+            Assert.AreEqual(left, w2.buildings[0].DebrisLeft, 1e-3, "the pile doesn't refill on loading");
+            Assert.AreEqual(fromDebris, w2.players[0].oreFromDebris, 1e-3);
+        }
+
+        [Test]
+        public void SavedPhaseLongerThanTheAbilityAllowsIsCut()
+        {
+            var w = SeamkinWorld();
+            var purl = w.SpawnUnit(Factions.Seamkin.Unit("purl"), w.players[0], new Vector3(10f, 0, 10f));
+            var save = RoundTrip(w);
+            save.units[0].phaseLeft = 999f; save.units[0].phaseX = 500f; save.units[0].phaseZ = -40f; save.units[0].abilityCd = 999f;
+            var w2 = SeamkinWorld();
+            MatchSnapshot.Restore(gm, w2, save);
+            var back = w2.units[0];
+            var a = Factions.Seamkin.Unit("purl").ability;
+            Assert.LessOrEqual(back.PhaseTimeLeft, a.duration);
+            Assert.LessOrEqual(back.AbilityCooldownLeft, a.cooldown);
+            Assert.That(back.PhaseTarget.x, Is.InRange(0f, 40f)); Assert.That(back.PhaseTarget.z, Is.InRange(0f, 40f));
+        }
+
         [Test]
         public void AnAnchoredGantryLoadsAnchoredAndUnanchorsToIdle()
         {
@@ -173,6 +305,14 @@ namespace RTS.Tests
             var b = w2.units.Find(u => u.def.id == "gantry");
             Assert.IsTrue(b.Anchored, "the anchored state comes back with its Hold");
             Assert.AreEqual(OrderType.Hold, b.order);
+            Assert.Greater(b.AbilityCooldownLeft, 0f, "the Brace recharge is saved too (version 4)");
+
+            // once the recharge has run out, it unanchors
+            foreach (var us in save.units) us.abilityCd = 0f;
+            var w2b = NewWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2b, save));
+            b = w2b.units.Find(u => u.def.id == "gantry");
+            Assert.IsTrue(b.Anchored);
             Assert.IsTrue(b.TryUseAbility(out why), "unanchor: " + why);
             Assert.IsFalse(b.Anchored);
             Assert.AreEqual(OrderType.Idle, b.order, "the anchor's Hold goes with it, so AllIn can order it");

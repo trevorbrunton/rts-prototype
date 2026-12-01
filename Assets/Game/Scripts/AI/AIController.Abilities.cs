@@ -32,6 +32,8 @@ namespace RTS
                 var a = u.Ability;
                 if (a == null || !u.alive) continue;
                 if (a.kind == AbilityKind.Anchor) { ManageAnchor(u, a, retreating, attackCentre); continue; }
+                // Phase also gets hurt units that are being pulled back out of the fight
+                if (a.kind == AbilityKind.Phase) { if (u.AbilityReady) TryPhase(u, a, retreating && attackerSet.Contains(u)); continue; }
                 if (!u.AbilityReady || pulledSet.Contains(u)) continue;
                 if (a.flux > 0 && me.flux - a.flux < profile.abilityFluxReserve) continue;
                 bool fleeing = retreating && attackerSet.Contains(u);
@@ -138,6 +140,34 @@ namespace RTS
             if (Used(u.TryUseAbility(prey.Pos, out _), a)) u.Attack(prey);
         }
 
+        /// <summary>
+        /// Phase: a badly hurt unit with enemies near slips away toward home (escape); otherwise, unless the army is
+        /// falling back, it phases onto the ranged enemy it can reach (dive) and attacks it on re-emerging.
+        /// </summary>
+        void TryPhase(Unit u, AbilityDef a, bool fleeing)
+        {
+            int near = 0;
+            Unit prey = null; float best = float.MaxValue;
+            foreach (var e in seenUnits)
+            {
+                if (!e.alive) continue;
+                float d = e.EdgeDistance(u.Pos) - u.radius;
+                if (!e.IsWorker && d <= 7f) near++;
+                if (fleeing || pulledSet.Contains(u) || e.IsWorker || !AbilityAI.ShouldPhaseDive(d, u.Range, a.range, e.def.range >= 4f)) continue;
+                // the hurt and the nearest first, so a dive ends a ranged unit quickly
+                float score = d + e.hp * 0.05f;
+                if (score < best) { best = score; prey = e; }
+            }
+            if (AbilityAI.ShouldPhaseEscape(u.hp, u.maxHp, near))
+            {
+                Vector3 away = u.Pos + Toward(u.Pos, homePos) * a.range;
+                if (Roll()) Used(u.TryUseAbility(away, out _), a);
+                return;
+            }
+            if (prey == null || !Roll()) return;
+            if (Used(u.TryUseAbility(prey.Pos, out _), a)) u.Attack(prey);
+        }
+
         readonly List<Unit> hurtUnits = new List<Unit>();
         readonly List<Vector2> hurtHp = new List<Vector2>();
 
@@ -151,7 +181,7 @@ namespace RTS
             hurtUnits.Clear(); hurtHp.Clear();
             foreach (var u in army)
             {
-                if (!u.alive || u.hp >= u.maxHp || attackerSet.Contains(u) && plans.Plan == ArmyPlan.Attack) continue;
+                if (!u.alive || !AbilityAI.CanTreat(u.hp, u.maxHp, u.Targetable) || attackerSet.Contains(u) && plans.Plan == ArmyPlan.Attack) continue;
                 if (Unit.Dist2D(u.Pos, homePos) > 30f || EnemyNear(u.Pos, 12f)) continue;
                 hurtUnits.Add(u); hurtHp.Add(new Vector2(u.hp, u.maxHp));
             }

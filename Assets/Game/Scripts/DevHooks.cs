@@ -8,7 +8,8 @@ namespace RTS
     /// Command-line hooks for automated checks of a built player. They do nothing unless the flags are given,
     /// and they are only added in the editor and development builds (see GameManager).
     ///   -rts-start skirmish|holdout   start that scenario straight away
-    ///   -rts-faction 0|1              pick the player's faction
+    ///   -rts-faction 0|1|2            pick the player's faction (0 Compact, 1 Drift, 2 Seamkin)
+    ///   -rts-faction1 0|1|2           pick the computer opponent's faction (default: SelfPlaySetup.DefaultOpponent)
     ///   -rts-fast N                   run the simulation N times faster (for smoke tests)
     ///   -rts-shots DIR                save screenshots of the menu and the match into DIR, then quit
     ///   -rts-quit-after SECONDS       quit after this much real time
@@ -17,7 +18,7 @@ namespace RTS
     ///   -rts-touch on|off             touch controls on or off
     ///   -rts-safe L,R,T,B             pretend safe-area insets in pixels, to preview a phone notch
     ///   -rts-dpi N                    pretend screen DPI, to preview phone UI scaling
-    ///   -rts-abilitytest              use every unit ability and research every upgrade for both factions, log a summary and quit
+    ///   -rts-abilitytest              use every unit ability and research every upgrade for every faction, log a summary and quit
     ///   -rts-start mission1|2|3       start a campaign mission straight away
     ///   -rts-campaigntest             play each campaign mission to victory by script, check unlocks, log PASS/FAIL, quit
     ///   -rts-savetest                 save, clear, load and compare a skirmish and a campaign mission, log PASS/FAIL, quit
@@ -26,7 +27,8 @@ namespace RTS
     ///   -rts-aitest SECONDS           AI-vs-AI skirmish with a game-time limit; logs one "RTS aitest result:" line per match, then quits
     ///     -rts-ai-p0 easy|normal|hard   difficulty of the AI playing slot 0 (the usual human slot); default normal
     ///     -rts-ai-p1 easy|normal|hard   difficulty of the AI in slot 1 (the usual computer slot); default normal
-    ///     -rts-faction 0|1              slot 0's faction (slot 1 gets the other one)
+    ///     -rts-faction 0|1|2            slot 0's faction
+    ///     -rts-faction1 0|1|2           slot 1's faction (default: the Drift against the Compact, else the Compact)
     ///     -rts-seed N                   seed for the AIs and Unity's random numbers; default 1
     ///     -rts-matches N                play N matches in a row, seed+i, swapping factions every other match
     ///     -rts-step S                   game seconds per frame (fixed step, for repeatable runs); default 1/30
@@ -66,7 +68,8 @@ namespace RTS
             if (stress != null) { yield return StressTest(IntArg(stress, 100), Arg("-rts-stress-shot")); yield break; }
             if (abilityTest) { yield return AbilityTest(fast != null ? FloatArg(fast, 10f) : 10f); yield break; }
             if (CampaignHooksRequested()) { yield return RunCampaignHooks(); yield break; }
-            if (fac != null) gm.factionIndex = Mathf.Clamp(IntArg(fac, 0), 0, 1);
+            if (fac != null) { gm.factionIndex = SelfPlaySetup.ClampFaction(IntArg(fac, 0)); gm.enemyFactionIndex = SelfPlaySetup.DefaultOpponent(gm.factionIndex); }
+            if (Arg("-rts-faction1") != null) gm.enemyFactionIndex = SelfPlaySetup.ClampFaction(IntArg(Arg("-rts-faction1"), 1));
             if (quit != null) StartCoroutine(QuitAfter(FloatArg(quit, 20f)));
 
             if (shots != null)
@@ -153,7 +156,7 @@ namespace RTS
         public struct AIMatch
         {
             public Difficulty p0, p1;
-            public int faction0, seed;
+            public int faction0, faction1, seed;
             public float timeLimit, step;
             public float trace;   // log a short state line every this many game seconds (0: off)
         }
@@ -170,19 +173,20 @@ namespace RTS
             var m = new AIMatch
             {
                 p0 = ParseDifficulty(Arg("-rts-ai-p0")), p1 = ParseDifficulty(Arg("-rts-ai-p1")),
-                faction0 = Arg("-rts-faction") != null ? Mathf.Clamp(int.Parse(Arg("-rts-faction")), 0, 1) : 0,
+                faction0 = Arg("-rts-faction") != null ? SelfPlaySetup.ClampFaction(int.Parse(Arg("-rts-faction"))) : 0,
                 seed = Arg("-rts-seed") != null ? int.Parse(Arg("-rts-seed")) : 1,
                 timeLimit = float.Parse(Arg("-rts-aitest"), inv),
                 step = Arg("-rts-step") != null ? float.Parse(Arg("-rts-step"), inv) : 1f / 30f,
                 trace = Arg("-rts-trace") != null ? float.Parse(Arg("-rts-trace"), inv) : 0f,
             };
+            m.faction1 = Arg("-rts-faction1") != null ? SelfPlaySetup.ClampFaction(int.Parse(Arg("-rts-faction1"))) : SelfPlaySetup.DefaultOpponent(m.faction0);
             int matches = Arg("-rts-matches") != null ? Mathf.Max(1, int.Parse(Arg("-rts-matches"))) : 1;
             Application.logMessageReceived += CountExceptions;
             for (int i = 0; i < matches; i++)
             {
                 var mi = m;
                 mi.seed = m.seed + i;
-                if (i % 2 == 1) mi.faction0 = 1 - m.faction0;
+                (mi.faction0, mi.faction1) = SelfPlaySetup.Sides(m.faction0, m.faction1, i);
                 yield return RunAIMatch(mi);
             }
             Application.logMessageReceived -= CountExceptions;
@@ -203,7 +207,7 @@ namespace RTS
         {
             if (!Debug.isDebugBuild) yield break;
             var gm = GameManager.I;
-            bool fog = gm.fogEnabled; var diff = gm.difficulty; int fac = gm.factionIndex;
+            bool fog = gm.fogEnabled; var diff = gm.difficulty; int fac = gm.factionIndex, fac1 = gm.enemyFactionIndex;
             exceptions = 0;
             // the fixed step must already be in force for the frame the match starts in (the new world's LateUpdate runs in it)
             QualitySettings.vSyncCount = 0;
@@ -214,7 +218,7 @@ namespace RTS
             World.Seed = m.seed; World.SeedFixed = true;
             Random.InitState(m.seed);
             gm.scenario = ScenarioId.Skirmish;
-            gm.factionIndex = m.faction0;
+            gm.factionIndex = m.faction0; gm.enemyFactionIndex = m.faction1;
             gm.difficulty = m.p1;
             gm.fogEnabled = false;   // fog is the human's display; both slots are AIs and see through their own vision
             gm.StartGame();
@@ -250,7 +254,7 @@ namespace RTS
                       " exceptions=" + exceptions + " | p0 " + Side(w, gm.localAI, m.p0) + " | p1 " + Side(w, gm.ai, m.p1) + at5 + at10);
             Debug.Log("RTS aitest timing: seed=" + m.seed + " real=" + (Time.realtimeSinceStartup - realStart).ToString("0.0") + "s");
             gm.QuitToMenu();
-            gm.fogEnabled = fog; gm.difficulty = diff; gm.factionIndex = fac;
+            gm.fogEnabled = fog; gm.difficulty = diff; gm.factionIndex = fac; gm.enemyFactionIndex = fac1;
             yield return null;
         }
 
@@ -280,7 +284,7 @@ namespace RTS
             foreach (var u in w.units) if (u.owner == p && u.IsWorker) workers++;
             return "difficulty=" + d.ToString().ToLowerInvariant() + " faction=" + p.faction.id + " supply=" + p.supplyUsed + " workers=" + workers +
                    " structures=" + structures + " bases=" + bases + " built=" + p.unitsBuilt + " lost=" + p.unitsLost + " kills=" + p.kills +
-                   " mined=" + (p.oreGathered + p.fluxGathered).ToString("0") + " salvaged=" + p.salvaged.ToString("0") + " mix=" + Mix(p) + " researched=" + p.WeaponLevel + "/" + p.ArmorLevel + " " + ai.stats;
+                   " mined=" + (p.oreGathered + p.fluxGathered).ToString("0") + " salvaged=" + p.salvaged.ToString("0") + " debris=" + p.oreFromDebris.ToString("0") + " mix=" + Mix(p) + " researched=" + p.WeaponLevel + "/" + p.ArmorLevel + " " + ai.stats;
         }
 
         /// <summary>Units trained by type, e.g. "picket:22,rigger:30" (sorted by id so lines compare).</summary>
@@ -368,42 +372,51 @@ namespace RTS
         }
 
         /// <summary>
-        /// Headless check of every ability and both research lines for both factions. The computer opponent is switched off
-        /// so it doesn't re-order the test units. Logs "RTS ability test: passed ..." or errors, then quits.
+        /// Headless check of every ability and both research lines for every faction: a Compact-Drift skirmish, then a
+        /// Seamkin-Compact one for the Seamkin. The computer opponent is switched off so it doesn't re-order the test units.
+        /// Logs "RTS ability test: passed ..." or errors, then quits.
         /// </summary>
         IEnumerator AbilityTest(float speed)
         {
             var gm = GameManager.I;
-            gm.fogEnabled = false;
-            gm.scenario = ScenarioId.Skirmish;
-            gm.StartGame();
-            yield return new WaitForSecondsRealtime(0.5f);
-            gm.ai = null;
-            Time.timeScale = speed;
-            var w = World.I;
-            var sides = new[] { w.local, gm.enemy };
-            Vector3 c = new Vector3(w.width * 0.5f, 0f, w.height * 0.28f);
-            CameraRig.I.JumpTo(c);
             int abilitiesOk = 0;
-            foreach (var p in sides)
+            var tested = new HashSet<FactionDef>();
+            var research = new List<string>();
+            foreach (var (f0, f1) in new[] { (0, 1), (2, 0) })
             {
-                var other = p == w.local ? gm.enemy : w.local;
-                foreach (var def in p.faction.units.Values)
+                gm.fogEnabled = false;
+                gm.scenario = ScenarioId.Skirmish;
+                gm.factionIndex = f0; gm.enemyFactionIndex = f1;
+                gm.StartGame();
+                yield return new WaitForSecondsRealtime(0.5f);
+                gm.ai = null;
+                Time.timeScale = speed;
+                var w = World.I;
+                Vector3 c = new Vector3(w.width * 0.5f, 0f, w.height * 0.28f);
+                CameraRig.I.JumpTo(c);
+                foreach (var p in new[] { w.local, gm.enemy })
                 {
-                    p.ore += 1000; p.flux += 1000;
-                    int before = abilityFailures.Count;
-                    yield return TestAbility(def, p, other, c);
+                    if (!tested.Add(p.faction)) continue;
+                    var other = p == w.local ? gm.enemy : w.local;
+                    foreach (var def in p.faction.units.Values)
+                    {
+                        p.ore += 1000; p.flux += 1000;
+                        int before = abilityFailures.Count;
+                        yield return TestAbility(def, p, other, c);
+                        ClearTestSpawns();
+                        if (abilityFailures.Count == before) abilitiesOk++;
+                        yield return new WaitForSeconds(0.2f);
+                    }
+                    yield return TestResearch(p, c);
                     ClearTestSpawns();
-                    if (abilityFailures.Count == before) abilitiesOk++;
-                    yield return new WaitForSeconds(0.2f);
+                    research.Add(p.faction.name + " weapons " + p.WeaponLevel + " armour " + p.ArmorLevel);
                 }
-                yield return TestResearch(p, c);
-                ClearTestSpawns();
+                Time.timeScale = 1f;
+                gm.QuitToMenu();
+                yield return null;
             }
-            Time.timeScale = 1f;
-            string summary = abilitiesOk + " abilities ok, " + abilityChecks + " checks, " + abilityFailures.Count + " failed; research: " +
-                             sides[0].faction.name + " weapons " + sides[0].WeaponLevel + " armour " + sides[0].ArmorLevel + ", " +
-                             sides[1].faction.name + " weapons " + sides[1].WeaponLevel + " armour " + sides[1].ArmorLevel;
+            Expect(tested.Count == Factions.All.Length, "every faction tested (" + tested.Count + ")");
+            string summary = abilitiesOk + " abilities ok, " + abilityChecks + " checks, " + abilityFailures.Count + " failed; research: " + string.Join(", ", research);
             if (abilityFailures.Count == 0) Debug.Log("RTS ability test: passed; " + summary);
             else Debug.LogError("RTS ability test: FAILED; " + summary + "\n  " + string.Join("\n  ", abilityFailures));
             Application.Quit();
@@ -437,6 +450,27 @@ namespace RTS
                     yield return new WaitForSeconds(a.duration + 0.3f);
                     Expect(Unit.Dist2D(from, u.Pos) >= 2f, tag + ": travelled " + Unit.Dist2D(from, u.Pos).ToString("0.0"));
                     Expect(u.AbilityCooldownLeft > 0f, tag + ": recharging after use");
+                    break;
+                }
+                case AbilityKind.Phase:
+                {
+                    // an enemy heavy is already shooting at it; phasing takes it out of reach until it re-emerges out of range
+                    var t = TestUnit(enemyHeavy, other, u.Pos + new Vector3(u.radius + 2.5f, 0f, 0f));
+                    t.HoldPosition();
+                    u.HoldPosition();
+                    yield return new WaitForSeconds(0.6f);
+                    var to = u.Pos + new Vector3(-(a.range - 1f), 0f, 0f);
+                    Expect(u.TryUseAbility(to, out why), tag + ": use (" + why + ")");
+                    Expect(u.Phased && !u.Targetable, tag + ": in the Seam");
+                    u.HoldPosition();   // an order given in the Seam waits: it holds where it re-emerges
+                    Expect(!World.I.IsValidTarget(t, u) && World.I.FindNearestEnemy(t, 20f) != u, tag + ": enemies can't target it");
+                    float hp0 = u.hp;
+                    yield return new WaitForSeconds(a.duration * 0.6f);
+                    Expect(u.Phased && Mathf.Approximately(u.hp, hp0), tag + ": unhurt while phased (" + hp0 + " -> " + u.hp + ")");
+                    yield return new WaitForSeconds(a.duration * 0.4f + 0.5f);
+                    Expect(!u.Phased && u.Targetable, tag + ": re-emerged");
+                    Expect(Unit.Dist2D(u.Pos, to) < 1.5f, tag + ": re-emerged where it was sent (" + Unit.Dist2D(u.Pos, to).ToString("0.0") + " away)");
+                    Expect(u.AbilityCooldownLeft > 0f && !u.TryUseAbility(to, out why) && why != null && why.StartsWith("Recharging"), tag + ": recharging after use (" + why + ")");
                     break;
                 }
                 case AbilityKind.Anchor:

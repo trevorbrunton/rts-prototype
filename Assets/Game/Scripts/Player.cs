@@ -27,6 +27,8 @@ namespace RTS
         public float oreGathered, fluxGathered;
         /// <summary>Ore stripped from enemy wrecks (the Drift's salvage trait).</summary>
         public float salvaged;
+        /// <summary>Ore turned out of lattice debris by Sounding Posts (the Seamkin). Kept apart from oreGathered, which is mined ore.</summary>
+        public float oreFromDebris;
 
         public const int MaxSupply = 100;
 
@@ -41,5 +43,17 @@ namespace RTS
         public int SupplyLimit => Mathf.Min(supplyCap, MaxSupply);
         public bool HasSupplyFor(int s) => supplyUsed + s <= SupplyLimit;
         public bool IsEnemy(Player other) => other != null && other != this;
+
+        FactionDef fieldsFor;
+        bool hasFields;
+        /// <summary>Whether this player's faction projects resonance fields (looked up once per faction).</summary>
+        public bool HasFields
+        {
+            get
+            {
+                if (fieldsFor != faction) { fieldsFor = faction; hasFields = FieldRules.HasFields(faction); }
+                return hasFields;
+            }
+        }
     }
 }

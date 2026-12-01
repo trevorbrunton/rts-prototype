@@ -14,8 +14,8 @@ namespace RTS.UI
         static Camera cam;
         static Light light;
 
-        public static Sprite For(UnitDef d, Color owner) => Get(d, d.model, d.modelYaw, owner);
-        public static Sprite For(BuildingDef d, Color owner) => Get(d, d.model, d.modelYaw, owner);
+        public static Sprite For(UnitDef d, Color owner) => Get(d, d.model, d.modelYaw, owner, d.modelTint);
+        public static Sprite For(BuildingDef d, Color owner) => Get(d, d.model, d.modelYaw, owner, d.modelTint);
 
         /// <summary>Renders every unit and structure icon for these factions up front, so the HUD never stalls mid-game.</summary>
         public static void Prewarm(IEnumerable<(FactionDef faction, Color color)> owners)
@@ -35,21 +35,21 @@ namespace RTS.UI
         }
 
 
-        static Sprite Get(object def, string model, float yaw, Color owner)
+        static Sprite Get(object def, string model, float yaw, Color owner, Color? shade)
         {
             var key = (def, (Color32)owner);
             if (cache.TryGetValue(key, out var s)) return s;
-            Texture2D tex = Art.Prefab(model) != null ? Render(model, yaw, owner) : null;
+            Texture2D tex = Art.Prefab(model) != null ? Render(model, yaw, owner, shade) : null;
             s = tex != null ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f) : null;
             cache[key] = s;
             return s;
         }
 
-        static Texture2D Render(string model, float yaw, Color owner)
+        static Texture2D Render(string model, float yaw, Color owner, Color? shade)
         {
             var root = new GameObject("PortraitSubject");
             root.transform.position = new Vector3(0, -500f, 0);
-            var t = Art.Spawn(model, root.transform, new Vector2(1f, 1f), 1.2f, yaw + 200f, owner, 0.85f);
+            var t = Art.Spawn(model, root.transform, new Vector2(1f, 1f), 1.2f, yaw + 200f, owner, 0.85f, true, shade);
             if (t == null) { Object.Destroy(root); return null; }
             foreach (var tr in root.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = Layer;
             var rends = root.GetComponentsInChildren<Renderer>();

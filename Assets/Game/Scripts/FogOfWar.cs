@@ -73,7 +73,7 @@ namespace RTS
             foreach (var b in world.buildings) if (b.owner == me && b.alive) Reveal(b.Center, b.vision + b.radius * 0.5f);
 
             foreach (var u in world.units)
-                if (u.owner != me) u.SetVisible(IsVisible(u.Pos));
+                if (u.owner != me) u.SetVisible(IsVisible(u.Pos) && u.Targetable);   // a unit in the Seam can't be seen
             foreach (var b in world.buildings)
             {
                 if (b.owner == me) continue;

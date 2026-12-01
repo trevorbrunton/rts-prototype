@@ -1,6 +1,6 @@
-# Names: the Compact and the Drift (story step 3a)
+# Names: the Compact, the Drift (story step 3a) and the Seamkin (step 3b)
 
-Step 3a turned the two placeholder factions into the outline's factions: the Directorate became **the Compact** and the Thornwild became **the Drift**. The Seamkin come later.
+Step 3a turned the two placeholder factions into the outline's factions: the Directorate became **the Compact** and the Thornwild became **the Drift**. Step 3b added **the Seamkin** as a third faction (see the Seamkin section below).
 
 **How names were checked.** Each new name was checked against well-known strategy and sci-fi games: StarCraft, Warcraft, Command & Conquer, Age of Empires, Halo (including Halo Wars), Warhammer 40k, Supreme Commander, Homeworld, Stellaris, Mass Effect, Gears of War, Destiny and Overwatch. The checks combined web searches (Dec 2026) with general knowledge. A web search can miss a name, so "no clash found" means none was found, not that none exists. Plain English words (Rigger, Picket, Berth) are fine to share with other games; the aim is to avoid a name that a player would recognise as another game's unit or faction.
 
@@ -95,3 +95,37 @@ Two names came up in review. Nothing was renamed; pick one of the alternatives o
   - **The Emberfold**: nothing found.
   - **The Dimwater**: nothing found.
   - (Checked and dropped: **Lanternfall**, too close to the board game *Lanternfell*.)
+
+## The Seamkin (step 3b: a quiet species inside the Seam; resonance fields; Phasing)
+
+Vocabulary: music (notes, bells, chords) and cloth (carding, tenter frames, purl stitches, darning, weave), to suit "the Seam", "Cantor", "Nine Silences" and "Unsung". The originality rule from the outline holds: no hive mind, no swarm, no psionics, and none of the well-known terms (creep, warp, blink, psi, brood, hive, overmind, nexus, pylon). `SeamkinTests.SeamkinNamesAvoidBorrowedTerms` checks every Seamkin name and description against that list. Same checking method as above (web searches, Dec 2026, plus general knowledge).
+
+| Role | Name | Id | Meaning | Clash check |
+|---|---|---|---|---|
+| Faction | **The Seamkin** | `seamkin` | From the outline | No game or faction of that name found (a search found only an unreleased indie game called *Seam Walker*). |
+| Worker | **Carder** | `carder` | One who combs fibre | None found. ("Bobbin" was avoided: Bobbin Threadbare is the hero of LucasArts' *Loom*, a musical-weaving game.) |
+| Light | **Thrum** | `thrum` | A low hum; also loose warp ends | None found. |
+| Raider, Phases | **Purl** | `purl` | A knitting stitch; the murmur of water | None found. ("Shuttle" was avoided: StarCraft Protoss transport.) |
+| Heavy | **Bourdon** | `bourdon` | A drone bass note; a great bell | None found. ("Drone" was avoided: StarCraft Zerg worker.) |
+| Main base | **Quietfold** | `quietfold` | A fold held open; echoes the Quiet Hour | None found. ("Spindle" is the outline's finale location; "Chantry" is Dragon Age's church.) |
+| Supply and field | **Sounding Post** | `sounding_post` | The post inside a violin that carries the vibration | None found as a game structure (only unrelated "Listening Post" terrain kits). |
+| Barracks | **Tenter** | `tenter` | The frame cloth is stretched on | None found. |
+| Heavy production, research | **Belfry** | `belfry` | A bell tower | Generic word (also a medieval siege tower); no game unit or structure found. |
+| Turret | **Knell** | `knell` | A tolled bell | Generic word; none found. |
+| Worker ability | **Darning** | | Mending cloth | None found. |
+| Light ability | **Dissonance** | | | Generic word. |
+| Raider ability | **Phase** (the signature, Phasing) | | | Generic verb, from the outline. Dota 2 has "Phase Shift" and "Phase Boots"; neither is called just Phase. StarCraft II's Warp Prism has a "Phasing Mode" and Magic: The Gathering has a "phasing" keyword (see below). |
+| Heavy ability | **Toll** | | | Generic. |
+| Weapons research | **Keener Pitch** | | | None found. |
+| Armour research | **Close Weave** | | | None found. Hollow Knight: Silksong uses silk and weaving words, but no ability of this name. |
+
+**Trait (resonance fields):** the Quietfold (radius 11) and every Sounding Post (radius 8) project a field once complete. Seamkin units inside one of their own fields deal 25% more damage and mend 1.5% of their maximum health a second, in combat or out. Outside, they get nothing, and their units are a little frailer than their counterparts. Sounding Posts also turn lattice debris into a trickle of ore (0.2 a second each, from a pile of 300 per post; tracked apart from mined ore). Data: `FactionDef.fieldDamageBonus`, `fieldRegenPercent`, `BuildingDef.fieldRadius`, `resonanceOre`, `debrisPool`; rules in `FieldRules` (`Entity.cs`).
+
+**Phasing:** see the README.
+
+**Models (no new art):** every Seamkin model is one already in the project, shaded pale lilac (`modelTint`) and sized differently: Carder (Quaternius GreenBlob, small), Thrum (Cactoro), Purl (Dino, the one model nothing used), Bourdon (GreenSpikyBlob), Quietfold (Kenney meteor_half), Sounding Post (rock_tallB), Tenter (hangar_roundGlass), Belfry (rock_tallA), Knell (turret_double). **Gap:** they share shapes with the Drift and the Compact and need art of their own.
+
+**For Trevor to decide:**
+- **Phasing.** Kept: it is the signature mechanic from the story outline. Review of story 3b flagged two uses of the word: StarCraft II's Warp Prism has a "Phasing Mode" (it turns into a stationary power field), and Magic: The Gathering has a "phasing" keyword (a permanent briefly drops out of existence). Both are generic uses of a common word, and neither is a faction's signature, so the risk looks low. Rename only if you'd rather avoid the echo.
+- **Sounding Post is both the supply structure and the field.** The worker command card has room for five structures, so a separate field structure would have pushed one off the card. Supply growth now spreads the fields. A separate cheap field post needs a bigger card or a sub-menu.
+- **The campaign still uses the Drift** as chapter 1's raiders. The Seamkin could take that role now that they exist, but the missions were tuned against the Drift.

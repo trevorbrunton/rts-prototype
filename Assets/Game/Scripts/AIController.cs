@@ -206,7 +206,7 @@ namespace RTS
             int fighters = 0;
             foreach (var u in w.units)
             {
-                if (u.owner == me || u.owner == null || !u.alive || !vision.IsVisible(u.Pos)) continue;
+                if (u.owner == me || u.owner == null || !u.alive || !u.Targetable || !vision.IsVisible(u.Pos)) continue;   // nothing seen of a unit in the Seam
                 seenUnits.Add(u);
                 intel.SeeUnit(u.uid, u.def, u.hp, u.Pos, now);
                 if (!u.IsWorker) fighters++;

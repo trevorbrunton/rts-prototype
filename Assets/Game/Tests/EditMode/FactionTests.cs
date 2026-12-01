@@ -2,13 +2,14 @@ using NUnit.Framework;
 
 namespace RTS.Tests
 {
-    /// <summary>Faction identity from the story outline (the Compact and the Drift) and their traits.</summary>
+    /// <summary>Faction identity from the story outline (the Compact, the Drift and the Seamkin) and their traits.</summary>
     public class FactionTests
     {
         [Test]
-        public void TheTwoFactionsAreTheCompactAndTheDriftInMenuOrder()
+        public void TheFactionsAreTheCompactTheDriftAndTheSeamkinInMenuOrder()
         {
-            Assert.AreEqual(2, Factions.All.Length);
+            Assert.AreEqual(3, Factions.All.Length);
+            Assert.AreEqual("seamkin", Factions.All[2].id);
             Assert.AreEqual("compact", Factions.All[0].id);
             Assert.AreEqual("The Compact", Factions.All[0].name);
             Assert.AreEqual("drift", Factions.All[1].id);

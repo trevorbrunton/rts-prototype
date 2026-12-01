@@ -85,9 +85,103 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void TheFormatVersionWasBumpedForTheFactionRename()
+        public void TheFormatVersionWasBumpedForTheSeamkin()
         {
-            Assert.AreEqual(3, SaveCodec.CurrentVersion);
+            Assert.AreEqual(4, SaveCodec.CurrentVersion);
+            Assert.AreEqual(2, SaveMigration.OldestReadable, "version 2 and 3 saves still load");
+        }
+
+        [Test]
+        public void BothSidesFactionsRoundTripAndTheSeamkinAreAllowed()
+        {
+            var s = Sample();
+            s.scenario = "Skirmish"; s.missionId = "";
+            s.factionIndex = 2; s.enemyFactionIndex = 0;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual(2, back.factionIndex);
+            Assert.AreEqual(0, back.enemyFactionIndex);
+            s.enemyFactionIndex = 2;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out error), "mirror matches are allowed: " + error);
+        }
+
+        [Test]
+        public void UnknownFactionsAreRejected()
+        {
+            foreach (var (mine, theirs) in new[] { (3, 0), (-1, 0), (0, 3), (0, -1) })
+            {
+                var s = Sample();
+                s.factionIndex = mine; s.enemyFactionIndex = theirs;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out var error), mine + " vs " + theirs);
+                StringAssert.Contains("faction", error);
+            }
+        }
+
+        [Test]
+        public void VersionThreeSavesFaceTheOtherOfTheFirstTwoFactions()
+        {
+            foreach (int f in new[] { 0, 1 })
+            {
+                var s = Sample();
+                s.version = 3; s.factionIndex = f; s.enemyFactionIndex = 2;   // version 3 had no such field: it is ignored
+                Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+                Assert.AreEqual(SaveCodec.CurrentVersion, back.version);
+                Assert.AreEqual(1 - f, back.enemyFactionIndex);
+            }
+            var bad = Sample();
+            bad.version = 3; bad.factionIndex = 2;
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(bad), out _, out var why), "version 3 knew only two factions");
+            StringAssert.Contains("faction", why);
+        }
+
+        [Test]
+        public void PhaseAndRechargeStateRoundTrip()
+        {
+            var s = Sample();
+            s.units[0].phaseLeft = 1.25f; s.units[0].phaseX = 14f; s.units[0].phaseZ = 22f; s.units[0].abilityCd = 9.5f;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual(1.25f, back.units[0].phaseLeft, 1e-4);
+            Assert.AreEqual(14f, back.units[0].phaseX, 1e-4);
+            Assert.AreEqual(22f, back.units[0].phaseZ, 1e-4);
+            Assert.AreEqual(9.5f, back.units[0].abilityCd, 1e-4);
+            Assert.AreEqual(0f, back.units[1].phaseLeft, 1e-4, "units that never phased");
+        }
+
+        [Test]
+        public void BrokenPhaseStateIsRejectedCleanly()
+        {
+            foreach (var bad in new[] { float.NaN, float.PositiveInfinity, -1f })
+            {
+                var s = Sample();
+                s.units[0].phaseLeft = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out var g, out var error), "phaseLeft " + bad);
+                Assert.IsNull(g);
+                if (bad < 0f) StringAssert.Contains("unit", error);   // NaN and infinity may already fail as JSON
+                s = Sample();
+                s.units[0].abilityCd = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "abilityCd " + bad);
+            }
+        }
+
+        [Test]
+        public void WhereAUnitEnteredTheSeamRoundTripsAndBrokenValuesAreRejected()
+        {
+            var s = Sample();
+            s.units[0].phaseLeft = 1.25f; s.units[0].hasPhaseFrom = true; s.units[0].phaseFromX = 6.5f; s.units[0].phaseFromZ = 20.5f;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.IsTrue(back.units[0].hasPhaseFrom);
+            Assert.AreEqual(6.5f, back.units[0].phaseFromX, 1e-4);
+            Assert.AreEqual(20.5f, back.units[0].phaseFromZ, 1e-4);
+            Assert.IsFalse(back.units[1].hasPhaseFrom, "units that never phased");
+            foreach (var bad in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+            {
+                s = Sample();
+                s.units[0].phaseLeft = 1f; s.units[0].hasPhaseFrom = true; s.units[0].phaseFromX = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out var g, out _), "phaseFromX " + bad);
+                Assert.IsNull(g);
+                s = Sample();
+                s.units[0].phaseLeft = 1f; s.units[0].hasPhaseFrom = true; s.units[0].phaseFromZ = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "phaseFromZ " + bad);
+            }
         }
 
         /// <summary>A version 2 save, from before the Compact and the Drift, with the old unit and structure ids.</summary>
@@ -130,6 +224,45 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void VersionTwoSavesGetTheEnemyFactionTheyPlayed()
+        {
+            for (int f = 0; f < 2; f++)
+            {
+                var old = OldSave();
+                old.factionIndex = f;
+                // a real version 2 file has no enemyFactionIndex at all
+                string json = System.Text.RegularExpressions.Regex.Replace(SaveCodec.ToJson(old), @"""enemyFactionIndex"":\d+,?", "");
+                StringAssert.DoesNotContain("enemyFactionIndex", json);
+                Assert.IsTrue(SaveCodec.TryParse(json, out var back, out var error), error);
+                Assert.AreEqual(SaveCodec.CurrentVersion, back.version, "2 -> 3 -> 4");
+                Assert.AreEqual(f, back.factionIndex);
+                Assert.AreEqual(1 - f, back.enemyFactionIndex, "a version 2 save played the other of the first two factions");
+                Assert.IsTrue(back.units.TrueForAll(u => u.phaseLeft == 0f && u.abilityCd == 0f));
+            }
+        }
+
+        [Test]
+        public void SoundingPostDebrisIsSavedAndOlderSavesStartWithAFullPile()
+        {
+            var s = Sample();
+            s.buildings.Add(new BuildingSave { def = "sounding_post", owner = 0, cellX = 4, cellY = 4, hp = 100f, complete = true, progress = 1f, debrisUsed = 120f });
+            s.players[0].oreFromDebris = 120f;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual(120f, back.buildings[back.buildings.Count - 1].debrisUsed, 1e-4);
+            Assert.AreEqual(120f, back.players[0].oreFromDebris, 1e-4);
+            // a save from before the pile existed has no field: nothing used yet
+            string json = System.Text.RegularExpressions.Regex.Replace(SaveCodec.ToJson(s), @",?""debrisUsed"":120(\.0)?", "");
+            StringAssert.DoesNotContain("120", json.Substring(json.LastIndexOf("sounding_post", System.StringComparison.Ordinal)));
+            Assert.IsTrue(SaveCodec.TryParse(json, out back, out error), error);
+            Assert.AreEqual(0f, back.buildings[back.buildings.Count - 1].debrisUsed);
+            foreach (var bad in new[] { -1f, float.NaN, float.PositiveInfinity })
+            {
+                s.buildings[s.buildings.Count - 1].debrisUsed = bad;
+                Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "debrisUsed " + bad);
+            }
+        }
+
+        [Test]
         public void EveryMigratedIdExistsInAFaction()
         {
             foreach (var pair in SaveMigration.RenamedIds)
@@ -152,14 +285,15 @@ namespace RTS.Tests
         [Test]
         public void CurrentSavesAreNotRemapped()
         {
-            // only version 2 saves are migrated: an old id in a version 3 save is left for the loader to skip
+            // only version 2 saves have their ids remapped: an old id in a version 3 save is left for the loader to skip
+            // (version 3 still migrates to the current format, which only adds the enemy's faction)
             var s = Sample();
-            Assert.AreEqual(3, s.version);
+            s.version = 3;
             s.units[0].def = "trooper";
             s.buildings[0].def = "barracks";
             s.buildings[0].queue[0] = "lancer";
             Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
-            Assert.AreEqual(3, back.version);
+            Assert.AreEqual(SaveCodec.CurrentVersion, back.version);
             CollectionAssert.AreEqual(new[] { "trooper", "rigger" }, back.units.ConvertAll(u => u.def));
             Assert.AreEqual("barracks", back.buildings[0].def);
             CollectionAssert.AreEqual(new[] { "lancer", "ringrunner" }, back.buildings[0].queue);
