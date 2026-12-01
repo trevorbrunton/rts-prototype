@@ -24,6 +24,8 @@ namespace RTS
         public bool fogEnabled = true;
         /// <summary>Squad: the phone army cap (ArmyRules). Defaults to Squad on phones, Full elsewhere; a menu choice.</summary>
         public ArmySize armySize;
+        /// <summary>Tactical pause and slow motion (orders still work). Reset at the start of every match.</summary>
+        public readonly GameSpeed speed = new GameSpeed();
 
         public bool won;
         public string endTitle = "", endDetail = "";
@@ -156,6 +158,7 @@ namespace RTS
         /// <summary>Builds the current scenario; with a save, then replaces its contents with the saved match. Returns a warning or null.</summary>
         string BeginMatch(SaveGame restore)
         {
+            speed.Reset();
             Time.timeScale = 1f;
             ClearWorld();
             ai = null; localAI = null; waves = null; enemy = null; mission = null; won = false;
@@ -259,11 +262,31 @@ namespace RTS
         {
             if (state != GameState.Paused) return;
             state = GameState.Playing;
-            Time.timeScale = 1f;
+            Time.timeScale = speed.Scale;   // back to a tactical pause or slow motion if one was on
         }
+
+        /// <summary>Holds or releases time without leaving the battlefield (P, or the Pause button).</summary>
+        public void ToggleTacticalPause()
+        {
+            if (state != GameState.Playing) return;
+            speed.TogglePause();
+            ApplySpeed();
+        }
+
+        /// <summary>-1 slower, +1 faster, 0 cycles (the touch button). Keeps a tactical pause held.</summary>
+        public void ChangeSpeed(int dir)
+        {
+            if (state != GameState.Playing) return;
+            if (dir < 0) speed.Slower(); else if (dir > 0) speed.Faster(); else speed.Cycle();
+            ApplySpeed();
+            if (!speed.Held) HUD.Message(speed.StepName);
+        }
+
+        void ApplySpeed() => Time.timeScale = speed.Scale;
 
         public void QuitToMenu()
         {
+            speed.Reset();
             Time.timeScale = 1f;
             ClearWorld();
             RestoreMenuChoice();
@@ -301,6 +324,7 @@ namespace RTS
             if (state == GameState.Paused && Input.GetKeyDown(KeyCode.Escape)) { Resume(); return; }
             if (state != GameState.Playing || World.I == null) return;
             float dt = Time.deltaTime;
+            if (dt <= 0f) return;   // tactical pause: the match is frozen, only the player's input runs
             localAI?.Tick(dt);
             ai?.Tick(dt);
             waves?.Tick(dt);

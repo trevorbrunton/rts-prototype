@@ -316,6 +316,9 @@ namespace RTS
                     if (ctrl) AssignGroup(i); else RecallGroup(i);
                 }
             }
+            if (!ctrl && Input.GetKeyDown(GameSpeed.PauseKey)) GM.ToggleTacticalPause();
+            if (!ctrl && Input.GetKeyDown(GameSpeed.SlowerKey)) GM.ChangeSpeed(-1);
+            if (!ctrl && Input.GetKeyDown(GameSpeed.FasterKey)) GM.ChangeSpeed(1);
             if (Input.GetKeyDown(KeyCode.F1)) SelectIdleWorker();
             if (Input.GetKeyDown(KeyCode.F2)) SelectArmy();
             if (Input.GetKeyDown(KeyCode.Space) && W.lastAlertPos.HasValue) CameraRig.I.JumpTo(W.lastAlertPos.Value);
