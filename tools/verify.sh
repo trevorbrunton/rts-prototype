@@ -8,6 +8,7 @@
 #  5b. campaign screens at 1280x720 touch with a notch: screenshots, every element inside the safe area
 #  6. short stress run (50 a side): no exceptions, must finish
 #  6b. ability and research test (-rts-abilitytest): every check must pass
+#  6b1. worker automation (-rts-workertest): idle workers back to mining, ore and flux shared
 #  6b2. phone army cap: an AI-vs-AI skirmish at Squad size never goes over the cap
 #  6b3. commanders (-rts-commandertest): squad following, release and Follow, respawn
 #  6c. campaign test (each mission scripted to victory, unlocks) and save test (save, clear, load, compare)
@@ -75,7 +76,7 @@ run_player() {
 
 echo "== smoke tests"
 for sc in skirmish holdout mission3; do
-  run_player $sc "RTS smoke test" -batchmode -nographics -rts-start $sc -rts-fast 4 -rts-quit-after 20
+  run_player $sc "RTS smoke test" -batchmode -nographics -rts-start $sc -rts-fast 4 -rts-quit-after 20 -rts-pausecheck
 done
 
 echo "== phone layout (touch, iPhone 15 DPI and notch, Low tier)"
@@ -92,6 +93,9 @@ run_player abilities "RTS ability test: .*passed" -batchmode -nographics -rts-ab
 
 echo "== phone army cap (one AI-vs-AI skirmish in Squad size: neither side may go over the cap)"
 RUN_TIMEOUT=240 run_player squadai "RTS aitest army: .*size=squad" -batchmode -nographics -rts-aitest 480 -rts-army squad -rts-ai-p0 hard -rts-ai-p1 hard -rts-step 0.1
+
+echo "== worker automation (stopped workers go back to work, spread over ore and flux)"
+RUN_TIMEOUT=120 run_player workers "RTS worker test: PASS" -batchmode -nographics -rts-workertest
 
 echo "== commanders (squad skirmish: commanders, followers, release and Follow, respawn)"
 RUN_TIMEOUT=120 run_player commanders "RTS commander test: PASS" -batchmode -nographics -rts-commandertest

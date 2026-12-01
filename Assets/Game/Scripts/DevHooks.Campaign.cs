@@ -108,6 +108,17 @@ namespace RTS
             Application.quitting += () => TempSaveFolders.Delete(dir);
             SaveStore.Directory = dir;
             GameManager.I.ReloadProgress();
+            // a full-game entitlement kept in memory: checks never read or change the player's own
+            Entitlements.Source = new StubEntitlements(new MemoryEntitlements(Entitlement.Full));
+        }
+
+        /// <summary>An entitlement store that lives only for this run.</summary>
+        sealed class MemoryEntitlements : IEntitlementStore
+        {
+            readonly System.Collections.Generic.Dictionary<string, int> values = new System.Collections.Generic.Dictionary<string, int>();
+            public MemoryEntitlements(Entitlement start) { values["entitlement"] = (int)start; }
+            public int Get(string key, int fallback) => values.TryGetValue(key, out var v) ? v : fallback;
+            public void Set(string key, int value) => values[key] = value;
         }
 
         IEnumerator RunCampaignHooks()
@@ -335,6 +346,34 @@ namespace RTS
             yield return null;
         }
 
+        /// <summary>Retry from a checkpoint: a step done marks one, a defeat after it restarts there with that step still done.</summary>
+        IEnumerator CheckpointCheck()
+        {
+            var gm = GameManager.I;
+            Check(gm.StartMission(0), "checkpoint check: mission 1 starts");
+            Time.timeScale = 6f;
+            yield return new WaitForSecondsRealtime(0.3f);
+            Check(!gm.HasCheckpoint, "checkpoint check: none at the start");
+            var first = gm.mission.tracker.Current;
+            Check(first != null && gm.mission.tracker.Complete(first.id), "checkpoint check: the first objective completes");
+            yield return new WaitForSecondsRealtime(0.5f);
+            Check(gm.HasCheckpoint, "checkpoint check: completing an objective marks a checkpoint");
+            int done = gm.mission.tracker.PrimaryDoneCount;
+            foreach (var b in World.I.buildings.ToArray()) if (b.owner == World.I.local) b.Die();
+            yield return WaitForEnd(20f);
+            Check(gm.state == GameState.Ended && !gm.won, "checkpoint check: the mission is lost");
+            Check(gm.RetryFromCheckpoint(), "checkpoint check: retry from the checkpoint");
+            yield return new WaitForSecondsRealtime(0.3f);
+            Check(gm.state == GameState.Playing && gm.mission != null && gm.mission.tracker.PrimaryDoneCount == done && World.I.HasAnyBuilding(World.I.local),
+                  "checkpoint check: back in play with " + done + " objective(s) done and the base standing");
+            Check(gm.HasCheckpoint, "checkpoint check: the checkpoint is kept for another try");
+            gm.QuitToMenu();
+            Check(!gm.HasCheckpoint && gm.state == GameState.Menu, "checkpoint check: quitting to the menu drops the checkpoint");
+            Time.timeScale = 1f;
+            yield return null;
+            Debug.Log("RTS campaign test: checkpoint checked (" + done + " done)");
+        }
+
         static string ObjectiveStates(MissionDirector m)
         {
             var parts = new List<string>();
@@ -343,6 +382,26 @@ namespace RTS
         }
 
         // ---------- the campaign test ----------
+
+        /// <summary>The trial: a mission past chapter 1 is refused (start and load) until the stub unlocks the full game.</summary>
+        IEnumerator TrialGateCheck()
+        {
+            var gm = GameManager.I;
+            var trial = new StubEntitlements(new MemoryEntitlements(Entitlement.Trial));
+            Entitlements.Source = trial;
+            int later = CampaignDefs.Missions.FindIndex(m => m.chapter > Entitlements.TrialChapter);
+            if (later < 0) { UseTempSaves(); yield break; }
+            for (int k = 0; k < later; k++) gm.Progress.RecordVictory(k, 600f, false);   // in progress terms it is open
+            Check(gm.Progress.IsUnlocked(later) && !gm.StartMission(later) && gm.state == GameState.Menu, "the trial refuses chapter " + CampaignDefs.Missions[later].chapter);
+            Check(gm.StartMission(0), "the trial plays chapter 1");
+            yield return null;
+            gm.QuitToMenu();
+            Check(trial.Unlock(out _) && gm.StartMission(later), "the unlocked stub plays chapter " + CampaignDefs.Missions[later].chapter);
+            yield return null;
+            gm.QuitToMenu();
+            UseTempSaves();   // fresh progress and the full in-memory entitlement again   // fresh progress for the rest of the test
+            Debug.Log("RTS campaign test: trial gate checked");
+        }
 
         IEnumerator CampaignTest()
         {
@@ -353,6 +412,8 @@ namespace RTS
             // a locked mission is refused (as after a failed progress write, when Continue must not start the next one)
             Check(!gm.StartMission(1) && gm.state == GameState.Menu && gm.mission == null, "a locked mission doesn't start");
             yield return FailedProgressWriteThenContinue();
+            yield return TrialGateCheck();
+            yield return CheckpointCheck();
             for (int i = 0; i < CampaignDefs.Missions.Count; i++)
             {
                 Check(gm.Progress.IsUnlocked(i), "mission " + (i + 1) + " unlocked before playing it");

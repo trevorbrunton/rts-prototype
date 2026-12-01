@@ -61,11 +61,11 @@ namespace RTS
             if (units.Count > 0)
             {
                 list.Add(new CommandButton { label = "Attack", sub = "attack-move", key = KeyCode.A, tooltip = "Move and fight anything on the way", active = input.mode == InputController.Mode.AttackTarget, action = input.BeginAttackTarget });
-                list.Add(new CommandButton { label = "Stop", sub = "", key = KeyCode.S, tooltip = "Stop all orders", action = () => { foreach (var u in InputController.OwnSelectedUnits()) u.Stop(); } });
+                list.Add(new CommandButton { label = "Stop", sub = "", key = KeyCode.S, tooltip = "Stop all orders", action = () => { var sel = InputController.OwnSelectedUnits(); GameManager.I?.CancelHeldFor(sel); foreach (var u in sel) { u.Stop(); if (u.IsWorker) u.parkedByPlayer = true; } } });
                 // workers-only selections trade Hold for their ability so the build menu still fits on the card
                 bool allWorkers = units.TrueForAll(u => u.IsWorker);
                 if (!allWorkers)
-                    list.Add(new CommandButton { label = "Hold", sub = "position", key = KeyCode.H, tooltip = "Stay here and fire at enemies in range", action = () => { foreach (var u in InputController.OwnSelectedUnits()) { u.followsCommander = false; u.HoldPosition(); } } });
+                    list.Add(new CommandButton { label = "Hold", sub = "position", key = KeyCode.H, tooltip = "Stay here and fire at enemies in range", action = () => { var sel = InputController.OwnSelectedUnits(); GameManager.I?.CancelHeldFor(sel); foreach (var u in sel) { u.followsCommander = false; u.HoldPosition(); } } });
 
                 // squad games: units the player sent elsewhere can rejoin the commander
                 var cmd = GameManager.I != null && GameManager.I.commanders != null ? GameManager.I.commanders.For(me) : null;
@@ -166,7 +166,19 @@ namespace RTS
             if (a.NeedsTarget) action = () => InputController.I.BeginAbilityTarget(a);
             else action = () =>
             {
-                var r = AbilityOrders.UseInstant(InputController.OwnSelectedUnits(), a);
+                var casters = new List<Unit>(InputController.OwnSelectedUnits());
+                // while time is held (tactical pause) it waits, and pays, until time resumes
+                if (GameManager.I != null && GameManager.I.speed.Held &&
+                    !casters.Exists(u => AbilityOrders.IsCaster(u, a) && u.CanUseAbility(out _)))
+                {
+                    // nothing could use it now either: say so at once instead of when time resumes
+                    string why = null;
+                    foreach (var u in casters) if (AbilityOrders.IsCaster(u, a) && !u.CanUseAbility(out var held)) { why = held; break; }
+                    HUD.Message(a.name + ": " + (why ?? AbilityOrders.NoCaster));
+                    return;
+                }
+                if (GameManager.I != null && GameManager.I.HoldUntilResume(a.name, casters, () => AbilityOrders.UseInstant(casters.FindAll(u => u != null && u.alive), a))) return;
+                var r = AbilityOrders.UseInstant(casters, a);
                 if (r != null) HUD.Message(a.name + ": " + r);
             };
             c = (tooltip, ParseKey(a.hotkey), action);

@@ -22,3 +22,4 @@
 *.slnx
 .vscode/
 .claude/
+__pycache__/

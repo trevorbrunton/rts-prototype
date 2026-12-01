@@ -254,7 +254,10 @@ namespace RTS
             if (owner == World.I.local) Audio.Sting(Alert.UnitReady);
             if (u.IsWorker)
             {
-                var node = rallyNode != null && !rallyNode.depleted ? rallyNode : (!hasRally ? World.I.FindNearestResource(Center, ResourceType.Ore, 14f) : null);
+                var auto = GameManager.I != null && owner == World.I.local && owner.isHuman ? GameManager.I.workers : null;   // the player's: spread over the nodes
+                var node = rallyNode != null && !rallyNode.depleted ? rallyNode
+                         : hasRally ? null
+                         : auto != null ? auto.PickFor(owner, Center) : World.I.FindNearestResource(Center, ResourceType.Ore, 14f);
                 if (node != null) u.Gather(node);
                 else if (hasRally) u.MoveTo(rallyPoint);
             }
