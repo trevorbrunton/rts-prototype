@@ -24,6 +24,8 @@ namespace RTS
         public static void ShowBriefing(int index) { briefingIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1); MenuPage = MenuScreen.Briefing; }
 
         const float FooterH = 120f;
+        /// <summary>Space kept between a campaign panel and the edge of the safe area when the screen is narrower than the panel.</summary>
+        const float PanelMargin = 12f;
         const float RefreshInterval = 0.25f;
 
         GameObject campaignScreen, briefingScreen, debriefScreen;
@@ -132,14 +134,38 @@ namespace RTS
             var body = UIKit.Rect("Body", safe).Stretch(0, 0, 0, withFooter ? FooterH : 0f);
             panel = UIKit.Panel(UIKit.Scroller(body, size.y + 20f), "Panel");
             panel.Place(new Vector2(0.5f, 1f), size, new Vector2(0, -10));
+            panel.gameObject.AddComponent<FitWidth>().Init(size.x, PanelMargin);
             footer = null;
             if (withFooter)
             {
                 footer = UIKit.Panel(safe, "Footer");
                 footer.Place(new Vector2(0.5f, 0f), new Vector2(size.x, FooterH - 16f), new Vector2(0, 8));
+                footer.gameObject.AddComponent<FitWidth>().Init(size.x, PanelMargin);
             }
             backdrop.gameObject.SetActive(false);
             return backdrop.gameObject;
+        }
+
+        /// <summary>
+        /// For automated checks: null when every element of the open campaign screen (mission select, briefing or
+        /// debrief) lies across the screen within the safe area, otherwise the first one that sticks out.
+        /// </summary>
+        public string CampaignScreenOverflow()
+        {
+            var s = campaignScreen.activeSelf ? campaignScreen : briefingScreen.activeSelf ? briefingScreen : debriefScreen.activeSelf ? debriefScreen : null;
+            if (s == null) return "no campaign screen is open";
+            Canvas.ForceUpdateCanvases();
+            var safe = SafeAreaFit.Current;
+            var corners = new Vector3[4];
+            foreach (var rt in s.GetComponentsInChildren<RectTransform>())
+            {
+                if (rt.gameObject == s) continue;   // the backdrop covers the whole screen on purpose
+                rt.GetWorldCorners(corners);       // screen pixels on an overlay canvas
+                if (corners[0].x < safe.xMin - 1f || corners[2].x > safe.xMax + 1f)
+                    return s.name + "/" + rt.parent.name + "/" + rt.name + " spans x " + corners[0].x.ToString("0") + ".." + corners[2].x.ToString("0") +
+                           ", safe area " + safe.xMin.ToString("0") + ".." + safe.xMax.ToString("0");
+            }
+            return null;
         }
 
         // ---------- Mission select ----------
@@ -153,9 +179,10 @@ namespace RTS
             float height = 156f + n * 166f + 90f;
             campaignScreen = Backdrop("Campaign", 1f, new Vector2(1300, height), true, out var p, out var footer);
             var t = UIKit.Label(p, "Title", "CAMPAIGN", 56, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
-            t.rectTransform.Place(new Vector2(0, 1), new Vector2(1000, 70), new Vector2(30, -26));
+            t.rectTransform.TopRow(-26, 70);
             var sub = UIKit.Label(p, "Chapter", CampaignDefs.ChapterTitle + ". Ashfall, Gate 7. You command the Directorate.", 26, UIKit.TextDim);
-            sub.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 40), new Vector2(30, -100));
+            sub.rectTransform.TopRow(-100, 40);
+            BestFit(sub, 16);
             float y = -156f;
             missionBtns = new UIKit.Btn[n];
             for (int i = 0; i < n; i++)
@@ -166,10 +193,12 @@ namespace RTS
                 {
                     if (GameManager.I.Progress.IsUnlocked(k)) ShowBriefing(k);
                 });
+                missionBtns[i].Rt.TopRow(y, 150);
+                BestFit(missionBtns[i].sub, 14);
                 y -= 166f;
             }
             campaignNote = UIKit.Label(p, "Note", "", 24, UIKit.Gold);
-            campaignNote.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 76), new Vector2(30, y - 6));
+            campaignNote.rectTransform.TopRow(y - 6, 76);
             BestFit(campaignNote, 15);
             var back = UIKit.Button(footer, "Back", "Back", ShowMainMenu, 28);
             back.Rt.Place(new Vector2(0, 0.5f), new Vector2(300, UIKit.MinTouch), new Vector2(20, 0));
@@ -205,17 +234,18 @@ namespace RTS
         {
             briefingScreen = Backdrop("Briefing", 1f, new Vector2(1400, 860), true, out var p, out var footer);
             briefTitle = UIKit.Label(p, "Title", "", 52, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
-            briefTitle.rectTransform.Place(new Vector2(0, 1), new Vector2(1340, 66), new Vector2(30, -24));
+            briefTitle.rectTransform.TopRow(-24, 66);
             briefSub = UIKit.Label(p, "Sub", "", 24, UIKit.Accent);
-            briefSub.rectTransform.Place(new Vector2(0, 1), new Vector2(1340, 36), new Vector2(30, -94));
+            briefSub.rectTransform.TopRow(-94, 36);
+            BestFit(briefSub, 15);
             briefStory = UIKit.Label(p, "Story", "", 26, UIKit.Text);
-            briefStory.rectTransform.Place(new Vector2(0, 1), new Vector2(1340, 330), new Vector2(30, -140));
+            briefStory.rectTransform.TopRow(-140, 330);
             briefStory.lineSpacing = 1.1f;
             BestFit(briefStory, 16);
             var h = UIKit.Label(p, "ObjHeader", "OBJECTIVES", 24, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold).Disp();
-            h.rectTransform.Place(new Vector2(0, 1), new Vector2(1340, 34), new Vector2(30, -484));
+            h.rectTransform.TopRow(-484, 34);
             briefObjectives = UIKit.Label(p, "Objectives", "", 24, UIKit.TextDim);
-            briefObjectives.rectTransform.Place(new Vector2(0, 1), new Vector2(1340, 320), new Vector2(30, -526));
+            briefObjectives.rectTransform.TopRow(-526, 320);
             briefObjectives.lineSpacing = 1.1f;
             BestFit(briefObjectives, 15);
             var back = UIKit.Button(footer, "Back", "Back", ShowCampaign, 28);
@@ -250,23 +280,36 @@ namespace RTS
             var gm = GameManager.I;
             debriefScreen = Backdrop("Debrief", 0.78f, new Vector2(1200, 760), true, out var p, out var footer);
             debriefTitle = UIKit.Label(p, "Title", "", 64, UIKit.Text, TextAnchor.UpperCenter, FontStyle.Bold).Disp();
-            debriefTitle.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(1140, 84), new Vector2(0, -30));
+            debriefTitle.rectTransform.TopRow(-30, 84);
+            BestFit(debriefTitle, 30);
             debriefMission = UIKit.Label(p, "Mission", "", 28, UIKit.Accent, TextAnchor.UpperCenter);
-            debriefMission.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(1140, 40), new Vector2(0, -120));
+            debriefMission.rectTransform.TopRow(-120, 40);
+            BestFit(debriefMission, 16);
             debriefDetail = UIKit.Label(p, "Detail", "", 26, UIKit.Text, TextAnchor.UpperCenter);
-            debriefDetail.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(1080, 130), new Vector2(0, -172));
+            debriefDetail.rectTransform.TopRow(-172, 130, 60, 60);
             BestFit(debriefDetail, 16);
             debriefStats = UIKit.Label(p, "Stats", "", 24, UIKit.TextDim, TextAnchor.UpperCenter);
-            debriefStats.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(1080, 420), new Vector2(0, -316));
+            debriefStats.rectTransform.TopRow(-316, 420, 60, 60);
             debriefStats.lineSpacing = 1.15f;
             BestFit(debriefStats, 15);
             debriefContinue = UIKit.Button(footer, "Continue", "Continue", DebriefContinue, 30);
-            debriefContinue.Rt.Place(new Vector2(0.5f, 0.5f), new Vector2(360, 90), new Vector2(-380, 0));
+            FooterThird(debriefContinue, 0);
             debriefContinue.SetOn(true);
             var retry = UIKit.Button(footer, "Retry", "Retry mission", gm.RetryMission, 30);
-            retry.Rt.Place(new Vector2(0.5f, 0.5f), new Vector2(360, 90), new Vector2(0, 0));
+            FooterThird(retry, 1);
             var camp = UIKit.Button(footer, "Campaign", "Campaign", () => { gm.QuitToMenu(); ShowCampaign(); }, 30);
-            camp.Rt.Place(new Vector2(0.5f, 0.5f), new Vector2(360, 90), new Vector2(380, 0));
+            FooterThird(camp, 2);
+        }
+
+        /// <summary>One of three equal buttons across a footer, so they share whatever width the footer has.</summary>
+        static void FooterThird(UIKit.Btn b, int i)
+        {
+            var rt = b.Rt;
+            rt.anchorMin = new Vector2(i / 3f, 0.5f); rt.anchorMax = new Vector2((i + 1) / 3f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(-20f, 90f);
+            rt.anchoredPosition = Vector2.zero;
+            BestFit(b.label, 18);
         }
 
         static void DebriefContinue()
@@ -286,7 +329,7 @@ namespace RTS
             debriefTitle.text = gm.won ? "MISSION COMPLETE" : "MISSION FAILED";
             debriefTitle.color = gm.won ? new Color(0.55f, 1f, 0.65f) : new Color(1f, 0.55f, 0.5f);
             debriefMission.text = "Mission " + (m.index + 1) + ": " + m.def.title;
-            debriefDetail.text = m.Detail;
+            debriefDetail.text = gm.endDetail;   // the mission's detail plus any notice (progress not saved)
             var sb = new StringBuilder();
             if (w != null)
             {
