@@ -118,6 +118,14 @@ namespace RTS
             UpdateModel();
         }
 
+        /// <summary>Sets construction progress directly (restoring a saved game).</summary>
+        public void SetConstructionProgress(float p)
+        {
+            if (complete) return;
+            progress = Mathf.Clamp(p, 0f, 0.999f);
+            UpdateModel();
+        }
+
         /// <summary>Cancels a building that is still under construction and refunds 75%.</summary>
         public void CancelConstruction()
         {
