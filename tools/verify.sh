@@ -9,6 +9,7 @@
 #  6. short stress run (50 a side): no exceptions, must finish
 #  6b. ability and research test (-rts-abilitytest): every check must pass
 #  6b1. worker automation (-rts-workertest): idle workers back to mining, ore and flux shared
+#  6b4. weekly mutations (-rts-mutationtest): every rotation entry applies and scores
 #  6b2. phone army cap: an AI-vs-AI skirmish at Squad size never goes over the cap
 #  6b3. commanders (-rts-commandertest): squad following, release and Follow, respawn
 #  6c. campaign test (each mission scripted to victory, unlocks) and save test (save, clear, load, compare)
@@ -99,6 +100,9 @@ RUN_TIMEOUT=120 run_player workers "RTS worker test: PASS" -batchmode -nographic
 
 echo "== commanders (squad skirmish: commanders, followers, release and Follow, respawn)"
 RUN_TIMEOUT=120 run_player commanders "RTS commander test: PASS" -batchmode -nographics -rts-commandertest
+
+echo "== weekly mutations (each one: mutators applied, a wave scaled, a scored end)"
+RUN_TIMEOUT=180 run_player mutations "RTS mutation test: PASS" -batchmode -nographics -rts-mutationtest
 
 echo "== campaign and save checks"
 RUN_TIMEOUT=360 run_player campaigntest "RTS campaign test: PASS" -batchmode -nographics -rts-campaigntest

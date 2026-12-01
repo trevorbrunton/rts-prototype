@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using RTS.UI;
 using UnityEngine;
@@ -76,11 +77,34 @@ namespace RTS
 
         // ---------- Main menu row ----------
 
+        static string MutatorLine(MutationDef m)
+        {
+            var parts = new List<string>();
+            foreach (var x in m.mutators) parts.Add(Mutators.Name(x));
+            return string.Join(" + ", parts);
+        }
+
+        UIKit.Btn weeklyBtn;
+        MutationDef weeklyShown;
+
+        /// <summary>Names this week's mutation (again when a week turns over while the menu is open or the app sleeps).</summary>
+        void RefreshWeekly()
+        {
+            if (weeklyBtn == null) return;
+            var week = WeeklyMutations.ForDate(System.DateTime.UtcNow);
+            if (week == weeklyShown) return;
+            weeklyShown = week;
+            weeklyBtn.SetText("Weekly: " + week.name);
+            weeklyBtn.sub.text = MutatorLine(week) + "  " + Mathf.RoundToInt(WeeklyMutations.ExpectedMinutes(week)) + " min";
+        }
+
         void BuildMenuCampaignRow(Transform col, float y, float half)
         {
             var gm = GameManager.I;
+            // three across: the campaign, this week's mutation and the save slot
+            float third = (2 * half + 10 - 20) / 3f;
             var camp = UIKit.Button(col, "Campaign", "Campaign", ShowCampaign, 32);
-            camp.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(0, y));
+            camp.Rt.Place(new Vector2(0, 1), new Vector2(third, 96), new Vector2(0, y));
             camp.sub.text = CampaignDefs.CampaignTitle + ": chapters 1 to 3";
             camp.sub.fontSize = 20;
             camp.label.rectTransform.Stretch(6, 6, 4, 26);
@@ -88,9 +112,17 @@ namespace RTS
             {
                 if (!gm.ContinueSavedGame(out var msg)) { continueNote = "<color=#ff8a80>" + msg + "</color>"; ApplyContinue(); }
             }, 28);
-            continueBtn.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(half + 10, y));
+            continueBtn.Rt.Place(new Vector2(0, 1), new Vector2(third, 96), new Vector2(2 * (third + 10), y));
+            weeklyBtn = UIKit.Button(col, "Weekly", "", gm.StartWeeklyMutation, 28);
+            var weekly = weeklyBtn;
+            weekly.Rt.Place(new Vector2(0, 1), new Vector2(third, 96), new Vector2(third + 10, y));
+            RefreshWeekly();
+            weekly.sub.fontSize = 18;
+            weekly.label.rectTransform.Stretch(6, 6, 4, 26);
+            BestFit(weekly.label, 16); BestFit(weekly.sub, 12);
             continueBtn.sub.fontSize = 18;
             continueBtn.label.rectTransform.Stretch(6, 6, 4, 26);
+            BestFit(continueBtn.label, 16); BestFit(continueBtn.sub, 12); BestFit(camp.label, 16); BestFit(camp.sub, 12);
         }
 
         /// <summary>Reads the save slot only when the note was invalidated (menu opened, game saved).</summary>

@@ -359,6 +359,7 @@ namespace RTS
             touchBtn.SetOn(gm.touchMode); touchBtn.SetText("Touch controls: " + (gm.touchMode ? "on" : "off"));
             fogBtn.SetOn(gm.fogEnabled); fogBtn.SetText("Fog of war: " + (gm.fogEnabled ? "on" : "off"));
             gfxBtn.SetText(GraphicsLabel());
+            RefreshWeekly();
             armyBtnMenu.SetOn(gm.armySize == ArmySize.Squad);
             armyBtnMenu.SetText(gm.armySize == ArmySize.Squad ? "Army: " + ArmyRules.SquadCap + " a side" : "Army: full size");
         }
@@ -918,7 +919,7 @@ namespace RTS
 
             if (gm.mission == null) SetActive(missionHint.gameObject, false);
             objectiveText.text = gm.mission != null ? MissionObjectiveText(gm) : gm.scenario == ScenarioId.Holdout && gm.waves != null
-                ? "<color=#e6eef5><b>Wave " + gm.waves.wave + " / " + gm.waves.totalWaves + "</b></color>\n" + (gm.waves.wave < gm.waves.totalWaves ? "Next wave in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s" : "Final wave") + ". Raiders left: " + gm.waves.Remaining
+                ? (gm.mutation != null ? "<color=#ffd15e><b>" + gm.mutation.name + "</b></color>  " : "") + "<color=#e6eef5><b>Wave " + gm.waves.wave + " / " + gm.waves.totalWaves + "</b></color>\n" + (gm.waves.wave < gm.waves.totalWaves ? "Next wave in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s" : "Final wave") + ". Raiders left: " + gm.waves.Remaining
                 : "<color=#e6eef5><b>Objective</b></color>\nDestroy every enemy structure.";
 
             for (int i = 0; i < messageLines.Length; i++)
@@ -1305,7 +1306,7 @@ namespace RTS
             endStats = UIKit.Label(p, "Stats", "", 24, UIKit.TextDim, TextAnchor.UpperCenter);
             endStats.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(840, 120), new Vector2(0, -210));
             endStats.lineSpacing = 1.2f;
-            var again = UIKit.Button(p, "Again", "Play again", gm.StartGame, 30);
+            var again = UIKit.Button(p, "Again", "Play again", () => { if (gm.mutation != null) gm.StartMutation(gm.mutation, gm.mutationWeek); else gm.StartGame(); }, 30);
             again.Rt.Place(new Vector2(0.5f, 0), new Vector2(270, 90), new Vector2(-280, 40)); again.SetOn(true);
             endCheckpoint = UIKit.Button(p, "Checkpoint", "From checkpoint", () => gm.RetryFromCheckpoint(), 28);
             endCheckpoint.Rt.Place(new Vector2(0.5f, 0), new Vector2(270, 90), new Vector2(0, 40));

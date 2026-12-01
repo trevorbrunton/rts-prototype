@@ -53,6 +53,9 @@ namespace RTS
         CheckpointClock checkpointClock;
         bool resumingCheckpoint;
         public bool HasCheckpoint => checkpoint != null && (scenario == ScenarioId.Campaign || scenario == ScenarioId.Holdout);
+        /// <summary>The weekly mutation being played (a holdout with two mutators), or null.</summary>
+        public MutationDef mutation;
+        public string mutationWeek = "";
         CampaignProgress progress;
         /// <summary>Campaign progress, loaded from disk the first time it's needed.</summary>
         public CampaignProgress Progress
@@ -131,7 +134,34 @@ namespace RTS
         public FactionDef PlayerFaction => Factions.All[SelfPlaySetup.ClampFaction(factionIndex)];
         public FactionDef EnemyFaction => Factions.All[SelfPlaySetup.ClampFaction(enemyFactionIndex)];
 
-        public void StartGame() => BeginMatch(null);
+        public void StartGame() { mutation = null; BeginMatch(null); }
+
+        /// <summary>Starts this week's mutation: the holdout with its two mutators and factions, at Normal.</summary>
+        public void StartWeeklyMutation() => StartMutation(WeeklyMutations.ForDate(System.DateTime.UtcNow), WeeklyMutations.WeekId(System.DateTime.UtcNow));   // UTC: the same week everywhere
+
+        public void StartMutation(MutationDef def, string week)
+        {
+            RememberMenuChoice();
+            scenario = ScenarioId.Holdout;
+            factionIndex = def.playerFaction; enemyFactionIndex = def.raiderFaction;
+            difficulty = Difficulty.Normal;
+            mutation = def; mutationWeek = week;
+            BeginMatch(null);
+        }
+
+        void ApplyMutation(World world)
+        {
+            if (mutation == null || scenario != ScenarioId.Holdout || waves == null) { mutation = null; return; }
+            var m = mutation.mutators;
+            waves.totalWaves = mutation.waves;
+            waves.sizeScale *= Mutators.WaveSizeScale(m);
+            waves.interval *= Mutators.WaveIntervalScale(m);
+            world.local.gatherMultiplier *= Mutators.GatherScale(m);
+            float hp = Mutators.HealthScale(m), sight = Mutators.VisionScale(m);
+            System.Action<Unit> scale = u => { u.maxHp *= hp; u.hp = Mathf.Min(u.hp * hp, u.maxHp); u.vision *= sight; };
+            foreach (var u in world.units) scale(u);
+            world.unitSpawned += scale;
+        }
 
         // what the main menu had selected before a campaign mission or a loaded game took over; QuitToMenu puts it back
         (ScenarioId scenario, int faction, int enemyFaction, Difficulty difficulty, bool fog, ArmySize army)? menuChoice;
@@ -168,6 +198,7 @@ namespace RTS
             }
             RememberMenuChoice();
             scenario = ScenarioId.Campaign;
+            mutation = null;
             missionIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1);
             BeginMatch(null);
             return true;
@@ -187,6 +218,7 @@ namespace RTS
             else if (scenario == ScenarioId.Holdout) Scenarios.BuildHoldout(this, world);
             else Scenarios.BuildMission(this, world, missionIndex, restore);
             foreach (var p in world.players) p.armyCap = ArmyRules.CapFor(armySize);
+            ApplyMutation(world);
             Scenarios.Decorate(world);
             Scenarios.BatchScenery();
             var owners = new System.Collections.Generic.List<(FactionDef, Color)>();
@@ -300,6 +332,8 @@ namespace RTS
             difficulty = (Difficulty)Mathf.Clamp(save.difficulty, 0, System.Enum.GetValues(typeof(Difficulty)).Length - 1);
             fogEnabled = save.fog;
             armySize = save.armySize == (int)ArmySize.Squad ? ArmySize.Squad : ArmySize.Full;
+            mutation = sc == ScenarioId.Holdout ? WeeklyMutations.ById(save.mutation) : null;
+            mutationWeek = save.mutationWeek ?? "";
             try
             {
                 message = BeginMatch(save) ?? "Saved game loaded.";
@@ -401,6 +435,7 @@ namespace RTS
             speed.Reset();
             heldActions.Clear();
             checkpoint = null; checkpointLabel = checkpointStep = "";
+            mutation = null;
             Time.timeScale = 1f;
             ClearWorld();
             RestoreMenuChoice();
@@ -411,6 +446,13 @@ namespace RTS
         void End(bool victory, string detail)
         {
             won = victory;
+            if (mutation != null && World.I != null)
+            {
+                int score = WeeklyMutations.Score(victory, World.I.elapsed, World.I.local.kills);
+                string slot = WeeklyMutations.BestSlot(mutationWeek, mutation);
+                bool best = WeeklyMutations.Record(slot, score);
+                detail += "\n" + mutation.name + " (" + mutationWeek + "): score " + score + (best ? ", your best this week" : ", best this week " + WeeklyMutations.Best(slot));
+            }
             endTitle = victory ? "Victory" : "Defeat";
             endDetail = detail;
             Audio.Sting(victory ? Alert.Victory : Alert.Defeat);
