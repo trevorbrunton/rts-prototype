@@ -152,6 +152,11 @@ namespace RTS
             return ttk / threat + distance * 0.15f;
         }
 
-        public static bool ShouldPullBack(float hp, float maxHp, bool threatened) => threatened && hp < maxHp * 0.3f;
+        public static bool ShouldPullBack(float hp, float maxHp, bool threatened) => ShouldPullBack(hp, maxHp, threatened, 0.3f);
+        public static bool ShouldPullBack(float hp, float maxHp, bool threatened, float hpFraction) => threatened && hp < maxHp * hpFraction;
+
+        /// <summary>A unit pulled out of a fight rejoins once it has healed or the fight near it is over.</summary>
+        public static bool ReleasePulledBack(float hp, float maxHp, float secondsAway, bool enemyNear, float minSeconds) =>
+            secondsAway >= minSeconds && (hp >= maxHp * 0.7f || !enemyNear);
     }
 }

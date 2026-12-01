@@ -1,0 +1,135 @@
+using UnityEngine;
+
+namespace RTS
+{
+    public enum ArmyPlan { Build, Attack, Retreat }
+    public enum FoundationAction { Wait, SendWorker, Cancel }
+    public enum NoBaseAction { WaitForBase, RebuildBase, AllIn }
+
+    /// <summary>
+    /// The main army's cycle: build up, attack, retreat to regroup, build up again. Defending the base is a separate flag,
+    /// so a threat at home never cancels a retreat or resets the attack timers.
+    /// </summary>
+    public sealed class ArmyPlanMachine
+    {
+        static readonly string[] Names = { "build", "attack", "retreat" };
+
+        public ArmyPlan Plan { get; private set; } = ArmyPlan.Build;
+        public bool Defending { get; private set; }
+        public float NextAttackAllowed;
+        public float RetreatStarted { get; private set; } = -1f;
+        public int Attacks { get; private set; }
+        public int Retreats { get; private set; }
+        public int Defences { get; private set; }
+
+        public ArmyPlanMachine(float firstAttackTime) { NextAttackAllowed = firstAttackTime; }
+
+        public void SetThreat(bool threat)
+        {
+            if (threat && !Defending) Defences++;
+            Defending = threat;
+        }
+
+        public bool TryLaunch(float now, bool ready, float cooldown)
+        {
+            if (Plan != ArmyPlan.Build || Defending || !ready || now < NextAttackAllowed) return false;
+            Plan = ArmyPlan.Attack;
+            Attacks++;
+            NextAttackAllowed = now + cooldown;
+            return true;
+        }
+
+        public bool StartRetreat(float now, float reattackLock)
+        {
+            if (Plan != ArmyPlan.Attack) return false;
+            Plan = ArmyPlan.Retreat;
+            Retreats++;
+            RetreatStarted = now;
+            NextAttackAllowed = Mathf.Max(NextAttackAllowed, now + reattackLock);
+            return true;
+        }
+
+        public bool FinishRetreat(float now, bool regrouped, float timeout)
+        {
+            if (Plan != ArmyPlan.Retreat || !regrouped && now - RetreatStarted <= timeout) return false;
+            Plan = ArmyPlan.Build;
+            return true;
+        }
+
+        /// <summary>The attack force was called home to defend.</summary>
+        public void Recall() { if (Plan != ArmyPlan.Build) Plan = ArmyPlan.Build; }
+
+        /// <summary>Everyone in the attack died.</summary>
+        public void AttackSpent(float now, float cooldown)
+        {
+            Plan = ArmyPlan.Build;
+            NextAttackAllowed = Mathf.Max(NextAttackAllowed, now + cooldown * 0.5f);
+        }
+
+        public string Label(bool saving) => Defending ? "defend" : Plan == ArmyPlan.Build && saving ? "expand" : Names[(int)Plan];
+    }
+
+    public static class ConstructionLogic
+    {
+        /// <summary>What to do with one of our unfinished structures this think.</summary>
+        public static FoundationAction ForFoundation(bool hasBuilder, bool workerFree, float stalledFor, float giveUpAfter)
+        {
+            if (stalledFor >= giveUpAfter) return FoundationAction.Cancel;
+            return !hasBuilder && workerFree ? FoundationAction.SendWorker : FoundationAction.Wait;
+        }
+    }
+
+    public static class BaseRecovery
+    {
+        /// <summary>No finished main base left: wait for one going up, rebuild one, or throw everything at the enemy.</summary>
+        public static NoBaseAction WhenNoBase(int pendingBases, int workers, float ore, float flux, BuildingDef hq)
+        {
+            if (workers <= 0) return NoBaseAction.AllIn;
+            if (pendingBases > 0) return NoBaseAction.WaitForBase;
+            return ore >= hq.ore && flux >= hq.flux ? NoBaseAction.RebuildBase : NoBaseAction.AllIn;
+        }
+    }
+
+    /// <summary>
+    /// What one player can see right now, cell by cell. Rebuilt a few times a second from that player's units and
+    /// structures, with the same circles the fog of war uses, so every player's units see by the same rules.
+    /// </summary>
+    public sealed class VisionMap
+    {
+        readonly bool[] visible;
+        readonly int w, h;
+
+        public VisionMap(int w, int h) { this.w = w; this.h = h; visible = new bool[w * h]; }
+
+        public void Clear() => System.Array.Clear(visible, 0, visible.Length);
+
+        public void Reveal(Vector3 p, float r)
+        {
+            int cx = Mathf.FloorToInt(p.x), cy = Mathf.FloorToInt(p.z);
+            int ir = Mathf.CeilToInt(r);
+            float r2 = r * r;
+            int y0 = Mathf.Max(0, cy - ir), y1 = Mathf.Min(h - 1, cy + ir), x0 = Mathf.Max(0, cx - ir), x1 = Mathf.Min(w - 1, cx + ir);
+            for (int y = y0; y <= y1; y++)
+            {
+                float dy = y + 0.5f - p.z;
+                for (int x = x0; x <= x1; x++)
+                {
+                    float dx = x + 0.5f - p.x;
+                    if (dx * dx + dy * dy <= r2) visible[y * w + x] = true;
+                }
+            }
+        }
+
+        public bool IsVisible(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && visible[y * w + x];
+        public bool IsVisible(Vector3 p) => IsVisible(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z));
+
+        /// <summary>True when any cell of a size x size footprint is in view.</summary>
+        public bool SeesRect(Vector2Int cell, int size)
+        {
+            for (int y = cell.y; y < cell.y + size; y++)
+                for (int x = cell.x; x < cell.x + size; x++)
+                    if (IsVisible(x, y)) return true;
+            return false;
+        }
+    }
+}
