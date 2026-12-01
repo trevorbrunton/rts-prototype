@@ -11,6 +11,12 @@ namespace RTS
     /// </summary>
     public static class MatchSnapshot
     {
+        static int FactionIndex(FactionDef f, int fallback)
+        {
+            int i = System.Array.IndexOf(Factions.All, f);
+            return i >= 0 ? i : fallback;
+        }
+
         public static SaveGame Capture(GameManager gm, World w)
         {
             var s = new SaveGame
@@ -19,8 +25,9 @@ namespace RTS
                 savedAt = System.DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
                 scenario = gm.scenario.ToString(),
                 missionId = gm.scenario == ScenarioId.Campaign && gm.missionIndex >= 0 && gm.missionIndex < CampaignDefs.Missions.Count ? CampaignDefs.Missions[gm.missionIndex].id : "",
-                factionIndex = gm.factionIndex,
-                enemyFactionIndex = gm.enemyFactionIndex,
+                // a campaign mission picks its own factions: save the ones it was built with, so it rebuilds the same way
+                factionIndex = gm.scenario == ScenarioId.Campaign ? FactionIndex(w.local?.faction, gm.factionIndex) : gm.factionIndex,
+                enemyFactionIndex = gm.scenario == ScenarioId.Campaign ? FactionIndex(gm.enemy?.faction, gm.enemyFactionIndex) : gm.enemyFactionIndex,
                 difficulty = (int)gm.difficulty,
                 fog = gm.fogEnabled,
                 elapsed = w.elapsed,

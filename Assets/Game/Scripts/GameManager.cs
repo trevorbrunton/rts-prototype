@@ -134,8 +134,7 @@ namespace RTS
             else StartGame();
         }
 
-        /// <summary>Starts a campaign mission (0-based). The menu's own scenario choice comes back on QuitToMenu.</summary>
-        /// <summary>Starts a campaign mission. A mission that isn't unlocked on disk is refused (false), so a lost
+        /// <summary>Starts a campaign mission (0-based); the menu's own choices come back on QuitToMenu. A mission that isn't unlocked on disk is refused (false), so a lost
         /// progress write can never lead to playing and saving a mission the saved progress doesn't allow.</summary>
         public bool StartMission(int index)
         {
@@ -161,7 +160,7 @@ namespace RTS
             var world = World.Create(size, size);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
             else if (scenario == ScenarioId.Holdout) Scenarios.BuildHoldout(this, world);
-            else Scenarios.BuildMission(this, world, missionIndex);
+            else Scenarios.BuildMission(this, world, missionIndex, restore);
             Scenarios.Decorate(world);
             Scenarios.BatchScenery();
             var owners = new System.Collections.Generic.List<(FactionDef, Color)>();

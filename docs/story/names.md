@@ -79,7 +79,7 @@ The model folders are still named `Models/Directorate` and `Models/Thornwild`. R
 
 - **Mooring as the Drift main base.** It ties in with the signature "Moorings" (the base lifts off and resettles). If the signature should be its own word, rename the base to something like "Holdfast".
 - **Rigger, Overclock, Field Repair, Surge Dash, Kinetic Rounds, Composite Plating** were kept. Generic but not distinctive.
-- **The campaign enemy.** The outline's chapter 1 attackers are the Seamkin. Until they exist, the missions use the Drift as raiders who go for the gate's lattice and never the colony, which keeps the clue.
+- **The campaign enemy.** Settled in story step 3d, pending Trevor: see "Campaign chapters (step 3d)" below.
 
 ### Flagged clashes (review of story 3a, not renamed)
 
@@ -128,7 +128,7 @@ Vocabulary: music (notes, bells, chords) and cloth (carding, tenter frames, purl
 **For Trevor to decide:**
 - **Phasing.** Kept: it is the signature mechanic from the story outline. Review of story 3b flagged two uses of the word: StarCraft II's Warp Prism has a "Phasing Mode" (it turns into a stationary power field), and Magic: The Gathering has a "phasing" keyword (a permanent briefly drops out of existence). Both are generic uses of a common word, and neither is a faction's signature, so the risk looks low. Rename only if you'd rather avoid the echo.
 - **Sounding Post is both the supply structure and the field.** The worker command card has room for five structures, so a separate field structure would have pushed one off the card. Supply growth now spreads the fields. A separate cheap field post needs a bigger card or a sub-menu.
-- **The campaign still uses the Drift** as chapter 1's raiders. The Seamkin could take that role now that they exist, but the missions were tuned against the Drift.
+- **Chapter 1's attackers** are the Seamkin since step 3d, behind one switch: see "Campaign chapters (step 3d)" below.
 
 ## Signatures: Gate Anchors and Moorings (step 3c)
 
@@ -147,3 +147,19 @@ Same checking method as above (general knowledge of the games listed at the top,
 **For Trevor to decide:**
 - **The mechanic is close to StarCraft's floating Terran buildings.** The outline asks for it, and the names differ, but a reviewer may see the likeness. What sets it apart here: every Drift structure can do it, queues pause rather than cancel, and a moored structure settles for 5 s before it works.
 - **Gate Anchors are limited to two per player** (one link). More anchors would need a way to pick the exit.
+
+## Campaign chapters (step 3d)
+
+Chapter titles, characters and places are the outline's. The new mission titles were checked the same way as above (general knowledge, Dec 2026; no new web search, so "none known" means none known).
+
+| Chapter | Mission | Id | Plays | Clash check |
+|---|---|---|---|---|
+| 2, Salt and Ledger | **Cold Salvage** | `cold_salvage` | The Drift | Plain words. No game or mission of that name known. |
+| 3, Nine Silences | **Under Gate 3** | `under_gate_3` | The Seamkin | Descriptive; uses the outline's Gate 3. None known. |
+
+**Chapter 1's attackers.** The outline says the Seamkin attack Gate 7. Before they existed, the Drift stood in. Step 3d makes the Seamkin the attackers by default, behind one field: `CampaignDefs.ChapterOneAttacker` (`SeamkinId` or `DriftId`). The briefings, hints and debriefs follow it (`ByAttacker` and `Foe` in `CampaignDefs.cs`), and `CampaignDefsTests.ChapterOneAttackerIsOneSwitch` checks that chapter 1 never names the other faction. Saves record the factions they were built with (save format 6), so a save made under either setting loads the same way.
+
+**For Trevor to decide:**
+- **Seamkin or Drift in chapter 1?** Default: the Seamkin. Flip `ChapterOneAttacker` to `DriftId` for the Drift.
+- **The song of Quiet Hour** (chapter 3 debrief): "the Seam was hurt from one point, in the middle of the ring". It points at the Spindle without saying what happened there. The outline only says the song is the clue, so this wording is new.
+- **Chapters 4 to 8** show only as a "story only for now" line on the Campaign screen, without their summaries (chapter 7's would give away Dane).

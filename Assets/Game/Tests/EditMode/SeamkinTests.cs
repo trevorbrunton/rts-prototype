@@ -75,7 +75,7 @@ namespace RTS.Tests
         }
 
         /// <summary>Terms from well-known games, and the hive-mind, swarm and psionic tropes the outline rules out.</summary>
-        static readonly string[] Banned =
+        internal static readonly string[] Banned =
         {
             "creep", "warp", "blink", "psi", "psionic", "psychic", "brood", "hive", "overmind", "nexus", "pylon", "swarm",
             "zerg", "protoss", "tyranid", "zealot", "templar", "spawning", "larva", "queen", "mind", "telepath", "gateway",

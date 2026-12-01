@@ -16,7 +16,9 @@ namespace RTS
     /// <summary>
     /// Which campaign missions are done, best times and bonuses. Stored as JSON by SaveStore.
     /// Records are keyed by mission id, so reordering or adding missions doesn't scramble them.
-    /// Unlock rule: the first mission is always open; every other one opens when the one before it is won.
+    /// Unlock rule: the first mission is always open; every other one opens when the one before it is won, across
+    /// chapters too. Progress written before chapters 2 and 3 existed loads as it was: their missions have no records,
+    /// so they are not completed, and they stay locked until the mission before them is won.
     /// </summary>
     [Serializable]
     public class CampaignProgress
@@ -40,6 +42,19 @@ namespace RTS
         public bool IsCompleted(int index) => Find(index)?.completed ?? false;
         public float BestTime(int index) => Find(index)?.bestTime ?? -1f;
         public bool HasBonus(int index) => Find(index)?.bonus ?? false;
+
+        /// <summary>Every mission of the chapter is won. False for a chapter with no missions (story only).</summary>
+        public bool ChapterComplete(int chapter)
+        {
+            bool any = false;
+            for (int i = 0; i < CampaignDefs.Missions.Count; i++)
+            {
+                if (CampaignDefs.Missions[i].chapter != chapter) continue;
+                any = true;
+                if (!IsCompleted(i)) return false;
+            }
+            return any;
+        }
 
         public bool CampaignComplete
         {

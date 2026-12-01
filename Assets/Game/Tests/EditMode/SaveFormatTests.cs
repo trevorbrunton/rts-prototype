@@ -85,9 +85,9 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void TheFormatVersionWasBumpedForMooringsAndGateAnchors()
+        public void TheFormatVersionWasBumpedForCampaignFactions()
         {
-            Assert.AreEqual(5, SaveCodec.CurrentVersion);
+            Assert.AreEqual(6, SaveCodec.CurrentVersion, "6: a campaign save records the factions its mission was built with");
             Assert.AreEqual(2, SaveMigration.OldestReadable, "version 2 and 3 saves still load");
         }
 
@@ -122,6 +122,7 @@ namespace RTS.Tests
             foreach (int f in new[] { 0, 1 })
             {
                 var s = Sample();
+                s.scenario = "Skirmish"; s.missionId = "";   // campaign saves before version 6 are always the Compact against the Drift
                 s.version = 3; s.factionIndex = f; s.enemyFactionIndex = 2;   // version 3 had no such field: it is ignored
                 Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
                 Assert.AreEqual(SaveCodec.CurrentVersion, back.version);
@@ -263,6 +264,7 @@ namespace RTS.Tests
             for (int f = 0; f < 2; f++)
             {
                 var old = OldSave();
+                old.scenario = "Skirmish"; old.missionId = "";   // campaign saves before version 6 are always the Compact against the Drift
                 old.factionIndex = f;
                 // a real version 2 file has no enemyFactionIndex at all
                 string json = System.Text.RegularExpressions.Regex.Replace(SaveCodec.ToJson(old), @"""enemyFactionIndex"":\d+,?", "");
@@ -635,6 +637,33 @@ namespace RTS.Tests
             Assert.AreEqual("garbage", File.ReadAllText(SaveStore.BadProgressPath));
             Assert.IsTrue(SaveStore.SaveProgress(p));
             Assert.AreEqual("garbage", File.ReadAllText(SaveStore.BadProgressPath), "saving fresh progress leaves the copy alone");
+        }
+            [Test]
+        public void VersionFiveCampaignSavesPlayedTheCompactAgainstTheDrift()
+        {
+            // before chapters 2 and 3 every campaign mission was the Compact against the Drift, whatever the menu had picked
+            var s = Sample();
+            s.version = 5; s.factionIndex = 2; s.enemyFactionIndex = 2;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual(SaveCodec.CurrentVersion, back.version);
+            Assert.AreEqual(0, back.factionIndex, "the Compact");
+            Assert.AreEqual(1, back.enemyFactionIndex, "the Drift");
+            // a skirmish keeps the factions it was saved with
+            var k = Sample();
+            k.version = 5; k.scenario = "Skirmish"; k.missionId = ""; k.factionIndex = 2; k.enemyFactionIndex = 0;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(k), out back, out error), error);
+            Assert.AreEqual(2, back.factionIndex);
+            Assert.AreEqual(0, back.enemyFactionIndex);
+        }
+
+        [Test]
+        public void CurrentCampaignSavesKeepTheirFactions()
+        {
+            var s = Sample();
+            s.missionId = "first_light"; s.factionIndex = 0; s.enemyFactionIndex = 2;   // chapter 1 against the Seamkin
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual(0, back.factionIndex);
+            Assert.AreEqual(2, back.enemyFactionIndex);
         }
     }
 }
