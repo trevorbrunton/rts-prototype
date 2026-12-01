@@ -471,6 +471,7 @@ namespace RTS
             }
 
             speedShown = (false, -1);   // the controls are new: show the current speed on them
+            BuildDecisive(g);
             BuildMinimap(g);
             BuildQuickButtons(g);
             BuildCommandCard(g);
@@ -820,6 +821,25 @@ namespace RTS
 
         // ---------- Refresh: in-game ----------
 
+        // ---------- Decisive moment (Civ report, feature G) ----------
+
+        RectTransform decisivePanel;
+
+        void BuildDecisive(Transform g)
+        {
+            var gm = GameManager.I;
+            decisivePanel = UIKit.Panel(g, "Decisive");
+            decisivePanel.Place(new Vector2(0.5f, 1), new Vector2(640, 150), new Vector2(0, -250));   // below the four message lines
+            var t = UIKit.Label(decisivePanel, "Text", "The enemy is broken.", 28, UIKit.Gold, TextAnchor.UpperCenter, FontStyle.Bold);
+            t.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(600, 40), new Vector2(0, -12));
+            var claim = UIKit.Button(decisivePanel, "Claim", "Claim victory", gm.ClaimVictory, 26);
+            claim.Rt.Place(new Vector2(0.5f, 0), new Vector2(290, UIKit.MinTouch), new Vector2(-152, 14));
+            claim.SetOn(true);
+            var twist = UIKit.Button(decisivePanel, "Twist", "Final twist", gm.CallFinalTwist, 26);
+            twist.Rt.Place(new Vector2(0.5f, 0), new Vector2(290, UIKit.MinTouch), new Vector2(152, 14));
+            decisivePanel.gameObject.SetActive(false);
+        }
+
         // ---------- Folding (touch) ----------
 
         RectTransform topBar, slimBar;
@@ -932,6 +952,7 @@ namespace RTS
             }
 
             RefreshMinimap(w);
+            SetActive(decisivePanel.gameObject, gm.pacing != null && gm.pacing.offering && gm.state == GameState.Playing);
             RefreshSpeed(gm);
 
             // quick buttons
