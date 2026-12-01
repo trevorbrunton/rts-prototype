@@ -105,6 +105,8 @@ namespace RTS
         /// <summary>Extra damage per weapons research level (0 for workers).</summary>
         public float weaponBonus;
         public bool IsWorker => role == UnitRole.Worker;
+        /// <summary>A side's commander (squad games): never trained, costs nothing, comes back after it falls.</summary>
+        public bool isCommander;
         /// <summary>Height of the placeholder shape; models are fitted to it.</summary>
         public float Height => shape == Shape.Capsule || shape == Shape.Cylinder ? scale.y * 2f : scale.y;
     }
@@ -171,6 +173,10 @@ namespace RTS
         /// <summary>The Gate Anchor's id for the Compact; null for factions without one.</summary>
         public string gate;
         public Dictionary<string, UnitDef> units = new Dictionary<string, UnitDef>();
+        /// <summary>Leads this side in squad games (CommanderRules). Kept out of 'units': it is never trained.</summary>
+        public UnitDef commander;
+        /// <summary>The unit type with this id, the commander included, or null.</summary>
+        public UnitDef FindUnit(string id) => id != null && units.TryGetValue(id, out var u) ? u : commander != null && commander.id == id ? commander : null;
         public Dictionary<string, BuildingDef> buildings = new Dictionary<string, BuildingDef>();
         public List<string> buildMenu = new List<string>();
         /// <summary>Structure that researches weapons and armour.</summary>
@@ -239,6 +245,8 @@ namespace RTS
             f.Unit("ringrunner").ability = new AbilityDef { kind = AbilityKind.Dash, name = "Surge Dash", hotkey = "F", targeting = AbilityTargeting.Point, cooldown = 12f, range = 7f, duration = 0.25f, description = "Bursts up to 7 forward toward the chosen point." };
             f.Unit("gantry").ability = new AbilityDef { kind = AbilityKind.Anchor, name = "Brace", hotkey = "G", targeting = AbilityTargeting.Toggle, cooldown = 3f, range = 3.5f, radius = 1.8f, amount = 0.35f, duration = 1.2f, multiplier = 1.25f, description = "Plants its legs: cannot move, +3.5 range and shots splash a third of their damage nearby. Toggle." };
             foreach (var id in new[] { "picket", "ringrunner" }) f.Unit(id).weaponBonus = 1f;
+            f.commander = new UnitDef { id = "varga", isCommander = true, model = "Models/Directorate/Astronaut_FinnTheFrog", name = "Commander Ilse Varga", role = UnitRole.Heavy, supply = 0, hp = 460, armor = 2, armorType = ArmorType.Armored, speed = 3.0f, damage = 11, range = 6f, cooldown = 1f, radius = 0.6f, vision = 11, shape = Shape.Capsule, scale = new Vector3(0.95f, 0.75f, 0.95f), description = "Leads the squad. Your army follows; the commander comes back to the Gatehouse after falling.",
+                ability = new AbilityDef { kind = AbilityKind.Mend, name = "Steady On", hotkey = CommanderRules.AbilityHotkey, targeting = AbilityTargeting.Friendly, cooldown = 24f, range = 6f, amount = 120f, duration = 6f, description = "Talks a friendly unit or structure through it: 120 health back over 6 seconds." } };
             f.Unit("gantry").weaponBonus = 3f;
             f.researchAt = "machine_works";
             f.weapons = new UpgradeDef { type = UpgradeType.Weapons, name = "Kinetic Rounds", hotkey = "Z", ore = new[] { 100, 175 }, flux = new[] { 100, 175 }, time = new[] { 40f, 55f }, description = "+1 damage per level (+3 for Gantries) for all combat units." };
@@ -281,6 +289,8 @@ namespace RTS
             f.Building("mooring").description += " Like every Drift structure it can cast off (" + MooringTuning.CastOffHotkey + ") and moor elsewhere (" + MooringTuning.MoorHotkey + ").";
 
             f.Unit("diver").ability = new AbilityDef { kind = AbilityKind.Mend, name = "Patch Up", hotkey = "D", targeting = AbilityTargeting.Friendly, cooldown = 18f, flux = 25, range = 4f, amount = 80f, duration = 6f, description = "Welds 80 health back onto a friendly unit or structure over 6 seconds." };
+            f.commander = new UnitDef { id = "aldana", isCommander = true, model = "Models/Thornwild/Cactoro", name = "Captain Rhee Aldana", role = UnitRole.Heavy, supply = 0, hp = 400, armor = 1, armorType = ArmorType.Armored, speed = 3.6f, damage = 12, range = 5.5f, cooldown = 0.9f, radius = 0.6f, vision = 11, shape = Shape.Capsule, scale = new Vector3(0.95f, 0.75f, 0.95f), description = "Leads the squad. Your army follows; the captain comes back to the Mooring after falling.",
+                ability = new AbilityDef { kind = AbilityKind.Mend, name = "Hold Fast", hotkey = CommanderRules.AbilityHotkey, targeting = AbilityTargeting.Friendly, cooldown = 24f, range = 6f, amount = 120f, duration = 6f, description = "Calls the crew to a hull: 120 health back over 6 seconds to a friendly unit or structure." } };
             f.Unit("deckhand").ability = new AbilityDef { kind = AbilityKind.Volley, name = "Harpoon", hotkey = "D", targeting = AbilityTargeting.Enemy, cooldown = 15f, flux = 25, range = 7f, amount = 22f, duration = 4f, multiplier = 0.5f, description = "A harpoon for 22 damage that halves the target's speed for 4 seconds." };
             f.Unit("scrapjack").ability = new AbilityDef { kind = AbilityKind.Pounce, name = "Ram", hotkey = "F", targeting = AbilityTargeting.Enemy, cooldown = 12f, range = 6f, amount = 15f, duration = 0.35f, description = "Rams an enemy up to 6 away for 15 extra damage." };
             f.Unit("rambarge").ability = new AbilityDef { kind = AbilityKind.Stomp, name = "Hull Slam", hotkey = "G", targeting = AbilityTargeting.Instant, cooldown = 20f, flux = 50, oneCasterPerUse = true, radius = 3.5f, amount = 20f, duration = 1.5f, description = "Slams its hull down: 20 damage to nearby enemies and stuns units for 1.5 seconds." };
@@ -321,6 +331,8 @@ namespace RTS
             f.buildMenu.AddRange(new[] { "quietfold", "sounding_post", "tenter", "belfry", "knell" });
 
             f.Unit("carder").ability = new AbilityDef { kind = AbilityKind.Mend, name = "Darning", hotkey = "D", targeting = AbilityTargeting.Friendly, cooldown = 18f, flux = 25, range = 4f, amount = 60f, duration = 6f, description = "Darns 60 health back into a friendly unit or structure over 6 seconds." };
+            f.commander = new UnitDef { id = "cantor", isCommander = true, model = "Models/Thornwild/Cactoro", modelTint = SeamkinShade, name = "The Cantor of Nine Silences", role = UnitRole.Heavy, supply = 0, hp = 380, armor = 1, armorType = ArmorType.Armored, speed = 3.2f, damage = 11, range = 6f, cooldown = 1f, radius = 0.6f, vision = 12, shape = Shape.Capsule, scale = new Vector3(0.95f, 0.75f, 0.95f), description = "Leads the squad. Your army follows the Cantor, who comes back to the Quietfold after falling.",
+                ability = new AbilityDef { kind = AbilityKind.Mend, name = "Undertone", hotkey = CommanderRules.AbilityHotkey, targeting = AbilityTargeting.Friendly, cooldown = 24f, range = 6f, amount = 120f, duration = 6f, description = "Sings a friendly unit or structure whole: 120 health back over 6 seconds." } };
             f.Unit("thrum").ability = new AbilityDef { kind = AbilityKind.Volley, name = "Dissonance", hotkey = "D", targeting = AbilityTargeting.Enemy, cooldown = 14f, flux = 25, range = 7f, amount = 18f, duration = 3f, multiplier = 0.6f, description = "A sour chord for 18 damage that slows the target to 60% speed for 3 seconds." };
             f.Unit("purl").ability = new AbilityDef { kind = AbilityKind.Phase, name = "Phase", hotkey = "F", targeting = AbilityTargeting.Point, cooldown = 14f, range = 9f, duration = 2.5f, multiplier = 1.5f, description = "Slips into the Seam for 2.5 seconds: can't be targeted and can't attack, moves half as fast again toward the chosen point (up to 9 away), then re-emerges." };
             f.Unit("bourdon").ability = new AbilityDef { kind = AbilityKind.Stomp, name = "Toll", hotkey = "G", targeting = AbilityTargeting.Instant, cooldown = 20f, flux = 50, oneCasterPerUse = true, radius = 3.5f, amount = 18f, duration = 1.2f, description = "Tolls one deep note: 18 damage to nearby enemies and stuns units for 1.2 seconds." };

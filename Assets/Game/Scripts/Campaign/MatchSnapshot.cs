@@ -59,6 +59,7 @@ namespace RTS
                     phaseLeft = u.PhaseTimeLeft, phaseX = u.PhaseTarget.x, phaseZ = u.PhaseTarget.z, abilityCd = u.AbilityCooldownLeft,
                     hasPhaseFrom = u.Phased, phaseFromX = u.Phased ? u.PhaseOrigin.x : 0f, phaseFromZ = u.Phased ? u.PhaseOrigin.z : 0f,
                     paid = u.paid, anchored = u.Anchored, heldBeforeAnchor = u.HeldBeforeAnchor,
+                    follows = u.followsCommander, squadX = u.squadDest.x, squadZ = u.squadDest.z,
                 };
                 if (u.order == OrderType.Attack)
                 {
@@ -159,7 +160,8 @@ namespace RTS
             {
                 if (us.owner < 0 || us.owner >= w.players.Count) { skipped++; continue; }
                 var owner = w.players[us.owner];
-                if (!owner.faction.units.TryGetValue(us.def, out var def)) { skipped++; continue; }
+                var def = owner.faction.FindUnit(us.def);   // the trainable roster, or the side's commander
+                if (def == null) { skipped++; continue; }
                 var pos = new Vector3(Mathf.Clamp(us.x, 0.5f, w.width - 0.5f), 0f, Mathf.Clamp(us.z, 0.5f, w.height - 0.5f));
                 var u = w.SpawnUnit(def, owner, pos);
                 u.transform.rotation = Quaternion.Euler(0f, us.rotY, 0f);
@@ -168,6 +170,8 @@ namespace RTS
                 u.carry = Mathf.Max(0, us.carry);
                 u.carryType = us.carryType == 1 ? ResourceType.Flux : ResourceType.Ore;
                 u.lastGatherType = us.gatherType == 1 ? ResourceType.Flux : ResourceType.Ore;
+                u.followsCommander = us.follows;
+                u.squadDest = new Vector3(us.squadX, 0f, us.squadZ);
                 restored.Add((u, us));
             }
 

@@ -32,6 +32,8 @@ namespace RTS
         /// <summary>An AI playing the local slot (self-play tests only). Ticked here with the other so the order is fixed.</summary>
         public AIController localAI;
         public WaveDirector waves;
+        /// <summary>Squad games in skirmish or holdout: each side's commander (null otherwise).</summary>
+        public CommanderDirector commanders;
         public Player enemy;
         float checkTimer;
 
@@ -158,7 +160,7 @@ namespace RTS
         {
             Time.timeScale = 1f;
             ClearWorld();
-            ai = null; localAI = null; waves = null; enemy = null; mission = null; won = false;
+            ai = null; localAI = null; waves = null; enemy = null; mission = null; commanders = null; won = false;
             int size = Scenarios.MapSize(scenario, missionIndex);
             var world = World.Create(size, size);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
@@ -173,6 +175,13 @@ namespace RTS
             world.fog = new FogOfWar(world) { enabled = fogEnabled };
             world.fog.Refresh();
             string warning = restore != null ? MatchSnapshot.Restore(this, world, restore) : null;
+            if (CommanderRules.HasCommanders(armySize, scenario))
+            {
+                commanders = new CommanderDirector(world);
+                commanders.Setup(spawnMissing: restore == null);   // a save brings its own (or a respawn wait if it had fallen)
+                if (restore == null)
+                    foreach (var u in world.units) if (u.owner == world.local && !u.IsWorker && !u.def.isCommander) u.followsCommander = true;
+            }
             state = GameState.Playing;
             checkTimer = 2f;
             HUD.ClearMessages();
@@ -304,6 +313,7 @@ namespace RTS
             localAI?.Tick(dt);
             ai?.Tick(dt);
             waves?.Tick(dt);
+            commanders?.Tick(dt);
 
             if (mission != null)
             {
