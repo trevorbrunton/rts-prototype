@@ -8,8 +8,8 @@ namespace RTS.Tests
     /// </summary>
     public class AITacticsTests
     {
-        static FactionDef Dir => Factions.Directorate;
-        static FactionDef Thorn => Factions.Thornwild;
+        static FactionDef Dir => Factions.Compact;
+        static FactionDef Thorn => Factions.Drift;
 
         // ---------- Research ----------
 
@@ -86,7 +86,7 @@ namespace RTS.Tests
         [Test]
         public void StrikesPreferAKillThenAHeavyThenTheWeakest()
         {
-            var spiner = Thorn.Unit("spiner"); var behemoth = Thorn.Unit("behemoth"); var trooper = Dir.Unit("trooper"); var bastion = Dir.Unit("bastion");
+            var spiner = Thorn.Unit("deckhand"); var behemoth = Thorn.Unit("rambarge"); var trooper = Dir.Unit("picket"); var bastion = Dir.Unit("gantry");
             float killable = AbilityAI.StrikeScore(trooper, 15f, 22f, 6f);
             float heavy = AbilityAI.StrikeScore(bastion, 200f, 22f, 6f);
             float healthy = AbilityAI.StrikeScore(trooper, 50f, 22f, 2f);
@@ -100,7 +100,7 @@ namespace RTS.Tests
         public void APounceGoesForLightPreyNotIntoTheHeavies()
         {
             // a Ravager's bonus is against light targets; leaping onto a Bastion in the middle of the enemy army is suicide
-            var trooper = Dir.Unit("trooper"); var bastion = Dir.Unit("bastion");
+            var trooper = Dir.Unit("picket"); var bastion = Dir.Unit("gantry");
             Assert.Less(AbilityAI.StrikeScore(trooper, 50f, 15f, 5f, false), AbilityAI.StrikeScore(bastion, 200f, 15f, 3f, false));
             Assert.Less(AbilityAI.StrikeScore(bastion, 10f, 15f, 5f, false), AbilityAI.StrikeScore(trooper, 50f, 15f, 3f, false), "a kill is still a kill");
         }
@@ -238,7 +238,7 @@ namespace RTS.Tests
         {
             // "overrun" is KeepRebuildFunds: the only base badly hurt or facing more than twice its defenders
             // (round 1b tuning: waiting for the base to drop below 60% left too few workers alive to get away)
-            var hq = Dir.Building("command_hub");
+            var hq = Dir.Building("gatehouse");
             Assert.IsTrue(BaseRecovery.EvacuateNow(0, false, true, 450f, hq, 5));
             Assert.IsFalse(BaseRecovery.EvacuateNow(0, false, false, 450f, hq, 5), "not overrun");
             Assert.IsFalse(BaseRecovery.EvacuateNow(0, false, true, 300f, hq, 5), "can't pay");
@@ -250,7 +250,7 @@ namespace RTS.Tests
         [Test]
         public void RaisesTheRebuildMoneyByCancellingQueuedUnits()
         {
-            var hq = Dir.Building("command_hub");
+            var hq = Dir.Building("gatehouse");
             Assert.IsTrue(BaseRecovery.CanRaise(250f, 200f, hq), "250 banked + 200 queued >= 400");
             Assert.IsFalse(BaseRecovery.CanRaise(100f, 200f, hq));
         }
