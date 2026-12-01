@@ -52,11 +52,14 @@ namespace RTS
         public static float Dps(UnitDef a, ArmorType vs, float armor) =>
             Entity.ComputeDamage(a.damage, a.hasBonus, a.bonusDamage, a.bonusVs, vs, armor) / Mathf.Max(0.1f, a.cooldown);
 
-        /// <summary>Fighting value of one unit at the given hit points (plain damage, no bonus).</summary>
+        /// <summary>
+        /// Fighting value of one unit at the given hit points (plain damage, no bonus). Range counts: a clump of ranged
+        /// units all fire at once while melee units queue up, so comparisons between factions stay fair.
+        /// </summary>
         public static float Power(UnitDef d, float hp)
         {
             if (hp <= 0f) return 0f;
-            return Mathf.Sqrt(hp * (1f + d.armor * 0.1f) * d.damage / Mathf.Max(0.1f, d.cooldown));
+            return Mathf.Sqrt(hp * (1f + d.armor * 0.1f) * d.damage / Mathf.Max(0.1f, d.cooldown)) * (1f + 0.08f * d.range);
         }
 
         public static float TurretPower(BuildingDef b, float hp, float rangeBonus)
@@ -115,6 +118,13 @@ namespace RTS
         public static bool ShouldRetreat(float mine, float enemy, float ratio) => enemy > 0f && mine < enemy * ratio;
 
         /// <summary>Attack with enough units and, if the enemy army has been seen, a clear edge over it.</summary>
+        /// <summary>
+        /// Recent enough knowledge to attack on: their army seen within 'freshness' seconds, or their base looked at
+        /// within half that (an empty base is news too).
+        /// </summary>
+        public static bool IntelFresh(float now, float armySeenAt, float baseSeenAt, float freshness) =>
+            now - armySeenAt <= freshness || now - baseSeenAt <= freshness * 0.5f;
+
         public static bool ReadyToAttack(float mine, float knownEnemy, int supply, int needSupply, float ratio) =>
             supply >= needSupply && (knownEnemy <= 0f || mine >= knownEnemy * ratio);
     }
@@ -124,7 +134,7 @@ namespace RTS
         public static bool ShouldExpand(int workers, int bases, int pendingBases, AIProfile p, float elapsed, float ore, bool underThreat)
         {
             if (underThreat || pendingBases > 0 || bases >= p.maxBases || elapsed < p.expandAfter) return false;
-            return workers >= bases * p.workersPerBase * 0.85f || ore >= 800f;
+            return workers >= bases * p.workersPerBase * 0.85f || ore >= p.expandOreBank;
         }
 
         /// <summary>Index of the nearest free site that is closer to home than to the enemy, or -1.</summary>

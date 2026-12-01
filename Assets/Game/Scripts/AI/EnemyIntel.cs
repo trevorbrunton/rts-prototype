@@ -37,7 +37,6 @@ namespace RTS
             if (def.dropOff && baseFoundAt < 0f) baseFoundAt = now;
         }
 
-        public void Forget(int id) => known.Remove(id);
 
         /// <summary>Drops units not seen for 'unitMemory' seconds.</summary>
         public void Expire(float now, float unitMemory)
@@ -60,21 +59,27 @@ namespace RTS
             foreach (var s in known.Values) if (s.unit != null && !s.unit.IsWorker) t.Add(s.unit, s.hp);
         }
 
-        /// <summary>Remembered units and turrets within 'radius' of a point.</summary>
-        public void TallyNear(ArmyTally t, Vector3 p, float radius, float turretRangeBonus)
+        /// <summary>Remembered turrets, which an attack on the enemy's base will have to face.</summary>
+        public void TallyDefences(ArmyTally t, float turretRangeBonus)
         {
-            float r2 = radius * radius;
-            foreach (var s in known.Values)
-            {
-                float dx = s.pos.x - p.x, dz = s.pos.z - p.z;
-                if (dx * dx + dz * dz > r2) continue;
-                if (s.unit != null && !s.unit.IsWorker) t.Add(s.unit, s.hp);
-                else if (s.building != null && s.building.IsTurret) t.AddTurret(s.building, s.hp, turretRangeBonus);
-            }
+            foreach (var s in known.Values) if (s.building != null && s.building.IsTurret) t.AddTurret(s.building, s.hp, turretRangeBonus);
         }
 
         public bool TryGetBase(Vector3 from, out Vector3 pos) => Nearest(from, true, out pos);
         public bool TryNearestStructure(Vector3 from, out Vector3 pos) => Nearest(from, false, out pos);
+
+        /// <summary>The nearest remembered enemy unit of any kind.</summary>
+        public bool TryNearestUnit(Vector3 from, out Vector3 pos)
+        {
+            pos = default; float bestD = float.MaxValue; bool found = false;
+            foreach (var s in known.Values)
+            {
+                if (s.unit == null) continue;
+                float d = Unit.Dist2D(from, s.pos);
+                if (d < bestD) { bestD = d; pos = s.pos; found = true; }
+            }
+            return found;
+        }
 
         public bool AnyStructureNear(Vector3 p, float radius)
         {
@@ -95,6 +100,5 @@ namespace RTS
             return found;
         }
 
-        public void Clear() { known.Clear(); baseFoundAt = -1f; }
     }
 }

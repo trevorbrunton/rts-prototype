@@ -60,6 +60,21 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void RemembersDefencesSeparatelyFromTheArmy()
+        {
+            var intel = new EnemyIntel();
+            var spire = Thorn.Building("thornspire");
+            intel.SeeBuilding(1, spire, 400f, new Vector3(100, 0, 100), 5f);
+            intel.SeeBuilding(2, Thorn.Building("spore_sac"), 350f, new Vector3(98, 0, 100), 5f);
+            var army = new ArmyTally();
+            intel.TallyArmy(army);
+            Assert.AreEqual(0f, army.power, 1e-4);
+            var defences = new ArmyTally();
+            intel.TallyDefences(defences, 0f);
+            Assert.AreEqual(CombatMath.TurretPower(spire, 400f, 0f), defences.power, 1e-3);
+        }
+
+        [Test]
         public void WorkersAreNotCountedAsArmy()
         {
             var intel = new EnemyIntel();

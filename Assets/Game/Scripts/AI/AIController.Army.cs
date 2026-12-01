@@ -1,0 +1,251 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace RTS
+{
+    /// <summary>Army: defending, the attack and retreat cycle, raids on workers and unit micro.</summary>
+    public partial class AIController
+    {
+        readonly ArmyPlanMachine plans;
+        readonly List<Unit> attackers = new List<Unit>(), raiders = new List<Unit>();
+        readonly HashSet<Unit> attackerSet = new HashSet<Unit>(), raiderSet = new HashSet<Unit>();
+        // units pulled out of a fight, and when
+        readonly List<Unit> pulled = new List<Unit>();
+        readonly List<float> pulledAt = new List<float>();
+        readonly HashSet<Unit> pulledSet = new HashSet<Unit>();
+        int attackSupply;
+        float nextRaid, raidStarted;
+        Vector3 attackTarget, raidPoint;
+
+        void AddAttacker(Unit u) { if (attackerSet.Add(u)) attackers.Add(u); }
+        void ClearAttackers() { attackers.Clear(); attackerSet.Clear(); }
+        void ClearRaiders() { raiders.Clear(); raiderSet.Clear(); }
+
+        void ManageArmy()
+        {
+            Prune(attackers, attackerSet); Prune(raiders, raiderSet);
+            home.Clear();
+            foreach (var u in army) if (!attackerSet.Contains(u) && !raiderSet.Contains(u) && !pulledSet.Contains(u)) home.Add(u);
+
+            plans.SetThreat(threat);
+            // the attack force fights (or retreats from) its own battle wherever it is, even while home is under attack
+            if (plans.Plan == ArmyPlan.Attack) AttackTick();
+            else if (plans.Plan == ArmyPlan.Retreat) RetreatTick();
+
+            if (threat) { Defend(); return; }
+
+            // building up: gather at the rally point, attack when ready
+            tallyB.Clear();
+            int supply = 0;
+            foreach (var u in home) { tallyB.Add(u.def, u.hp); supply += u.def.supply; }
+            bool maxed = me.supplyUsed >= Player.MaxSupply - 4;
+            // known turrets count too, at part weight: the attack may meet them or may hit an outlying base
+            float enemyKnown = enemyArmy.power + enemyDefences.power * profile.defenceWeight;
+            bool ready = maxed && supply >= 10 || RetreatLogic.ReadyToAttack(tallyB.power, enemyKnown, supply, attackSupply, profile.attackPowerRatio);
+            // don't attack on old news: look at their base first (unless maxed out, or on Easy)
+            if (ready && !maxed && profile.intelFreshness > 0f && now >= plans.NextAttackAllowed &&
+                !RetreatLogic.IntelFresh(now, armySeenAt, enemyBaseSeenAt, profile.intelFreshness))
+            {
+                ready = false;
+                RequestLook();
+            }
+            if (home.Count > 0 && plans.TryLaunch(now, ready, profile.attackCooldown))
+            {
+                attackTarget = PickTarget(Centroid(home));
+                foreach (var u in home) { AddAttacker(u); u.AttackMoveTo(attackTarget); }
+                home.Clear();
+                attackSupply = Mathf.Min(attackSupply + profile.attackSupplyStep, profile.maxAttackSupply);
+                return;
+            }
+            foreach (var u in home)
+                if (u.IsIdle && Unit.Dist2D(u.Pos, rally) > 12f) u.AttackMoveTo(rally);
+        }
+
+        void Defend()
+        {
+            tallyB.Clear();
+            foreach (var u in home) tallyB.Add(u.def, u.hp);
+            // call the attack home if the base can't hold on its own
+            if (attackers.Count > 0 && threatPower > tallyB.power * 0.8f)
+            {
+                foreach (var u in attackers) { u.AttackMoveTo(threatAt); home.Add(u); }
+                ClearAttackers();
+                plans.Recall();
+            }
+            foreach (var u in home)
+                if (u.IsIdle || u.order == OrderType.Move || u.order == OrderType.AttackMove && u.target == null && Unit.Dist2D(u.destination, threatAt) > 10f)
+                    u.AttackMoveTo(threatAt);
+        }
+
+        void AttackTick()
+        {
+            if (attackers.Count == 0) { plans.AttackSpent(now, profile.attackCooldown); return; }
+            Vector3 c = Centroid(attackers);
+            tallyA.Clear(); tallyB.Clear();
+            foreach (var u in attackers) if (Unit.Dist2D(u.Pos, c) < profile.fightRadius) tallyA.Add(u.def, u.hp);
+            AddSeenEnemies(tallyB, c, profile.enemyFightRadius);
+            if (RetreatLogic.ShouldRetreat(tallyA.power, tallyB.power, profile.retreatRatio) && plans.StartRetreat(now, profile.reattackLock))
+            {
+                foreach (var u in attackers) u.MoveTo(rally);
+                return;
+            }
+            attackTarget = PickTarget(c);
+            foreach (var u in attackers) if (u.IsIdle) u.AttackMoveTo(attackTarget);
+            // reinforcements gathered at home join the push
+            if (profile.difficulty != Difficulty.Easy && !threat && home.Count >= 4)
+            {
+                foreach (var u in home) { AddAttacker(u); u.AttackMoveTo(c); }
+                home.Clear();
+            }
+        }
+
+        void RetreatTick()
+        {
+            bool regrouped = attackers.Count == 0 || Unit.Dist2D(Centroid(attackers), rally) < 12f;
+            if (plans.FinishRetreat(now, regrouped, profile.retreatTimeout))
+            {
+                foreach (var u in attackers) home.Add(u);
+                ClearAttackers();
+                return;
+            }
+            foreach (var u in attackers) if (u.IsIdle) u.MoveTo(rally);
+        }
+
+        void AddSeenEnemies(ArmyTally t, Vector3 c, float radius)
+        {
+            foreach (var e in seenUnits) if (!e.IsWorker && Unit.Dist2D(e.Pos, c) < radius) t.Add(e.def, e.hp);
+            foreach (var b in seenBuildings) if (b.def.IsTurret && b.complete && Unit.Dist2D(b.Center, c) < radius) t.AddTurret(b.def, b.hp, b.owner.faction.turretRangeBonus);
+        }
+
+        // ---------- Raids ----------
+
+        void ManageRaid()
+        {
+            if (raiders.Count == 0)
+            {
+                if (now < nextRaid || plans.Defending || !intel.TryGetBase(homePos, out var enemyBase)) return;
+                foreach (var u in home) if (u.def.role == UnitRole.Raider && raiders.Count < 4 && raiderSet.Add(u)) raiders.Add(u);
+                if (raiders.Count < 3) { ClearRaiders(); return; }
+                foreach (var u in raiders) home.Remove(u);
+                var node = w.FindNearestResource(enemyBase, ResourceType.Ore, 14f);
+                raidPoint = node != null ? node.Pos : enemyBase;
+                foreach (var u in raiders) u.AttackMoveTo(raidPoint);
+                stats.raids++;
+                raidStarted = now;
+                nextRaid = now + profile.harassInterval;
+                return;
+            }
+            Vector3 c = Centroid(raiders);
+            tallyA.Clear(); tallyB.Clear();
+            foreach (var u in raiders) tallyA.Add(u.def, u.hp);
+            AddSeenEnemies(tallyB, c, profile.raidRadius);
+            if (raiders.Count < 2 || now - raidStarted > profile.raidTimeLimit || RetreatLogic.ShouldRetreat(tallyA.power, tallyB.power, 1f))
+            {
+                foreach (var u in raiders) u.MoveTo(rally);
+                ClearRaiders();
+                return;
+            }
+            // go for the workers
+            foreach (var u in raiders)
+            {
+                Unit prey = null; float best = 10f;
+                foreach (var e in seenUnits)
+                {
+                    if (!e.IsWorker) continue;
+                    float d = Unit.Dist2D(u.Pos, e.Pos);
+                    if (d < best) { best = d; prey = e; }
+                }
+                if (prey != null) { if (u.target != prey) u.Attack(prey); }
+                else if (u.IsIdle) u.AttackMoveTo(raidPoint);
+            }
+        }
+
+        // ---------- Micro ----------
+
+        bool EnemyNear(Vector3 p, float r)
+        {
+            foreach (var e in seenUnits) if (e.alive && !e.IsWorker && Unit.Dist2D(p, e.Pos) < r) return true;
+            return false;
+        }
+
+        void Micro()
+        {
+            // hurt units stay home until healed or the fight near them is over
+            for (int i = pulled.Count - 1; i >= 0; i--)
+            {
+                var u = pulled[i];
+                if (u == null || !u.alive) { pulledSet.Remove(u); pulled.RemoveAt(i); pulledAt.RemoveAt(i); continue; }
+                if (MicroLogic.ReleasePulledBack(u.hp, u.maxHp, now - pulledAt[i], EnemyNear(u.Pos, profile.raidRadius), profile.pullBackMinSeconds))
+                { pulledSet.Remove(u); pulled.RemoveAt(i); pulledAt.RemoveAt(i); continue; }
+                if (u.IsIdle && Unit.Dist2D(u.Pos, rally) > 6f) u.MoveTo(rally);
+            }
+            if (seenUnits.Count == 0) return;
+            foreach (var u in army)
+            {
+                if (pulledSet.Contains(u) || raiderSet.Contains(u) || u.order == OrderType.Move) continue;
+                bool threatened = false;
+                Unit best = null; float bestScore = float.MaxValue;
+                float reach = u.def.range + 2.5f;
+                foreach (var e in seenUnits)
+                {
+                    if (!e.alive) continue;
+                    float d = Unit.Dist2D(u.Pos, e.Pos) - e.radius;
+                    if (!e.IsWorker && d < 7f) threatened = true;
+                    if (d > reach) continue;
+                    float s = MicroLogic.FocusScore(u.def, e.def, e.hp, d) + (e.IsWorker ? 5f : 0f);
+                    if (s < bestScore) { bestScore = s; best = e; }
+                }
+                if (profile.pullBackHurt && MicroLogic.ShouldPullBack(u.hp, u.maxHp, threatened, profile.pullBackHp))
+                {
+                    if (attackerSet.Remove(u)) attackers.Remove(u);
+                    u.MoveTo(rally);
+                    pulled.Add(u); pulledAt.Add(now); pulledSet.Add(u);
+                    continue;
+                }
+                if (profile.focusFire && best != null && u.target != best) u.Attack(best);
+            }
+        }
+
+        void AllIn()
+        {
+            Vector3 from = homePos;
+            foreach (var u in w.units) if (u.owner == me && u.alive) { from = u.Pos; break; }
+            var t = PickTarget(from);
+            foreach (var u in w.units) if (u.owner == me && u.alive && u.IsIdle) u.AttackMoveTo(t);
+        }
+
+        /// <summary>
+        /// The nearest enemy structure we know of; else a far base site we haven't looked at lately; else the last enemy
+        /// units we saw; else the site we have gone longest without seeing.
+        /// </summary>
+        Vector3 PickTarget(Vector3 from)
+        {
+            if (intel.TryNearestStructure(from, out var s)) return s;
+            int pick = -1; float best = -1f;
+            for (int i = 0; i < sites.Count; i++)
+            {
+                if (now - siteSeenAt[i] < profile.siteStaleness) continue;
+                float d = Unit.Dist2D(sites[i], homePos);
+                if (d > best) { best = d; pick = i; }
+            }
+            if (pick >= 0) return sites[pick];
+            if (intel.TryNearestUnit(from, out var u)) return u;
+            float oldest = float.MaxValue;
+            for (int i = 0; i < sites.Count; i++) if (siteSeenAt[i] < oldest) { oldest = siteSeenAt[i]; pick = i; }
+            return pick >= 0 ? sites[pick] : MapCenter();
+        }
+
+        /// <summary>Where we think the enemy lives: a base we have seen, else the base site farthest from ours.</summary>
+        Vector3? EnemyHome()
+        {
+            if (intel.TryGetBase(homePos, out var b)) return b;
+            int far = -1; float farD = -1f;
+            for (int i = 0; i < sites.Count; i++)
+            {
+                float d = Unit.Dist2D(sites[i], homePos);
+                if (d > farD) { farD = d; far = i; }
+            }
+            return far >= 0 ? sites[far] : (Vector3?)null;
+        }
+    }
+}

@@ -32,7 +32,8 @@ namespace RTS.Tests
             Assert.Greater(n.maxWorkers, e.maxWorkers);
             Assert.GreaterOrEqual(h.maxBases, n.maxBases);
             Assert.Greater(n.maxBases, e.maxBases - 1);
-            Assert.Less(h.firstAttackTime, n.firstAttackTime);
+            // Hard hits bigger rather than earlier: it defends while its economy grows, then attacks with more
+            Assert.Greater(h.firstAttackSupply, n.firstAttackSupply);
             Assert.Less(n.firstAttackTime, e.firstAttackTime);
             Assert.Less(h.scoutTime, e.scoutTime);
         }
@@ -71,6 +72,15 @@ namespace RTS.Tests
             Assert.Greater(Tally((trooper, 6)).power, Tally((trooper, 3)).power);
             Assert.Greater(CombatMath.Power(trooper, trooper.hp), CombatMath.Power(trooper, trooper.hp * 0.3f));
             Assert.AreEqual(0f, CombatMath.Power(trooper, 0f), 1e-4);
+        }
+
+        [Test]
+        public void RangeAddsToPower()
+        {
+            // same hit points and damage, one fights from range: the ranged one is worth more
+            var melee = new UnitDef { hp = 60f, damage = 8f, cooldown = 1f, range = 1.2f };
+            var ranged = new UnitDef { hp = 60f, damage = 8f, cooldown = 1f, range = 6f };
+            Assert.Greater(CombatMath.Power(ranged, 60f), CombatMath.Power(melee, 60f) * 1.2f);
         }
 
         [Test]
@@ -152,6 +162,15 @@ namespace RTS.Tests
             Assert.IsTrue(RetreatLogic.ReadyToAttack(200f, 100f, 30, 20, p.attackPowerRatio));
             Assert.IsFalse(RetreatLogic.ReadyToAttack(200f, 100f, 10, 20, p.attackPowerRatio), "too few units");
             Assert.IsTrue(RetreatLogic.ReadyToAttack(50f, 0f, 20, 20, p.attackPowerRatio), "nothing seen: supply decides");
+        }
+
+        [Test]
+        public void AttacksOnlyOnFreshIntel()
+        {
+            Assert.IsTrue(RetreatLogic.IntelFresh(300f, 260f, -999f, 60f), "saw their army 40 s ago");
+            Assert.IsTrue(RetreatLogic.IntelFresh(300f, 100f, 290f, 60f), "looked at their base just now");
+            Assert.IsFalse(RetreatLogic.IntelFresh(300f, 100f, 200f, 60f), "both stale");
+            Assert.IsFalse(RetreatLogic.IntelFresh(300f, -999f, -999f, 60f), "never seen anything");
         }
 
         // ---------- Expansion ----------
