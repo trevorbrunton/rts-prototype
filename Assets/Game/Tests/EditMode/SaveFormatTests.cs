@@ -244,12 +244,72 @@ namespace RTS.Tests
             Directory.CreateDirectory(SaveStore.ProgressPath);      // progress can't be written
             var p = CampaignProgress.New();
             p.RecordVictory(0, 100f, false);
-            Assert.IsFalse(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 300f, false, out var notice));
+            Assert.IsFalse(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 300f, false, out var kept, out var notice));
             Assert.IsNotNull(notice, "the player is told");
+            StringAssert.Contains("mission save was kept", notice, "a matching save exists, so the notice may point at it");
             Assert.IsTrue(SaveStore.HasSave, "the mission save is kept");
             Assert.IsTrue(SaveStore.TryReadSave(out var back, out _));
             Assert.AreEqual("hold_the_line", back.missionId);
-            Assert.IsTrue(p.IsCompleted(1), "the win still counts for this session");
+            Assert.AreSame(p, kept, "the progress in use stays the one passed in");
+        }
+
+        [Test]
+        public void AFailedProgressWriteLeavesTheProgressInUseUnchanged()
+        {
+            // review 4753864058: the win must not reach the cached progress unless it is on disk, or the next mission
+            // unlocks for this session only, can be saved into the slot, and is refused as locked after a restart
+            Directory.CreateDirectory(SaveStore.ProgressPath);
+            var p = CampaignProgress.New();
+            p.RecordVictory(0, 100f, false);
+            string beforeJson = p.ToJson();
+            Assert.IsFalse(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 300f, true, out var kept, out _));
+            Assert.AreSame(p, kept);
+            Assert.IsFalse(kept.IsCompleted(1), "the win isn't recorded in memory either");
+            Assert.IsFalse(kept.IsUnlocked(2), "the next mission stays locked");
+            Assert.IsFalse(kept.HasBonus(1));
+            Assert.AreEqual(beforeJson, p.ToJson(), "the passed-in progress is not mutated");
+        }
+
+        [Test]
+        public void ASuccessfulProgressWriteSwapsInTheUpdatedProgress()
+        {
+            var p = CampaignProgress.New();
+            p.RecordVictory(0, 100f, false);
+            Assert.IsTrue(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 300f, true, out var updated, out var notice));
+            Assert.IsNull(notice);
+            Assert.IsTrue(updated.IsCompleted(1));
+            Assert.IsTrue(updated.IsUnlocked(2));
+            Assert.IsTrue(updated.HasBonus(1));
+            Assert.IsTrue(updated.IsCompleted(0), "earlier records carried over");
+            Assert.IsTrue(SaveStore.LoadProgress(out _).IsCompleted(1), "and it is what is on disk");
+        }
+
+        [Test]
+        public void FailureNoticeSaysTheWinIsLostWhenThereIsNoMatchingMissionSave()
+        {
+            // review 4753864069: no save at all
+            Directory.CreateDirectory(SaveStore.ProgressPath);
+            var p = CampaignProgress.New();
+            p.RecordVictory(0, 100f, false);
+            Assert.IsFalse(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 300f, false, out _, out var notice));
+            StringAssert.DoesNotContain("save was kept", notice);
+            StringAssert.Contains("couldn't be recorded", notice);
+            StringAssert.Contains("replay", notice.ToLowerInvariant());
+
+            // a save of another scenario: Continue would load that, not this mission
+            var other = Sample(); other.scenario = "Skirmish"; other.missionId = "";
+            Assert.IsTrue(SaveStore.WriteSave(other, out _));
+            Assert.IsFalse(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 300f, false, out _, out notice));
+            StringAssert.DoesNotContain("save was kept", notice);
+            StringAssert.Contains("couldn't be recorded", notice);
+
+            // a save of another campaign mission
+            var otherMission = Sample(); otherMission.missionId = "first_light";
+            Assert.IsTrue(SaveStore.WriteSave(otherMission, out _));
+            Assert.IsFalse(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 300f, false, out _, out notice));
+            StringAssert.DoesNotContain("save was kept", notice);
+            Assert.IsTrue(SaveStore.TryReadSave(out var still, out _));
+            Assert.AreEqual("first_light", still.missionId, "the other save is left alone");
         }
 
         [Test]
@@ -258,7 +318,7 @@ namespace RTS.Tests
             Assert.IsTrue(SaveStore.WriteSave(Sample(), out _));
             var p = CampaignProgress.New();
             p.RecordVictory(0, 100f, false);
-            Assert.IsTrue(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 300f, false, out var notice));
+            Assert.IsTrue(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 300f, false, out p, out var notice));
             Assert.IsNull(notice);
             Assert.IsFalse(SaveStore.HasSave, "the save of the mission just won is cleared");
             Assert.IsTrue(SaveStore.LoadProgress(out _).IsCompleted(1));
@@ -266,8 +326,25 @@ namespace RTS.Tests
             // a save of something else stays
             var other = Sample(); other.scenario = "Skirmish"; other.missionId = "";
             Assert.IsTrue(SaveStore.WriteSave(other, out _));
-            Assert.IsTrue(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 250f, false, out _));
+            Assert.IsTrue(SaveStore.CommitMissionWin(p, 1, "hold_the_line", 250f, false, out _, out _));
             Assert.IsTrue(SaveStore.HasSave);
+        }
+
+        [Test]
+        public void BlankTemporaryProgressFileIsNotPromoted()
+        {
+            // review 4753895957: an empty or whitespace-only campaign.json.tmp is not a finished write
+            foreach (var blank in new[] { "", "   ", "\n\t " })
+            {
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(SaveStore.ProgressPath + ".tmp", blank);
+                var p = SaveStore.LoadProgress(out var error);
+                Assert.IsNull(error, "blank temporary file: no error");
+                Assert.IsNull(SaveStore.ProgressNotice);
+                Assert.IsTrue(p.IsUnlocked(0));
+                Assert.IsFalse(File.Exists(SaveStore.ProgressPath), "a blank temporary file is not promoted");
+                Assert.IsFalse(File.Exists(SaveStore.ProgressPath + ".tmp"), "and is cleared");
+            }
         }
 
         [Test]

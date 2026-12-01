@@ -258,8 +258,9 @@ namespace RTS
             {
                 float best = Progress.BestTime(mission.index);
                 mission.newBest = best < 0f || w.elapsed < best;
-                if (!SaveStore.CommitMissionWin(Progress, mission.index, mission.def.id, w.elapsed, mission.BonusEarned, out var notice))
-                    detail += "\n<color=#ff8a80>" + notice + "</color>";
+                // the cached progress changes only if the win reached the disk
+                bool written = SaveStore.CommitMissionWin(Progress, mission.index, mission.def.id, w.elapsed, mission.BonusEarned, out progress, out var notice);
+                if (!written) detail += "\n<color=#ff8a80>" + notice + "</color>";
             }
             End(mission.Won, detail);
         }
