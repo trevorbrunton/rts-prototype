@@ -2,6 +2,14 @@ using UnityEngine;
 
 namespace RTS
 {
+    /// <summary>The faction regeneration trait. Numbers come from FactionDef in Defs.cs.</summary>
+    public static class RegenRules
+    {
+        /// <summary>Health per second regained after <paramref name="sinceDamaged"/> seconds out of combat (0 before the delay).</summary>
+        public static float PerSecond(FactionDef f, float maxHp, float sinceDamaged) =>
+            f == null || !f.regenerates || sinceDamaged <= f.regenDelay ? 0f : maxHp * f.regenPercent + f.regenFlat;
+    }
+
     /// <summary>Anything with an owner and hit points: units and buildings.</summary>
     public abstract class Entity : MonoBehaviour
     {
@@ -103,8 +111,11 @@ namespace RTS
                 regrowLeft -= step;
                 Heal(regrowRate * step);
             }
-            if (owner != null && owner.faction.regenerates && hp < maxHp && World.I.elapsed - lastDamagedTime > 5f)
-                hp = Mathf.Min(maxHp, hp + maxHp * 0.01f * dt + 0.5f * dt);
+            if (owner != null && hp < maxHp)
+            {
+                float rate = RegenRules.PerSecond(owner.faction, maxHp, World.I.elapsed - lastDamagedTime);
+                if (rate > 0f) hp = Mathf.Min(maxHp, hp + rate * dt);
+            }
         }
 
         /// <summary>Applies armour and bonus damage.</summary>

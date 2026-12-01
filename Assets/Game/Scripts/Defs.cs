@@ -117,6 +117,9 @@ namespace RTS
         public string id, name, tagline, traitText;
         public Color color;
         public bool regenerates;          // trait: everything slowly heals out of combat
+        public float regenDelay = 8f;     // seconds without taking damage before regeneration starts
+        public float regenPercent = 0.01f; // share of maximum health restored per second
+        public float regenFlat;           // health restored per second on top of the share
         public float turretRangeBonus;    // trait: longer turret range
         public string worker, hq, supply, barracks, foundry, turret;
         public Dictionary<string, UnitDef> units = new Dictionary<string, UnitDef>();
@@ -155,9 +158,9 @@ namespace RTS
                 worker = "rigger", hq = "command_hub", supply = "habitat", barracks = "barracks", foundry = "foundry", turret = "sentry",
             };
             Add(f, new UnitDef { id = "rigger", model = "Models/Directorate/Rover_Round", name = "Rigger", role = UnitRole.Worker, ore = 50, buildTime = 10, hp = 40, speed = 3.6f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Capsule, scale = new Vector3(0.6f, 0.45f, 0.6f), hotkey = "Q", description = "Gathers ore and flux, builds structures." });
-            Add(f, new UnitDef { id = "trooper", model = "Models/Directorate/Astronaut_FinnTheFrog", name = "Trooper", role = UnitRole.Light, ore = 50, buildTime = 14, hp = 45, speed = 3.4f, damage = 6, range = 5f, cooldown = 0.8f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.7f, 0.55f, 0.7f), hotkey = "Q", description = "Cheap ranged infantry." });
+            Add(f, new UnitDef { id = "trooper", model = "Models/Directorate/Astronaut_FinnTheFrog", name = "Trooper", role = UnitRole.Light, ore = 50, buildTime = 14, hp = 50, speed = 3.4f, damage = 6, range = 5f, cooldown = 0.8f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.7f, 0.55f, 0.7f), hotkey = "Q", description = "Cheap ranged infantry." });
             Add(f, new UnitDef { id = "lancer", model = "Models/Kenney/craft_speederA", name = "Lancer", role = UnitRole.Raider, ore = 75, buildTime = 16, hp = 60, speed = 5.2f, damage = 7, range = 3f, cooldown = 0.9f, hasBonus = true, bonusDamage = 6, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Cube, scale = new Vector3(0.9f, 0.45f, 1.2f), hotkey = "W", description = "Fast raider. Bonus damage against light targets." });
-            Add(f, new UnitDef { id = "bastion", model = "Models/Directorate/Mech_FinnTheFrog", name = "Bastion", role = UnitRole.Heavy, ore = 150, flux = 75, supply = 3, buildTime = 26, hp = 220, armor = 2, armorType = ArmorType.Armored, speed = 2.6f, damage = 18, range = 6.5f, cooldown = 1.8f, hasBonus = true, bonusDamage = 12, bonusVs = ArmorType.Armored, radius = 0.8f, vision = 10, shape = Shape.Cube, scale = new Vector3(1.5f, 1.1f, 1.5f), hotkey = "Q", description = "Heavy walker. Bonus damage against armored targets." });
+            Add(f, new UnitDef { id = "bastion", model = "Models/Directorate/Mech_FinnTheFrog", name = "Bastion", role = UnitRole.Heavy, ore = 140, flux = 60, supply = 3, buildTime = 26, hp = 220, armor = 2, armorType = ArmorType.Armored, speed = 2.6f, damage = 18, range = 6.5f, cooldown = 1.8f, hasBonus = true, bonusDamage = 12, bonusVs = ArmorType.Armored, radius = 0.8f, vision = 10, shape = Shape.Cube, scale = new Vector3(1.5f, 1.1f, 1.5f), hotkey = "Q", description = "Heavy walker. Bonus damage against armored targets." });
 
             Add(f, new BuildingDef { id = "command_hub", model = "Models/Kenney/hangar_largeA", name = "Command Hub", ore = 400, buildTime = 60, hp = 1500, size = 4, supplyProvided = 12, dropOff = true, trains = { "rigger" }, height = 2.4f, hotkey = "Q", description = "Main base. Trains Riggers and receives resources." });
             Add(f, new BuildingDef { id = "habitat", model = "Models/Kenney/hangar_roundGlass", name = "Habitat", ore = 100, buildTime = 20, hp = 400, size = 2, supplyProvided = 8, height = 1.2f, hotkey = "W", description = "Adds 8 supply." });
@@ -186,12 +189,12 @@ namespace RTS
                 id = "thornwild", name = "Thornwild", color = new Color(0.95f, 0.35f, 0.25f),
                 tagline = "A living swarm that heals itself.",
                 traitText = "Units and structures regenerate out of combat.",
-                regenerates = true,
+                regenerates = true, regenDelay = 8f, regenPercent = 0.01f, regenFlat = 0f,
                 worker = "tender", hq = "heartmound", supply = "spore_sac", barracks = "brood_pit", foundry = "sinew_den", turret = "thornspire",
             };
             Add(f, new UnitDef { id = "tender", model = "Models/Thornwild/GreenBlob", name = "Tender", role = UnitRole.Worker, ore = 50, buildTime = 10, hp = 40, speed = 3.7f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Sphere, scale = new Vector3(0.6f, 0.5f, 0.6f), hotkey = "Q", description = "Gathers ore and flux, grows structures." });
             Add(f, new UnitDef { id = "spiner", model = "Models/Thornwild/Cactoro", name = "Spiner", role = UnitRole.Light, ore = 40, buildTime = 12, hp = 35, speed = 3.6f, damage = 5, range = 5.5f, cooldown = 0.8f, vision = 9, shape = Shape.Sphere, scale = new Vector3(0.65f, 0.65f, 0.65f), hotkey = "Q", description = "Cheap ranged creature." });
-            Add(f, new UnitDef { id = "ravager", model = "Models/Thornwild/Dino", name = "Ravager", role = UnitRole.Raider, ore = 60, buildTime = 14, hp = 75, armor = 1, speed = 4.8f, damage = 9, range = 1.3f, cooldown = 0.8f, hasBonus = true, bonusDamage = 4, bonusVs = ArmorType.Light, radius = 0.5f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.9f, 0.5f, 0.9f), hotkey = "W", description = "Fast melee hunter. Bonus damage against light targets." });
+            Add(f, new UnitDef { id = "ravager", model = "Models/Thornwild/Dino", name = "Ravager", role = UnitRole.Raider, ore = 70, buildTime = 14, hp = 62, armor = 1, speed = 4.8f, damage = 8, range = 1.3f, cooldown = 0.8f, hasBonus = true, bonusDamage = 4, bonusVs = ArmorType.Light, radius = 0.5f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.9f, 0.5f, 0.9f), hotkey = "W", description = "Fast melee hunter. Bonus damage against light targets." });
             Add(f, new UnitDef { id = "behemoth", model = "Models/Thornwild/GreenSpikyBlob", name = "Behemoth", role = UnitRole.Heavy, ore = 175, flux = 100, supply = 3, buildTime = 28, hp = 320, armor = 1, armorType = ArmorType.Armored, speed = 2.8f, damage = 24, range = 1.8f, cooldown = 1.4f, hasBonus = true, bonusDamage = 10, bonusVs = ArmorType.Armored, radius = 0.9f, vision = 9, shape = Shape.Sphere, scale = new Vector3(1.8f, 1.3f, 1.8f), hotkey = "Q", description = "Huge melee beast. Bonus damage against armored targets." });
 
             Add(f, new BuildingDef { id = "heartmound", model = "Models/Kenney/mushroom_redGroup", name = "Heartmound", ore = 400, buildTime = 60, hp = 1400, size = 4, supplyProvided = 12, dropOff = true, trains = { "tender" }, height = 2.2f, shape = Shape.Sphere, hotkey = "Q", description = "Main base. Grows Tenders and receives resources." });
