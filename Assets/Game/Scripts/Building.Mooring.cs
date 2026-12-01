@@ -12,6 +12,10 @@ namespace RTS
     public partial class Building
     {
         bool adrift, hasMoorSite, relocated;
+        /// <summary>The current drift target has been checked on arrival (a plain drift order, no mooring site).</summary>
+        bool arrivalChecked;
+        /// <summary>Seconds until a hulk at rest looks again at whether something was built under it.</summary>
+        float restCheckIn;
         float settleLeft;
         Vector3 driftTo;
         Vector2Int moorSite;
@@ -56,7 +60,7 @@ namespace RTS
             World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 0);
             adrift = true; hasMoorSite = false; settleLeft = 0f;
             // its own footprint was valid ground, so if nothing near it counts as reachable now it simply stays put
-            driftTo = Reachable(Center) ?? ClampToMap(Center);
+            Aim(Reachable(Center) ?? ClampToMap(Center));
             // other players have to see it again to know where it is now
             if (World.I.local != owner) seenByLocal = false;
             UpdateModel();
@@ -74,7 +78,7 @@ namespace RTS
             if (!adrift) return false;
             var to = Reachable(p);
             if (to == null) return false;
-            driftTo = to.Value;
+            Aim(to.Value);
             hasMoorSite = false;
             return true;
         }
@@ -133,7 +137,7 @@ namespace RTS
             if (!World.I.CanLand(this, site, out reason)) return false;
             if (!adrift && !CastOff(out reason)) return false;
             hasMoorSite = true; moorSite = site;
-            driftTo = SiteCenter(site);
+            Aim(SiteCenter(site));
             return true;
         }
 
@@ -149,7 +153,45 @@ namespace RTS
                 transform.position = c;
                 cell = CellUnder(c);
             }
-            if (hasMoorSite && d <= def.liftSpeed * dt + 0.01f) Land();
+            bool arrived = d <= def.liftSpeed * dt + 0.01f;
+            if (!arrived) return;
+            if (hasMoorSite) Land();
+            else if (!arrivalChecked) CheckStop();
+            else if ((restCheckIn -= dt) <= 0f)
+            {
+                // at rest: a hulk holds no cells, so a structure can still be put down under it later. Move off once
+                // if that happens (checked about once a second, as the search is not free)
+                restCheckIn = 1f;
+                if (World.I.grid.IsBlocked(World.I.grid.WorldToCell(Center))) CheckStop();
+            }
+        }
+
+        /// <summary>Every new drift target is checked again when the hulk gets there (see TickDrift).</summary>
+        void Aim(Vector3 to) { driftTo = to; arrivalChecked = false; }
+
+        /// <summary>
+        /// A hulk without a mooring site has arrived. If its target was built on or walled in since the order, it moves
+        /// once to the nearest valid stop; if there is none, or that is where it already is, it stays put (no retry loop).
+        /// </summary>
+        void CheckStop()
+        {
+            arrivalChecked = true;
+            var grid = World.I.grid;
+            if (CanStopAt(grid, grid.WorldToCell(Center))) return;
+            MoveToValidStop();
+        }
+
+        /// <summary>
+        /// The one stay-put rule, shared by a refused landing and a hulk whose stop turned out to be taken: head for the
+        /// nearest valid stop (already checked, so no further arrival check), or stay where it is if there is none.
+        /// </summary>
+        void MoveToValidStop()
+        {
+            var r = Reachable(Center);
+            // Deliberate: with no open main-ground cell within 24 cells (a 49x49 area packed solid) there is no better
+            // spot, and an adrift hulk claims no cells, so it simply stays put rather than search further or retry.
+            Aim(r ?? Center);
+            arrivalChecked = true;
         }
 
         /// <summary>Claims the mooring site if it is still open; otherwise stays adrift and drops the site.</summary>
@@ -159,9 +201,8 @@ namespace RTS
             if (!w.CanLand(this, moorSite, out var why))
             {
                 hasMoorSite = false;
-                // don't finish the trip to the refused site (it would hover over whatever took it): stop at the nearest
-                // open, reachable spot instead, or stay where it is
-                driftTo = Reachable(Center) ?? Center;
+                // don't finish the trip to the refused site (it would hover over whatever took it)
+                MoveToValidStop();
                 if (owner == w.local) HUD.Message(def.name + " can't moor there: " + why);
                 return;
             }
@@ -184,10 +225,10 @@ namespace RTS
             var c = ClampToMap(pos);
             transform.position = c;
             cell = CellUnder(c);
-            driftTo = ClampToMap(to);   // as saved: it was checked when the order was given
+            Aim(ClampToMap(to));   // as saved: it was checked when the order was given (and is re-checked on arrival)
             hasMoorSite = hasSite;
             moorSite = site;
-            if (hasSite) driftTo = SiteCenter(site);
+            if (hasSite) Aim(SiteCenter(site));
             UpdateModel();
         }
 

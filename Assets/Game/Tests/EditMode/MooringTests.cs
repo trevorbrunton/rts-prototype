@@ -146,6 +146,46 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void AHulkWhoseDriftTargetIsBuiltOnStopsOnOpenGround()
+        {
+            // CodeRabbit on PR #7: only a hulk with a mooring site re-checked its target on arrival; a plain drift order
+            // whose target was built on mid-trip ended with the hulk hovering over the newcomer's footprint
+            var w = NewWorld();
+            var me = w.players[0];
+            var m = w.SpawnBuilding(D.Building(D.supply), me, new Vector2Int(4, 4), true);
+            Assert.IsTrue(m.CastOff(out var why), why);
+            Assert.IsTrue(m.DriftTo(new Vector3(30.5f, 0, 30.5f)));
+            Step(m, 1f);
+            w.SpawnBuilding(Factions.Compact.Building(Factions.Compact.supply), w.players[1], new Vector2Int(29, 29), true);   // put down while it drifts
+            Step(m, 60f);
+            Assert.IsTrue(m.Adrift, "still adrift: it was only moved");
+            var rest = w.grid.WorldToCell(m.Center);
+            Assert.IsFalse(w.grid.IsBlocked(rest), "it came to rest over open ground, at " + m.Center);
+            Assert.IsTrue(w.grid.OnMainGround(rest), "on the main ground");
+            var stop = m.Center;
+            Step(m, 5f);
+            Assert.Less(Vector3.Distance(stop, m.Center), 0.01f, "and stays there: one retarget, no wandering");
+        }
+
+        [Test]
+        public void AHulkAtRestMovesOffAStructureBuiltUnderIt()
+        {
+            // a hulk holds no cells, so something can be put down under one that has stopped
+            var w = NewWorld();
+            var me = w.players[0];
+            var m = w.SpawnBuilding(D.Building(D.supply), me, new Vector2Int(4, 4), true);
+            Assert.IsTrue(m.CastOff(out var why), why);
+            Assert.IsTrue(m.DriftTo(new Vector3(20.5f, 0, 20.5f)));
+            Step(m, 60f);
+            Assert.Less(Vector3.Distance(m.Center, new Vector3(20.5f, 0, 20.5f)), 0.05f, "arrived");
+            w.SpawnBuilding(Factions.Compact.Building(Factions.Compact.supply), w.players[1], new Vector2Int(19, 19), true);
+            Step(m, 30f);
+            var rest = w.grid.WorldToCell(m.Center);
+            Assert.IsFalse(w.grid.IsBlocked(rest), "it moved off the newcomer, to " + m.Center);
+            Assert.IsTrue(w.grid.OnMainGround(rest));
+        }
+
+        [Test]
         public void OnlyFinishedStructuresCastOff()
         {
             var w = NewWorld();
