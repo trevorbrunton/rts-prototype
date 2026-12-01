@@ -44,21 +44,20 @@ namespace RTS
             // known turrets count too, at part weight: the attack may meet them or may hit an outlying base
             float enemyKnown = enemyArmy.power + enemyDefences.power * profile.defenceWeight;
             bool ready = maxed && supply >= 10 || RetreatLogic.ReadyToAttack(tallyB.power, enemyKnown, supply, attackSupply, profile.attackPowerRatio);
-            // don't attack on old news: look at their base first (unless maxed out, or on Easy)
-            if (ready && !maxed && profile.intelFreshness > 0f && now >= plans.NextAttackAllowed &&
-                ScoutLogic.HoldAttackForLook(RetreatLogic.IntelFresh(now, armySeenAt, enemyBaseSeenAt, profile.intelFreshness), looks.At(EnemyHome(), now)))
-            {
-                ready = false;
-                RequestLook();
-            }
-            // otherwise move out anyway once the army is big or has idled too long, or press on after beating off an attack
-            bool moveOut = !ready && MoveOutLogic.ShouldMoveOut(supply, profile.moveOutSupply, idleFor, profile.idleMoveOut, profile.moveOutMinSupply, tallyB.power, enemyKnown, profile.moveOutRatio);
-            bool push = !ready && !moveOut && profile.pushWindow > 0f &&
+            // or move out anyway once the army is big or has idled too long, or press on after beating off a real attack
+            bool moveOut = MoveOutLogic.ShouldMoveOut(supply, profile.moveOutSupply, idleFor, profile.idleMoveOut, profile.moveOutMinSupply, tallyB.power, enemyKnown, profile.moveOutRatio);
+            bool push = profile.pushWindow > 0f &&
                         MoveOutLogic.PushOn(now, plans.DefenceEndedAt, profile.pushWindow, supply, profile.moveOutMinSupply, tallyB.power, enemyArmy.power);
-            if (home.Count > 0 && plans.TryLaunch(now, ready || moveOut || push, profile.attackCooldown, push || moveOut))
+            // never launch on old news: look at their base first (unless maxed out, or on Easy); a look that arrived or
+            // failed lately lets the launch go on what we know (ScoutLogic.HoldAttackForLook)
+            bool needLook = !maxed && profile.intelFreshness > 0f &&
+                            ScoutLogic.HoldAttackForLook(RetreatLogic.IntelFresh(now, armySeenAt, enemyBaseSeenAt, profile.intelFreshness), looks.At(EnemyHome(), now));
+            var kind = home.Count == 0 ? LaunchKind.None : MoveOutLogic.Launch(plans.Locked(now), ready, now >= plans.NextAttackAllowed, moveOut, push, needLook);
+            if (kind == LaunchKind.HoldForLook) RequestLook();
+            else if (kind != LaunchKind.None && plans.TryLaunch(now, true, profile.attackCooldown, kind != LaunchKind.Attack))
             {
-                if (moveOut) stats.moveOuts++;
-                if (push) stats.pushes++;
+                if (kind == LaunchKind.MoveOut) stats.moveOuts++;
+                if (kind == LaunchKind.Push) stats.pushes++;
                 homeIdle.Reset();
                 attackTarget = PickTarget(Centroid(home));
                 foreach (var u in home) { AddAttacker(u); u.AttackMoveTo(attackTarget); }

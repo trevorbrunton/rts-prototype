@@ -59,6 +59,9 @@ namespace RTS
             return true;
         }
 
+        /// <summary>No launch of any kind now: before the first attack time, in the lock after a retreat, defending, or not building up.</summary>
+        public bool Locked(float now) => Plan != ArmyPlan.Build || Defending || now < FirstAttackTime || now < RetreatLockUntil;
+
         public bool StartRetreat(float now, float reattackLock)
         {
             if (Plan != ArmyPlan.Attack) return false;

@@ -67,6 +67,14 @@ namespace RTS
             HealAfterFights();
         }
 
+        /// <summary>With no base left nothing holds ground: unanchor every anchored unit (it can then move with AllIn).</summary>
+        void ReleaseAnchors()
+        {
+            foreach (var u in army)
+                if (u.alive && u.Anchored && u.AbilityReady && AbilityAI.Anchor(true, 0, false, true) == AnchorAction.Unanchor)
+                    Used(u.TryUseAbility(out _), u.Ability);
+        }
+
         bool Roll() => profile.abilityChance >= 1f || rng.NextDouble() < profile.abilityChance;
 
         bool Used(bool ok, AbilityDef a)

@@ -239,6 +239,48 @@ namespace RTS.Tests
             Assert.IsTrue(m.TryLaunch(285f, true, 60f, true), "a push skips it");
         }
 
+        // Launch(locked, ready, cooldownOver, moveOut, push, needLook)
+
+        [Test]
+        public void APushAfterARealDefenceSkipsTheCooldownEvenWhenAlreadyReady()
+        {
+            // CodeRabbit 4755209566: push was only checked when not ready, so a ready army waited out the cooldown
+            Assert.AreEqual(LaunchKind.Push, MoveOutLogic.Launch(false, false, false, false, true, false));
+            Assert.AreEqual(LaunchKind.Push, MoveOutLogic.Launch(false, true, false, false, true, false), "ready, cooldown running, push window open");
+            Assert.AreEqual(LaunchKind.None, MoveOutLogic.Launch(false, true, false, false, false, false), "ready but the cooldown runs");
+            Assert.AreEqual(LaunchKind.Attack, MoveOutLogic.Launch(false, true, true, true, true, false), "an ordinary attack when allowed anyway");
+            Assert.AreEqual(LaunchKind.MoveOut, MoveOutLogic.Launch(false, false, false, true, false, false));
+            Assert.AreEqual(LaunchKind.None, MoveOutLogic.Launch(true, true, true, true, true, false), "locked: first attack time, retreat lock or defending");
+        }
+
+        [Test]
+        public void EveryKindOfLaunchWaitsForALookOnStaleNews()
+        {
+            // CodeRabbit 4755209555: moving out skipped the intel check that ordinary attacks make
+            Assert.AreEqual(LaunchKind.HoldForLook, MoveOutLogic.Launch(false, false, false, true, false, true), "move-out on old news");
+            Assert.AreEqual(LaunchKind.HoldForLook, MoveOutLogic.Launch(false, true, true, false, false, true));
+            Assert.AreEqual(LaunchKind.HoldForLook, MoveOutLogic.Launch(false, true, false, false, true, true));
+            Assert.AreEqual(LaunchKind.None, MoveOutLogic.Launch(false, false, false, false, false, true), "nothing to launch: no look either");
+            Assert.AreEqual(LaunchKind.None, MoveOutLogic.Launch(true, false, false, true, false, true), "locked: no look either");
+        }
+
+        [Test]
+        public void LaunchesAreLockedBeforeTheFirstAttackDuringARetreatLockAndWhileDefending()
+        {
+            var m = new ArmyPlanMachine(200f);
+            Assert.IsTrue(m.Locked(150f), "before the first attack time");
+            Assert.IsFalse(m.Locked(250f));
+            m.SetThreat(true, 250f, 8);
+            Assert.IsTrue(m.Locked(251f), "defending");
+            m.SetThreat(false, 252f);
+            Assert.IsTrue(m.TryLaunch(260f, true, 60f));
+            Assert.IsTrue(m.Locked(261f), "already attacking");
+            m.StartRetreat(270f, 20f);
+            m.FinishRetreat(275f, true, 25f);
+            Assert.IsTrue(m.Locked(280f), "retreat lock to 290");
+            Assert.IsFalse(m.Locked(291f));
+        }
+
         // ---------- Scouting ----------
 
         [Test]

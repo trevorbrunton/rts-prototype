@@ -199,7 +199,7 @@ namespace RTS
             Vector3 spawn = World.I.FreeSpotNear(this, toward);
             queue.RemoveAt(0);
             prodTimer = 0f;
-            var u = World.I.SpawnUnit(def0, owner, spawn);
+            var u = World.I.SpawnUnit(def0, owner, spawn, true);
             if (owner == World.I.local) Audio.Sting(Alert.UnitReady);
             if (u.IsWorker)
             {

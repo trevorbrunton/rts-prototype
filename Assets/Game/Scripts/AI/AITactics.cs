@@ -67,8 +67,24 @@ namespace RTS
     }
 
     /// <summary>When an army waiting at home should go out anyway.</summary>
+    /// <summary>What the army at home does this think: nothing, wait for a look at the enemy, or launch (and why).</summary>
+    public enum LaunchKind { None, HoldForLook, Attack, MoveOut, Push }
+
     public static class MoveOutLogic
     {
+        /// <summary>
+        /// Whether to launch an attack, and which kind. Nothing while <paramref name="locked"/> (before the first attack
+        /// time, in the lock after a retreat, defending, or already out). An ordinary attack needs the cooldown over;
+        /// a move-out (idled or grown big) or a push (just beat off a real attack) skips it, whether or not the army is
+        /// also ready. Any launch on stale news (<paramref name="needLook"/>) waits for a look at the enemy first.
+        /// </summary>
+        public static LaunchKind Launch(bool locked, bool ready, bool cooldownOver, bool moveOut, bool push, bool needLook)
+        {
+            if (locked) return LaunchKind.None;
+            var kind = ready && cooldownOver ? LaunchKind.Attack : moveOut ? LaunchKind.MoveOut : push ? LaunchKind.Push : LaunchKind.None;
+            return kind != LaunchKind.None && needLook ? LaunchKind.HoldForLook : kind;
+        }
+
         /// <summary>
         /// Move out once the army at home is big enough to go whatever the odds, or has idled for <paramref name="idleLimit"/>
         /// seconds and isn't hopelessly outmatched by what we know of the enemy.

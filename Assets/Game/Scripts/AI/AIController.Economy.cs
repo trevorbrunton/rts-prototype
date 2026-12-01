@@ -269,7 +269,7 @@ namespace RTS
             {
                 // the last base is falling: start the next one somewhere safer while we can still pay for it
                 int pick = PickRebuildSite(false);
-                if (pick >= 0 && StartExpansion(pick, SafestWorker(threatAt))) { rebuildTrip = true; stats.evacuations++; }
+                if (pick >= 0 && StartExpansion(pick, SafestWorker(main.Center))) { rebuildTrip = true; stats.evacuations++; }
             }
             else if (ExpansionPlanner.ShouldExpand(workers.Count, completeBases, pendingBases, profile, now, me.ore, threat))
             {
