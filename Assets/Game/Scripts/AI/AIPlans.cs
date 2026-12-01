@@ -19,21 +19,34 @@ namespace RTS
         public bool Defending { get; private set; }
         public float NextAttackAllowed;
         public float RetreatStarted { get; private set; } = -1f;
+        /// <summary>No attack of any kind before this (the profile's first attack time).</summary>
+        public readonly float FirstAttackTime;
+        /// <summary>After a retreat no attack, not even a push, before this.</summary>
+        public float RetreatLockUntil { get; private set; } = -1f;
+        /// <summary>When the last defence of the base ended (-1: none yet).</summary>
+        public float DefenceEndedAt { get; private set; } = -1f;
         public int Attacks { get; private set; }
         public int Retreats { get; private set; }
         public int Defences { get; private set; }
 
-        public ArmyPlanMachine(float firstAttackTime) { NextAttackAllowed = firstAttackTime; }
+        public ArmyPlanMachine(float firstAttackTime) { NextAttackAllowed = firstAttackTime; FirstAttackTime = firstAttackTime; }
 
-        public void SetThreat(bool threat)
+        /// <summary>Threat at home on or off; <paramref name="now"/> (when given) records when a defence ends.</summary>
+        public void SetThreat(bool threat, float now = -1f)
         {
             if (threat && !Defending) Defences++;
+            if (!threat && Defending && now >= 0f) DefenceEndedAt = now;
             Defending = threat;
         }
 
-        public bool TryLaunch(float now, bool ready, float cooldown)
+        /// <summary>
+        /// Launch the attack. A <paramref name="push"/> (pressing on after a won fight) skips the attack cooldown,
+        /// but never the first attack time or the lock after a retreat.
+        /// </summary>
+        public bool TryLaunch(float now, bool ready, float cooldown, bool push = false)
         {
-            if (Plan != ArmyPlan.Build || Defending || !ready || now < NextAttackAllowed) return false;
+            if (Plan != ArmyPlan.Build || Defending || !ready || now < FirstAttackTime || now < RetreatLockUntil) return false;
+            if (!push && now < NextAttackAllowed) return false;
             Plan = ArmyPlan.Attack;
             Attacks++;
             NextAttackAllowed = now + cooldown;
@@ -46,6 +59,7 @@ namespace RTS
             Plan = ArmyPlan.Retreat;
             Retreats++;
             RetreatStarted = now;
+            RetreatLockUntil = now + reattackLock;
             NextAttackAllowed = Mathf.Max(NextAttackAllowed, now + reattackLock);
             return true;
         }
@@ -109,6 +123,20 @@ namespace RTS
         /// made afresh after loading a save never saw a base, but may still have workers or foundations to act with.
         /// </summary>
         public static bool Placed(bool started, int units, int buildings) => started || units > 0 || buildings > 0;
+
+        /// <summary>
+        /// Our only base is being overrun (badly hurt, or facing more than twice what defends it): keep the price of a
+        /// new main base in the bank instead of spending it on units that won't save this one.
+        /// </summary>
+        public static bool KeepRebuildFunds(int completeBases, bool threat, float mainHpFraction, float threatPower, float homePower) =>
+            completeBases == 1 && threat && (mainHpFraction < 0.6f || threatPower > homePower * 2f);
+
+        /// <summary>The last base is falling and we can pay for another: send a worker to start one elsewhere now.</summary>
+        public static bool EvacuateNow(int completeBases, int pendingBases, bool tripActive, bool threat, float mainHpFraction, float ore, BuildingDef hq, int workers) =>
+            completeBases == 1 && pendingBases == 0 && !tripActive && threat && mainHpFraction < 0.5f && ore >= hq.ore && workers > 0;
+
+        /// <summary>With no base left, cancelling queued units (refunded in full) would pay for a new one.</summary>
+        public static bool CanRaise(float banked, float queued, BuildingDef hq) => banked + queued >= hq.ore;
 
         /// <summary>Workers that could rebuild: those at work, the one walking to a site and a worker out scouting.</summary>
         public static int Builders(int workers, bool expandBuilder, bool workerScout) =>

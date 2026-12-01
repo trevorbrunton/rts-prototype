@@ -8,15 +8,39 @@ namespace RTS
     {
         public string plan = "opening";
         public int attacksLaunched, retreats, expansions, raids, defences, scoutsSent, rebuilds, foundationsCancelled;
+        /// <summary>Attacks launched because the army idled or grew big (moveOuts) or to press on after a won defence (pushes).</summary>
+        public int moveOuts, pushes;
+        /// <summary>New bases started while the last one was falling, and research levels started.</summary>
+        public int evacuations, researchStarted;
         public bool scouted;
         public float scoutedAt = -1f;
         public float idleArmySeconds, supplyBlockedSeconds;
+        /// <summary>Abilities used, by AbilityKind.</summary>
+        public readonly int[] abilityUses = new int[System.Enum.GetValues(typeof(AbilityKind)).Length];
+
+        public int AbilityUsesTotal { get { int n = 0; foreach (var k in abilityUses) n += k; return n; } }
+
+        /// <summary>"overclock:3,anchor:1" (kinds in enum order, unused ones left out), or "none".</summary>
+        public string AbilityMix()
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < abilityUses.Length; i++)
+            {
+                if (abilityUses[i] == 0) continue;
+                if (sb.Length > 0) sb.Append(',');
+                sb.Append(((AbilityKind)i).ToString().ToLowerInvariant()).Append(':').Append(abilityUses[i]);
+            }
+            return sb.Length > 0 ? sb.ToString() : "none";
+        }
 
         public override string ToString() =>
             "plan=" + plan + " attacks=" + attacksLaunched + " retreats=" + retreats + " expansions=" + expansions +
             " raids=" + raids + " defences=" + defences + " scouts=" + scoutsSent +
-            " scouted=" + (scouted ? scoutedAt.ToString("0") : "no") + " rebuilds=" + rebuilds + " cancelled=" + foundationsCancelled +
-            " idleArmy=" + idleArmySeconds.ToString("0") + " supplyBlocked=" + supplyBlockedSeconds.ToString("0");
+            " scouted=" + (scouted ? scoutedAt.ToString("0") : "no") + " rebuilds=" + rebuilds + " evacuations=" + evacuations +
+            " cancelled=" + foundationsCancelled +
+            " idleArmy=" + idleArmySeconds.ToString("0") + " supplyBlocked=" + supplyBlockedSeconds.ToString("0") +
+            " moveOuts=" + moveOuts + " pushes=" + pushes + " research=" + researchStarted +
+            " abilities=" + AbilityUsesTotal + " abilityMix=" + AbilityMix();
     }
 
     /// <summary>
@@ -51,6 +75,7 @@ namespace RTS
         Vector3 homePos;
         int completeBases, pendingBases, queuedWorkers;
         bool threat; Vector3 threatAt; float threatPower;
+        bool keepRebuildFunds;   // our only base is being overrun: keep a new main base's price in the bank
         float armySeenAt = -999f, enemyBaseSeenAt = -999f;   // last time we saw enemy fighters, and looked at their base
 
         // map knowledge: every base site is public, what is on it is not
@@ -119,17 +144,19 @@ namespace RTS
             rally = homePos + Toward(homePos, MapCenter()) * 9f;
             FindThreat();
             Bookkeep(step);
+            keepRebuildFunds = BaseRecovery.KeepRebuildFunds(completeBases, threat, main.hp / Mathf.Max(1f, main.maxHp), threatPower, PowerNear(threatAt, profile.threatRadius + 6f));
 
             ManageWorkers();
-            TrainWorkers();
-            ManageSupply();
+            if (!keepRebuildFunds) { TrainWorkers(); ManageSupply(); }
             ManageExpansion();
-            ManageStructures();
+            if (!keepRebuildFunds) ManageStructures();
+            ManageResearch();
             ManageProduction();
             ManageArmy();
             Scouting();
             if (profile.harass) ManageRaid();
             if (profile.focusFire || profile.pullBackHurt) Micro();
+            UseAbilities();
             CopyPlanStats();
         }
 
@@ -229,6 +256,14 @@ namespace RTS
         }
 
         // ---------- Helpers ----------
+
+        /// <summary>Fighting power of our army within r of a point.</summary>
+        float PowerNear(Vector3 p, float r)
+        {
+            float sum = 0f;
+            foreach (var u in army) if (Unit.Dist2D(u.Pos, p) < r) sum += CombatMath.Power(u.def, u.hp);
+            return sum;
+        }
 
         int BaseNear(Vector3 p, float r)
         {

@@ -15,6 +15,7 @@ namespace RTS
         readonly HashSet<Unit> pulledSet = new HashSet<Unit>();
         int attackSupply;
         float nextRaid, raidStarted;
+        readonly IdleClock homeIdle = new IdleClock();
         Vector3 attackTarget, raidPoint;
 
         void AddAttacker(Unit u) { if (attackerSet.Add(u)) attackers.Add(u); }
@@ -27,17 +28,18 @@ namespace RTS
             home.Clear();
             foreach (var u in army) if (!attackerSet.Contains(u) && !raiderSet.Contains(u) && !pulledSet.Contains(u)) home.Add(u);
 
-            plans.SetThreat(threat);
+            plans.SetThreat(threat, now);
             // the attack force fights (or retreats from) its own battle wherever it is, even while home is under attack
             if (plans.Plan == ArmyPlan.Attack) AttackTick();
             else if (plans.Plan == ArmyPlan.Retreat) RetreatTick();
 
-            if (threat) { Defend(); return; }
+            if (threat) { Defend(); homeIdle.Reset(); return; }
 
             // building up: gather at the rally point, attack when ready
             tallyB.Clear();
-            int supply = 0;
-            foreach (var u in home) { tallyB.Add(u.def, u.hp); supply += u.def.supply; }
+            int supply = 0, idle = 0;
+            foreach (var u in home) { tallyB.Add(u.def, u.hp); supply += u.def.supply; if (u.IsIdle || u.order == OrderType.Hold) idle++; }
+            float idleFor = homeIdle.Update(now, plans.Plan == ArmyPlan.Build && home.Count > 0 && idle * 2 >= home.Count);
             bool maxed = me.supplyUsed >= Player.MaxSupply - 4;
             // known turrets count too, at part weight: the attack may meet them or may hit an outlying base
             float enemyKnown = enemyArmy.power + enemyDefences.power * profile.defenceWeight;
@@ -49,8 +51,15 @@ namespace RTS
                 ready = false;
                 RequestLook();
             }
-            if (home.Count > 0 && plans.TryLaunch(now, ready, profile.attackCooldown))
+            // otherwise move out anyway once the army is big or has idled too long, or press on after beating off an attack
+            bool moveOut = !ready && MoveOutLogic.ShouldMoveOut(supply, profile.moveOutSupply, idleFor, profile.idleMoveOut, profile.moveOutMinSupply, tallyB.power, enemyKnown, profile.moveOutRatio);
+            bool push = !ready && !moveOut && profile.pushWindow > 0f &&
+                        MoveOutLogic.PushOn(now, plans.DefenceEndedAt, profile.pushWindow, supply, profile.moveOutMinSupply, tallyB.power, enemyArmy.power);
+            if (home.Count > 0 && plans.TryLaunch(now, ready || moveOut || push, profile.attackCooldown, push))
             {
+                if (moveOut) stats.moveOuts++;
+                if (push) stats.pushes++;
+                homeIdle.Reset();
                 attackTarget = PickTarget(Centroid(home));
                 foreach (var u in home) { AddAttacker(u); u.AttackMoveTo(attackTarget); }
                 home.Clear();

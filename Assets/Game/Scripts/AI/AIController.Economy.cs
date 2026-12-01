@@ -15,6 +15,7 @@ namespace RTS
         int expandSite = -1;
         Unit expandBuilder;
         float expandSince;
+        bool rebuildTrip;   // the trip replaces a lost (or falling) main base
 
         // unfinished structures: last progress and when it last moved
         readonly List<Building> foundations = new List<Building>();
@@ -48,7 +49,10 @@ namespace RTS
         void HandleNoBase()
         {
             var hq = f.Building(f.hq);
-            switch (BaseRecovery.WhenNoBase(pendingBases + (expandSite >= 0 ? 1 : 0), BaseRecovery.Builders(workers.Count, expandBuilder != null, false /* ScoutHome put a worker scout back in workers */), me.ore, me.flux, hq))
+            int builders = BaseRecovery.Builders(workers.Count, expandBuilder != null, false /* ScoutHome put a worker scout back in workers */);
+            // short of a new base's price: queued units and research are refunded in full when cancelled
+            if (builders > 0 && pendingBases == 0 && expandSite < 0 && me.ore < hq.ore && BaseRecovery.CanRaise(me.ore, QueuedOre(), hq)) RaiseFunds();
+            switch (BaseRecovery.WhenNoBase(pendingBases + (expandSite >= 0 ? 1 : 0), builders, me.ore, me.flux, hq))
             {
                 case NoBaseAction.WaitForBase:
                     stats.plan = "rebuild";
@@ -56,17 +60,77 @@ namespace RTS
                     break;
                 case NoBaseAction.RebuildBase:
                     stats.plan = "rebuild";
-                    MarkFreeSites();
-                    int pick = ExpansionPlanner.ChooseSite(sites, siteFree, homePos, EnemyHome());
-                    if (pick < 0) pick = ExpansionPlanner.ChooseSite(sites, siteFree, homePos, null);
+                    int pick = PickRebuildSite();
                     if (pick < 0 || !StartExpansion(pick)) { stats.plan = "all-in"; AllIn(); }
-                    else stats.rebuilds++;
+                    else rebuildTrip = true;
                     break;
                 default:
                     stats.plan = "all-in";
                     AllIn();
                     break;
             }
+        }
+
+        /// <summary>
+        /// A site for a new main base: the nearest free one on our side, else anywhere free, else (when the rest are
+        /// ruled out by recent failures or enemies seen near them) any site with ore and no known enemy structure.
+        /// </summary>
+        int PickRebuildSite()
+        {
+            MarkFreeSites(false);
+            int pick = ExpansionPlanner.ChooseSite(sites, siteFree, homePos, EnemyHome());
+            if (pick < 0) pick = ExpansionPlanner.ChooseSite(sites, siteFree, homePos, null);
+            if (pick >= 0) return pick;
+            MarkFreeSites(true);
+            return ExpansionPlanner.ChooseSite(sites, siteFree, homePos, null);
+        }
+
+        float QueuedOre()
+        {
+            float sum = 0f;
+            foreach (var b in myBuildings)
+            {
+                foreach (var q in b.queue) sum += q.ore;
+                if (b.Researching) { UpgradeRules.Cost(b.research, b.ResearchLevel, out int o, out _, out _); sum += o; }
+            }
+            return sum;
+        }
+
+        void RaiseFunds()
+        {
+            var hq = f.Building(f.hq);
+            foreach (var b in myBuildings)
+            {
+                if (me.ore >= hq.ore) return;
+                while (b.queue.Count > 0 && me.ore < hq.ore) b.CancelLast();
+                if (me.ore < hq.ore && b.Researching) b.CancelResearch();
+            }
+        }
+
+        // ---------- Research ----------
+
+        // ore and flux production leaves for research about to start (Hard holds production back for it)
+        float researchHoldOre, researchHoldFlux;
+
+        /// <summary>Weapons 1, Armour 1, then the level 2s, at an idle research structure, when the bank allows.</summary>
+        void ManageResearch()
+        {
+            researchHoldOre = researchHoldFlux = 0f;
+            if (profile.researchMaxLevel <= 0 || now < profile.researchAfter || keepRebuildFunds) return;
+            var next = ResearchPlanner.Next(me.WeaponLevel, me.ArmorLevel, me.researching[(int)UpgradeType.Weapons], me.researching[(int)UpgradeType.Armor], profile.researchMaxLevel);
+            if (next == null) return;
+            Building at = null;
+            foreach (var b in myBuildings) if (b.complete && b.IsResearchBuilding && !b.Researching) { at = b; break; }
+            if (at == null) return;
+            int level = me.Level(next.Value) + 1;
+            UpgradeRules.Cost(f.Upgrade(next.Value), level, out int ore, out int flux, out _);
+            float reserve = ResearchPlanner.Reserve(profile, level);
+            if (ResearchPlanner.CanStart(ore, flux, me.ore, me.flux, reserve, saving || threat))
+            {
+                if (at.TryResearch(next.Value, out _)) stats.researchStarted++;
+                return;
+            }
+            if (profile.prioritiseResearch && !saving && !threat) { researchHoldOre = ore + reserve; researchHoldFlux = flux + reserve; }
         }
 
         // ---------- Workers ----------
@@ -175,13 +239,14 @@ namespace RTS
 
         // ---------- Expansions ----------
 
-        void MarkFreeSites()
+        /// <summary>Marks base sites we could build on. Relaxed: ignore recent failed trips and enemy units seen nearby.</summary>
+        void MarkFreeSites(bool relaxed = false)
         {
             for (int i = 0; i < sites.Count; i++)
             {
-                bool free = siteHasOre[i] && now >= siteBlockedUntil[i] && !intel.AnyStructureNear(sites[i], 7f);
+                bool free = siteHasOre[i] && (relaxed || now >= siteBlockedUntil[i]) && !intel.AnyStructureNear(sites[i], 7f);
                 if (free) foreach (var b in myBuildings) if (Unit.Dist2D(b.Center, sites[i]) < 7f) { free = false; break; }
-                if (free) foreach (var e in seenUnits) if (!e.IsWorker && Unit.Dist2D(e.Pos, sites[i]) < profile.threatRadius - 2f) { free = false; break; }
+                if (free && !relaxed) foreach (var e in seenUnits) if (!e.IsWorker && Unit.Dist2D(e.Pos, sites[i]) < profile.threatRadius - 2f) { free = false; break; }
                 siteFree[i] = free;
             }
         }
@@ -191,6 +256,12 @@ namespace RTS
             var hqDef = f.Building(f.hq);
             bool waiting = false;
             if (expandSite >= 0) ContinueExpansion(hqDef);
+            else if (BaseRecovery.EvacuateNow(completeBases, pendingBases, false, threat, main.hp / Mathf.Max(1f, main.maxHp), me.ore, hqDef, workers.Count))
+            {
+                // the last base is falling: start the next one somewhere safer while we can still pay for it
+                int pick = PickRebuildSite();
+                if (pick >= 0 && StartExpansion(pick)) { rebuildTrip = true; stats.evacuations++; }
+            }
             else if (ExpansionPlanner.ShouldExpand(workers.Count, completeBases, pendingBases, profile, now, me.ore, threat))
             {
                 MarkFreeSites();
@@ -227,7 +298,11 @@ namespace RTS
                 return;
             }
             if (!me.CanAfford(hqDef.ore, hqDef.flux)) return;   // keep saving (see ManageExpansion)
-            if (w.CanPlace(hqDef, siteCells[i], me, out _) && w.TryStartBuilding(expandBuilder, hqDef, siteCells[i], out _)) { expandBuilder = null; EndExpansion(); return; }
+            if (w.CanPlace(hqDef, siteCells[i], me, out _) && w.TryStartBuilding(expandBuilder, hqDef, siteCells[i], out _))
+            {
+                if (rebuildTrip) stats.rebuilds++;
+                expandBuilder = null; EndExpansion(); return;
+            }
             siteBlockedUntil[i] = now + 90f;   // something we can now see is in the way
             EndExpansion();
         }
@@ -239,7 +314,7 @@ namespace RTS
                 var node = w.FindNearestResource(expandBuilder.Pos, ResourceType.Ore, profile.workerSearchRadius);
                 if (node != null) expandBuilder.Gather(node); else expandBuilder.Stop();
             }
-            expandBuilder = null; expandSite = -1;
+            expandBuilder = null; expandSite = -1; rebuildTrip = false;
         }
 
         // ---------- Structures ----------
@@ -250,6 +325,8 @@ namespace RTS
             bool raxDone = w.HasComplete(me, f.barracks);
             int n = workers.Count;
             if (rax == 0) { if (n >= profile.barracksAtWorkers) TryBuild(f.Building(f.barracks), main); return; }
+            if (profile.prioritiseResearch && profile.researchMaxLevel > 0 && w.CountBuildings(me, f.researchAt) == 0 && raxDone)
+            { TryBuild(f.Building(f.researchAt), main); return; }
             if (foundry == 0 && raxDone && n >= profile.foundryAtWorkers) { TryBuild(f.Building(f.foundry), main); return; }
             if (rax == 1 && n >= profile.secondBarracksAtWorkers && rax < profile.maxBarracks) { TryBuild(f.Building(f.barracks), main); return; }
             if (saving) return;
@@ -352,6 +429,9 @@ namespace RTS
                     bool heavyFirst = heavyShare >= 0.5f;
                     if (heavy != null && heavyFirst && b.def.id != f.foundry && me.flux >= heavy.flux && me.ore - pick.ore < heavy.ore && !threat) break;
                     if (!ExpansionPlanner.MaySpend(saving, threat, me.ore, pick.ore, f.Building(f.hq).ore)) break;
+                    if (keepRebuildFunds && me.ore - pick.ore < f.Building(f.hq).ore) break;
+                    // Hard: research about to start keeps its price (level 1s) or its price plus a reserve (level 2s)
+                    if (researchHoldOre > 0f && (me.ore - pick.ore < researchHoldOre || pick.flux > 0 && me.flux - pick.flux < researchHoldFlux)) break;
                     if (!b.Enqueue(pick, out _)) break;
                     if (pick.role == UnitRole.Raider) raidersHave++;
                 }
