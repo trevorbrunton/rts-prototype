@@ -42,7 +42,7 @@ namespace RTS
         {
             if (!alive) return;
             hp -= amount;
-            lastDamagedTime = Time.time;
+            lastDamagedTime = World.I.elapsed;
             World.I.NotifyAttacked(this, source);
             if (source != null) OnAttacked(source);
             if (hp <= 0f)
@@ -81,7 +81,7 @@ namespace RTS
 
         protected void Regenerate(float dt)
         {
-            if (owner != null && owner.faction.regenerates && hp < maxHp && Time.time - lastDamagedTime > 5f)
+            if (owner != null && owner.faction.regenerates && hp < maxHp && World.I.elapsed - lastDamagedTime > 5f)
                 hp = Mathf.Min(maxHp, hp + maxHp * 0.01f * dt + 0.5f * dt);
         }
 

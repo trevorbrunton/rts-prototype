@@ -83,7 +83,7 @@ namespace RTS
             Vector3 t = TargetPoint();
             void Spawn(UnitDef def)
             {
-                Vector3 s = spawns[split && i % 2 == 1 ? gateB : gateA] + new Vector3(Random.Range(-3f, 3f), 0, Random.Range(-3f, 3f));
+                Vector3 s = spawns[split && i % 2 == 1 ? gateB : gateA] + new Vector3(w.Rand(-3f, 3f), 0, w.Rand(-3f, 3f));
                 var cell = w.grid.NearestFree(w.grid.WorldToCell(s), 6);
                 var u = w.SpawnUnit(def, raiders, MapGrid.CellCenter(cell));
                 u.AttackMoveTo(t);

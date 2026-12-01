@@ -25,6 +25,8 @@ namespace RTS
         public string endTitle = "", endDetail = "";
         public string objective = "";
         public AIController ai;
+        /// <summary>An AI playing the local slot (self-play tests only). Ticked here with the other so the order is fixed.</summary>
+        public AIController localAI;
         public WaveDirector waves;
         public Player enemy;
         float checkTimer;
@@ -76,7 +78,7 @@ namespace RTS
         {
             Time.timeScale = 1f;
             ClearWorld();
-            ai = null; waves = null; enemy = null; won = false;
+            ai = null; localAI = null; waves = null; enemy = null; won = false;
             var world = World.Create(scenario == ScenarioId.Skirmish ? 120 : 100, scenario == ScenarioId.Skirmish ? 120 : 100);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
             else Scenarios.BuildHoldout(this, world);
@@ -139,6 +141,7 @@ namespace RTS
             if (state == GameState.Paused && Input.GetKeyDown(KeyCode.Escape)) { Resume(); return; }
             if (state != GameState.Playing || World.I == null) return;
             float dt = Time.deltaTime;
+            localAI?.Tick(dt);
             ai?.Tick(dt);
             waves?.Tick(dt);
 
