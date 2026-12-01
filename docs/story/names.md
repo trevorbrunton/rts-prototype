@@ -56,7 +56,7 @@ Step 3a turned the two placeholder factions into the outline's factions: the Dir
 | Faction | Trait | Data |
 |---|---|---|
 | The Compact | Redoubts (turrets) reach 2 further (kept from the Directorate). | `turretRangeBonus = 2` |
-| The Drift | **Salvage**: destroying an enemy unit or structure returns 15% of its cost as ore. Replaces the Thornwild's regeneration, which suited an organic swarm, not a fleet. A half-built structure gives a share of what went into it. | `salvageShare = 0.15`, rule in `SalvageRules` (`Entity.cs`) |
+| The Drift | **Salvage**: destroying an enemy unit or structure returns 10% of its cost as ore. Replaces the Thornwild's regeneration, which suited an organic swarm, not a fleet. A half-built structure gives a share of what went into it. | `salvageShare = 0.10` (0.15 until balance round 3), rule in `SalvageRules` (`Entity.cs`) |
 
 ## Models (no new art in this step)
 

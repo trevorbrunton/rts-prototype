@@ -255,8 +255,8 @@ namespace RTS
             {
                 id = "drift", name = "The Drift", color = new Color(0.95f, 0.55f, 0.2f),
                 tagline = "Nomad fleets in scrap-built craft. Fast, fragile raiders who live on salvage.",
-                traitText = "Salvage: destroying an enemy unit or structure returns 15% of its cost as ore.",
-                salvageShare = 0.15f,
+                traitText = "Salvage: destroying an enemy unit or structure returns 10% of its cost as ore.",
+                salvageShare = 0.10f,   // 0.15 until balance round 3 (docs/selfplay/round-3.md)
                 worker = "diver", hq = "mooring", supply = "berth", barracks = "slipway", foundry = "wreckyard", turret = "gun_mast",
             };
             Add(f, new UnitDef { id = "diver", model = "Models/Thornwild/GreenBlob", name = "Diver", role = UnitRole.Worker, ore = 50, buildTime = 9, hp = 36, speed = 4.0f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Sphere, scale = new Vector3(0.6f, 0.5f, 0.6f), hotkey = "Q", description = "Salvage diver. Gathers ore and flux, puts up structures." });
