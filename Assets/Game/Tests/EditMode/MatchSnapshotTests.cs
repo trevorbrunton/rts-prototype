@@ -347,6 +347,25 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void TheComputersLastRelocationSurvivesALoad()
+        {
+            var w = DriftWorld();
+            var me = w.players[0]; var foe = w.players[1];
+            w.SpawnBuilding(Factions.Compact.Building(Factions.Compact.hq), foe, new Vector2Int(30, 30), true);
+            w.elapsed = 400f;
+            gm.ai = new AIController(w, foe, me, Difficulty.Normal, 1);
+            gm.ai.LastRelocation = 380f;
+            var save = RoundTrip(w);
+            Assert.AreEqual(380f, save.players[1].lastRelocation, 1e-3);
+
+            var w2 = DriftWorld();
+            gm.enemy = w2.players[1];
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
+            Assert.IsNotNull(gm.ai);
+            Assert.AreEqual(380f, gm.ai.LastRelocation, 1e-3, "a load doesn't let the computer move its base again at once");
+        }
+
+        [Test]
         public void AUnitInAGateAndAnAnchorsCooldownAreSaved()
         {
             var w = NewWorld();

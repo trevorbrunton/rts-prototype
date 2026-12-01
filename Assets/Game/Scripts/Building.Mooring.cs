@@ -51,7 +51,7 @@ namespace RTS
             if (!CanCastOff(out reason)) return false;
             World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 0);
             adrift = true; hasMoorSite = false; settleLeft = 0f;
-            driftTo = Center;
+            driftTo = Reachable(Center);
             // other players have to see it again to know where it is now
             if (World.I.local != owner) seenByLocal = false;
             UpdateModel();
@@ -59,12 +59,48 @@ namespace RTS
             return true;
         }
 
-        /// <summary>Sends a hulk toward a point (kept on the map). Drops any mooring site it had.</summary>
+        /// <summary>
+        /// Sends a hulk toward a point, or the nearest point to it where ground troops can stand under it (Reachable).
+        /// Drops any mooring site it had.
+        /// </summary>
         public void DriftTo(Vector3 p)
         {
             if (!adrift) return;
-            driftTo = ClampToMap(p);
+            driftTo = Reachable(p);
             hasMoorSite = false;
+        }
+
+        /// <summary>Room (cells) a stopping point must open onto, so it isn't a pocket in the rocks.</summary>
+        const int ReachRoom = 20;
+
+        /// <summary>
+        /// A hulk still counts as a structure for victory, so it may only stop where melee units can get under it: its
+        /// centre on open ground (not rock, not another structure) joined to the rest of the map. Returns
+        /// <paramref name="p"/> (kept on the map) if that holds, else the nearest cell centre that does.
+        /// </summary>
+        Vector3 Reachable(Vector3 p)
+        {
+            var w = World.I;
+            var grid = w.grid;
+            p = ClampToMap(p);
+            var c0 = grid.WorldToCell(p);
+            if (!grid.IsBlocked(c0) && grid.HasWayOut(c0, ReachRoom)) return p;
+            Vector3 best = p; float bestD = float.MaxValue;
+            for (int r = 1; r <= 24; r++)
+            {
+                for (int dy = -r; dy <= r; dy++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (Mathf.Abs(dx) != r && Mathf.Abs(dy) != r) continue;
+                        var c = new Vector2Int(c0.x + dx, c0.y + dy);
+                        var at = ClampToMap(MapGrid.CellCenter(c));
+                        if (grid.WorldToCell(at) != c || grid.IsBlocked(c) || !grid.HasWayOut(c, ReachRoom)) continue;
+                        float d = (at - p).sqrMagnitude;
+                        if (d < bestD) { bestD = d; best = at; }
+                    }
+                if (bestD < float.MaxValue) return best;
+            }
+            return p;   // nowhere open nearby (a map of solid rock): leave it where it was sent
         }
 
         Vector3 ClampToMap(Vector3 p)
@@ -132,7 +168,7 @@ namespace RTS
             var c = ClampToMap(pos);
             transform.position = c;
             cell = CellUnder(c);
-            driftTo = ClampToMap(to);
+            driftTo = Reachable(to);
             hasMoorSite = hasSite;
             moorSite = site;
             if (hasSite) driftTo = SiteCenter(site);

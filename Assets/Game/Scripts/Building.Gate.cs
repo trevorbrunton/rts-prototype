@@ -37,7 +37,7 @@ namespace RTS
             else if (gateCooldown > 0f) reason = "Recharging";
             if (reason != null) return false;
             gateCooldown = GateRules.Cooldown(u.def);
-            u.EnterGate(to, GateTuning.TransitDelay);
+            u.EnterGate(this, to, GateTuning.TransitDelay);
             if (owner == World.I.local) Audio.Play(Sfx.Mine, Center);
             return true;
         }

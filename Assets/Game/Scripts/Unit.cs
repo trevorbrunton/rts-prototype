@@ -336,7 +336,7 @@ namespace RTS
             {
                 // the base is adrift (Moorings): wait with the cargo until it moors again
                 moving = false; path = null;
-                if (!World.I.HasDropOffAdrift(owner)) order = OrderType.Idle;
+                if (!World.I.HasDropOffAdriftOrSettling(owner)) order = OrderType.Idle;
                 return;
             }
             float d = drop.EdgeDistance(Pos) - radius;

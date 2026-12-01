@@ -193,11 +193,19 @@ namespace RTS.Tests
             Assert.AreSame(m, w.MainBase(me), "it is still the main base");
 
             Assert.IsTrue(m.MoorAt(new Vector2Int(20, 20), out why), why);
+            for (int i = 0; i < 400 && m.Adrift; i++) m.Step(0.1f);
+            Assert.IsTrue(m.Settling);
+            w.RecountSupply();
+            Assert.AreEqual(0, me.supplyCap, "no supply while settling either");
+            Assert.IsNull(w.FindNearestDropOff(me, m.Center), "nor cargo");
+            Assert.IsTrue(w.HasDropOffAdriftOrSettling(me), "workers carrying cargo wait for it");
             Step(m, 40f);
             Assert.IsFalse(m.Adrift);
             Assert.AreEqual(1, w.units.Count, "the queue picks up where it stopped once settled");
             Assert.AreEqual(0, m.queue.Count);
             Assert.AreSame(m, w.FindNearestDropOff(me, m.Center));
+            w.RecountSupply();
+            Assert.AreEqual(D.Building(D.hq).supplyProvided, me.supplyCap, "supply again once settled");
         }
 
         [Test]
@@ -213,6 +221,50 @@ namespace RTS.Tests
             Step(mast, 5f);
             Assert.AreEqual(hp, foe.hp, 1e-4, "no turret fire while adrift");
             Assert.IsTrue(w.IsValidTarget(foe, mast), "a hulk can still be shot");
+
+            Assert.IsTrue(mast.MoorAt(new Vector2Int(10, 10), out why), why);
+            Step(mast, 0.3f);
+            Assert.IsTrue(mast.Settling);
+            w.RefreshVisionNow();
+            Step(mast, MooringTuning.SettleTime * 0.5f);
+            Assert.AreEqual(hp, foe.hp, 1e-4, "still holding fire while it settles");
+            Step(mast, MooringTuning.SettleTime);
+            Assert.IsTrue(mast.Working);
+            Assert.Less(foe.hp, hp, "it fires again once moored and settled");
+        }
+
+        // ---------- hulks stay within reach ----------
+
+        static bool Reachable(World w, Vector3 p)
+        {
+            var c = w.grid.WorldToCell(p);
+            return !w.grid.IsBlocked(c) && w.grid.HasWayOut(c, 20);
+        }
+
+        [Test]
+        public void AHulkSentOverRockStopsWhereMeleeCanReachIt()
+        {
+            var w = NewWorld();
+            w.grid.SetRect(20, 20, 12, 12, 1);   // a rock plateau
+            var m = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(6, 6), true);
+            Assert.IsTrue(m.CastOff(out var why), why);
+            m.DriftTo(new Vector3(26f, 0, 26f));   // the middle of the rock
+            Step(m, 60f);
+            Assert.IsTrue(Reachable(w, m.Center), "it stopped at " + m.Center + ", where units can stand under it");
+            Assert.Less(Unit.Dist2D(m.Center, new Vector3(26f, 0, 26f)), 10f, "as close as it could get");
+        }
+
+        [Test]
+        public void AHulkSentToTheMapEdgeStopsWhereMeleeCanReachIt()
+        {
+            var w = NewWorld();
+            w.grid.SetRect(0, 0, 40, 1, 1); w.grid.SetRect(0, 0, 1, 40, 1);   // a rock rim, as the maps have
+            var m = w.SpawnBuilding(D.Building(D.hq), w.players[0], new Vector2Int(10, 10), true);
+            Assert.IsTrue(m.CastOff(out var why), why);
+            m.DriftTo(new Vector3(-5f, 0, -5f));
+            Step(m, 60f);
+            Assert.IsTrue(Reachable(w, m.Center), "it stopped at " + m.Center);
+            Assert.IsTrue(m.Adrift, "still adrift: it was only moved");
         }
 
         [Test]

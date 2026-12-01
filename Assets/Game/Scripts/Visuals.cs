@@ -136,7 +136,7 @@ namespace RTS
         {
             get
             {
-                if (poolRoot == null) { var go = new GameObject("Effect Pool"); DontDestroyOnLoad(go); poolRoot = go.transform; }
+                if (poolRoot == null) { var go = new GameObject("Effect Pool"); if (Application.isPlaying) DontDestroyOnLoad(go); poolRoot = go.transform; }   // edit-mode tests fire turrets too
                 return poolRoot;
             }
         }

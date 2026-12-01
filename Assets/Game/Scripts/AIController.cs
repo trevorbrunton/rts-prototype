@@ -80,6 +80,8 @@ namespace RTS
         float mainThreatPower; int mainThreatSupply;   // the part of the threat near the main base
         readonly ArmyTally tallyMain = new ArmyTally();
         bool overrun;            // our only base is being overrun (BaseRecovery.Overrun)
+        /// <summary>Whether the last think kept a new main base's price in the bank (tests and logs).</summary>
+        public bool KeepingRebuildFunds => keepRebuildFunds;
         bool keepRebuildFunds;   // ...(or an evacuation trip is under way) and no new base placed yet: keep a new main base's price in the bank
         float armySeenAt = -999f, enemyBaseSeenAt = -999f;   // last time we saw enemy fighters, and looked at their base
 
@@ -152,8 +154,11 @@ namespace RTS
             Bookkeep(step);
             // judged at the main base itself: a fight at an outlying turret or a raid elsewhere is not the main base falling
             overrun = BaseRecovery.Overrun(completeBases, threat, main.hp / Mathf.Max(1f, main.maxHp), mainThreatPower, mainThreatSupply, DefenceNear(main.Center, profile.threatRadius + 6f));
-            // a base that can cast off (Moorings) flies away instead, so there is no new base to save for
-            keepRebuildFunds = BaseRecovery.KeepRebuildFunds(overrun && !main.CanLift, pendingBases, evacuating: rebuildTrip && expandSite >= 0);
+            // Moorings: an overrun base that can cast off flies away now if it can; only then is there no new base to save
+            // for. If it can't move (too soon after the last move, or nowhere to go) the price is kept for a worker evacuation.
+            if (overrun && main.CanLift && relocating == null && !main.Adrift && expandSite < 0) TryRelocate();
+            bool moving = relocating != null || main.Adrift;
+            keepRebuildFunds = BaseRecovery.KeepRebuildFunds(overrun && !moving, pendingBases, evacuating: rebuildTrip && expandSite >= 0);
             // while the main base is adrift it trains nothing, and nothing new goes up around a moving hulk
             bool afloat = main.Adrift;
 

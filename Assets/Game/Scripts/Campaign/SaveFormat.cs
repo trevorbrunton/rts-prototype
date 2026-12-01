@@ -7,7 +7,9 @@ using UnityEngine;
 
 namespace RTS
 {
-    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered, salvaged, oreFromDebris; public int unitsBuilt, unitsLost, kills; public int[] upgrades; }
+    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered, salvaged, oreFromDebris; public int unitsBuilt, unitsLost, kills; public int[] upgrades;
+        /// <summary>Game time this player's computer opponent last moved its base (Moorings; -999: never). Version 5.</summary>
+        public float lastRelocation = -999f; }
 
     [Serializable]
     public class UnitSave
@@ -35,6 +37,8 @@ namespace RTS
         /// <summary>Seconds left in a Gate Anchor (0: not in one) and the cell of the anchor it comes out of (-1: none). Version 5.</summary>
         public float gateLeft;
         public int gateX = -1, gateY = -1;
+        /// <summary>The cell of the anchor it went in by (-1: none). Version 5.</summary>
+        public int gateFromX = -1, gateFromY = -1;
         /// <summary>The cell of the anchor a Transit order walks to (-1: none). Version 5.</summary>
         public int anchorX = -1, anchorY = -1;
     }
@@ -129,6 +133,8 @@ namespace RTS
             if (s.version >= 4 && (s.enemyFactionIndex < 0 || s.enemyFactionIndex >= factions)) return "Unknown enemy faction in the save.";
             if (float.IsNaN(s.elapsed) || float.IsInfinity(s.elapsed) || s.elapsed < 0f) return "The save's game time is invalid.";
             if (s.players == null || s.players.Count == 0) return "The save has no players.";
+            foreach (var p in s.players)
+                if (p == null || !Finite(p.lastRelocation)) return "The save has a player with a bad state.";
             s.units ??= new List<UnitSave>();
             s.buildings ??= new List<BuildingSave>();
             s.resources ??= new List<ResourceSave>();
@@ -150,9 +156,20 @@ namespace RTS
                 b.queue ??= new List<string>();
                 if (!Finite(b.settle) || b.settle < 0f || !Finite(b.gateCd) || b.gateCd < 0f) return "The save has a structure with a bad mooring or gate state.";
                 if (b.adrift && (!Finite(b.x) || !Finite(b.z) || !Finite(b.driftX) || !Finite(b.driftZ))) return "The save has a structure adrift at a bad position.";
+                // only a finished structure that can cast off (Moorings, from version 5) is ever adrift; anything else
+                // would be restored without its cells claimed
+                if (s.version >= 5 && b.adrift && (!b.complete || !CanLift(b.def))) return "The save has a structure adrift that can't be.";
             }
             foreach (var r in s.resources) if (r == null || r.amount < 0) return "The save has a bad resource node.";
             return null;
+        }
+
+        /// <summary>Whether any faction's structure of this id can cast off (structure ids are unique across factions).</summary>
+        static bool CanLift(string id)
+        {
+            foreach (var f in Factions.All)
+                if (f.buildings.TryGetValue(id, out var d) && d.liftSpeed > 0f) return true;
+            return false;
         }
 
         static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
@@ -209,7 +226,8 @@ namespace RTS
             {
                 // before Moorings and Gate Anchors: everything stood moored and settled, and nobody was in a gate
                 foreach (var b in s.buildings) { b.adrift = false; b.settle = 0f; b.gateCd = 0f; b.moorX = b.moorY = -1; }
-                foreach (var u in s.units) { u.gateLeft = 0f; u.gateX = u.gateY = -1; u.anchorX = u.anchorY = -1; }
+                foreach (var u in s.units) { u.gateLeft = 0f; u.gateX = u.gateY = -1; u.gateFromX = u.gateFromY = -1; u.anchorX = u.anchorY = -1; }
+                foreach (var p in s.players) p.lastRelocation = -999f;
                 s.version = 5;
             }
         }

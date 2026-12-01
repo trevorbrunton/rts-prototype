@@ -232,6 +232,7 @@ namespace RTS
             int sent = 0;
             foreach (var u in InputController.OwnSelectedUnits())
             {
+                if (u.InGate || u.order == OrderType.Transit) { sent++; continue; }   // already on a trip: pressing N again changes nothing
                 Building best = null; float bestD = float.MaxValue;
                 foreach (var b in World.I.buildings)
                 {
