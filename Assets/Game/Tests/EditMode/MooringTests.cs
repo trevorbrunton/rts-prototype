@@ -232,6 +232,51 @@ namespace RTS.Tests
             Assert.IsFalse(w.VisionOf(w.players[0]).IsVisible(new Vector3(6f, 0, 6f)), "and no longer from where it was");
         }
 
+        // ---------- Phasing and hulks ----------
+
+        static World PhaseWorld()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
+            var w = World.Create(40, 40);
+            w.AddPlayer("Drift", Factions.Drift, Color.yellow, false);
+            w.AddPlayer("Seamkin", Factions.Seamkin, Color.magenta, false);
+            return w;
+        }
+
+        [Test]
+        public void AHulkAdriftIsNoObstacleToAPhasedUnit()
+        {
+            var w = PhaseWorld();
+            var hulk = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(16, 10), true);
+            Assert.IsTrue(hulk.CastOff(out var why), why);   // hovering over cells 16-17, 10-11, which are open again
+            var purl = w.SpawnUnit(Factions.Seamkin.Unit("purl"), w.players[1], new Vector3(10.5f, 0, 10.5f));
+            var to = new Vector3(16.5f, 0, 10.5f);
+            Assert.IsTrue(purl.TryUseAbility(to, out why), why);
+            for (int i = 0; i < 80 && purl.Phased; i++) purl.Step(0.05f);
+            Assert.IsFalse(purl.Phased);
+            Assert.Less(Unit.Dist2D(purl.Pos, to), 0.6f, "it comes out right under the hulk");
+        }
+
+        [Test]
+        public void AHulkMooringOnAPhasedUnitsExitDoesNotTrapIt()
+        {
+            var w = PhaseWorld();
+            var hulk = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(15, 10), true);
+            var purl = w.SpawnUnit(Factions.Seamkin.Unit("purl"), w.players[1], new Vector3(10.5f, 0, 10.5f));
+            var to = new Vector3(16.5f, 0, 10.5f);
+            Assert.IsTrue(hulk.CastOff(out var why), why);
+            Assert.IsTrue(purl.TryUseAbility(to, out why), why);
+            Assert.IsTrue(hulk.MoorAt(new Vector2Int(16, 10), out why), why);   // a one-cell drift: it moors on the exit at once
+            for (int i = 0; i < 10 && hulk.Adrift; i++) hulk.Step(0.1f);
+            Assert.IsFalse(hulk.Adrift);
+            Assert.IsTrue(w.grid.IsBlockedWorld(to), "the exit is under the moored structure now");
+            for (int i = 0; i < 80 && purl.Phased; i++) purl.Step(0.05f);
+            Assert.IsFalse(purl.Phased);
+            Assert.IsFalse(w.grid.IsBlockedWorld(purl.Pos), "it re-picked an open exit instead of coming out inside");
+            Assert.IsTrue(w.grid.HasWayOut(w.grid.WorldToCell(purl.Pos), 4), "and it can walk away");
+        }
+
         // ---------- the computer ----------
 
         [Test]

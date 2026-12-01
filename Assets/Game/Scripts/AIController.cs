@@ -80,7 +80,7 @@ namespace RTS
         float mainThreatPower; int mainThreatSupply;   // the part of the threat near the main base
         readonly ArmyTally tallyMain = new ArmyTally();
         bool overrun;            // our only base is being overrun (BaseRecovery.Overrun)
-        bool keepRebuildFunds;   // ...and no new base placed yet: keep a new main base's price in the bank
+        bool keepRebuildFunds;   // ...(or an evacuation trip is under way) and no new base placed yet: keep a new main base's price in the bank
         float armySeenAt = -999f, enemyBaseSeenAt = -999f;   // last time we saw enemy fighters, and looked at their base
 
         // map knowledge: every base site is public, what is on it is not
@@ -153,7 +153,7 @@ namespace RTS
             // judged at the main base itself: a fight at an outlying turret or a raid elsewhere is not the main base falling
             overrun = BaseRecovery.Overrun(completeBases, threat, main.hp / Mathf.Max(1f, main.maxHp), mainThreatPower, mainThreatSupply, DefenceNear(main.Center, profile.threatRadius + 6f));
             // a base that can cast off (Moorings) flies away instead, so there is no new base to save for
-            keepRebuildFunds = BaseRecovery.KeepRebuildFunds(overrun && !main.CanLift, pendingBases);
+            keepRebuildFunds = BaseRecovery.KeepRebuildFunds(overrun && !main.CanLift, pendingBases, evacuating: rebuildTrip && expandSite >= 0);
             // while the main base is adrift it trains nothing, and nothing new goes up around a moving hulk
             bool afloat = main.Adrift;
 

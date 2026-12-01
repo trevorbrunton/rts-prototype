@@ -90,7 +90,7 @@ namespace RTS
 
         /// <summary>
         /// No skirmish AI here: the Drift camp only guards the gate core and raids it once it starts charging.
-        /// The swarm never goes for the colony, which is the mystery the chapter ends on.
+        /// The raiders never go for the colony, which is the mystery the chapter ends on.
         /// </summary>
         internal static GateProp BuildFirstLight(GameManager gm, World w, Player me, Player foe)
         {

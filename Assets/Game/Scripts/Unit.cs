@@ -255,7 +255,8 @@ namespace RTS
         {
             cooldown = AbilityRules.FireInterval(def, Overclocked, anchored);
             float baseDmg = Damage;
-            float dmg = ComputeDamage(baseDmg, def.hasBonus, def.bonusDamage, def.bonusVs, target);
+            // a field boosts the whole shot: Damage and BonusDamage both carry its factor, and armour comes off after
+            float dmg = ComputeDamage(baseDmg, def.hasBonus, BonusDamage, def.bonusVs, target);
             Vector3 hit = target.ClosestPoint(Pos) + Vector3.up * 0.6f;
             motion.Fire();
             Vector3 muzzle = Pos + Vector3.up * (def.Height * 0.6f) + transform.forward * def.radius;

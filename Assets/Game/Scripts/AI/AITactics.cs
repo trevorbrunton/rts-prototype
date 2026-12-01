@@ -30,6 +30,9 @@ namespace RTS
     /// <summary>Simple rules for when the AI uses its units' abilities. The controller supplies what each unit sees.</summary>
     public static class AbilityAI
     {
+        /// <summary>Whether a unit can be mended or repaired: hurt (by the ability's own full-health test) and targetable, so not in the Seam.</summary>
+        public static bool CanTreat(float hp, float maxHp, bool targetable) => targetable && hp < maxHp - 0.5f;
+
         /// <summary>Overclock with a target in range, and only with at least half health left after paying for it.</summary>
         public static bool ShouldOverclock(float hp, float maxHp, float hpCost, bool targetInRange) =>
             targetInRange && hp - hpCost >= maxHp * 0.5f;
@@ -71,6 +74,21 @@ namespace RTS
 
         /// <summary>Worth a heal: missing three quarters of what the heal restores, or 40% of its health.</summary>
         public static bool NeedsHeal(float hp, float maxHp, float amount) => maxHp - hp >= Mathf.Min(amount * 0.75f, maxHp * 0.4f);
+
+        /// <summary>
+        /// Which hurt unit to heal (x = hp, y = max hp): the one missing the most health among those worth a heal of
+        /// <paramref name="amount"/> (NeedsHeal). -1: none is. A bigger unit with a scratch never blocks a smaller one.
+        /// </summary>
+        public static int BestPatient(System.Collections.Generic.IReadOnlyList<Vector2> hurt, float amount)
+        {
+            int best = -1; float worst = 0f;
+            for (int i = 0; i < hurt.Count; i++)
+            {
+                float missing = hurt[i].y - hurt[i].x;
+                if (missing > worst && NeedsHeal(hurt[i].x, hurt[i].y, amount)) { worst = missing; best = i; }
+            }
+            return best;
+        }
     }
 
     /// <summary>When an army waiting at home should go out anyway.</summary>

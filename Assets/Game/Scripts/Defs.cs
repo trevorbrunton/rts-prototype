@@ -43,6 +43,8 @@ namespace RTS
         /// <summary>A dash shorter than this is refused as "No room to dash".</summary>
         public const float MinDashDistance = 0.5f;
         public const string StopResearchHotkey = "V";
+        /// <summary>A phased unit only re-emerges in a cell that opens onto at least this many free cells (not a walled-in pocket).</summary>
+        public const int PhaseExitRoom = 30;
     }
 
     /// <summary>Moorings: a cast-off structure moors again, then settles for a while before it works.</summary>
@@ -136,6 +138,8 @@ namespace RTS
         public bool gateLink;
         /// <summary>The most of these one player may have, finished or not (0: no limit).</summary>
         public int maxCount;
+        /// <summary>Total ore of debris one structure can turn out before its pile is used up (0: none).</summary>
+        public float debrisPool;
         public bool IsTurret => damage > 0f;
     }
 
@@ -216,7 +220,7 @@ namespace RTS
             };
             Add(f, new UnitDef { id = "rigger", model = "Models/Directorate/Rover_Round", name = "Rigger", role = UnitRole.Worker, ore = 50, buildTime = 10, hp = 45, speed = 3.4f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Capsule, scale = new Vector3(0.6f, 0.45f, 0.6f), hotkey = "Q", description = "Engineer rover. Mines ore and flux, builds structures." });
             Add(f, new UnitDef { id = "picket", model = "Models/Directorate/Astronaut_FinnTheFrog", name = "Picket", role = UnitRole.Light, ore = 50, buildTime = 15, hp = 58, armor = 1, speed = 3.0f, damage = 6, range = 5.5f, cooldown = 0.8f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.7f, 0.55f, 0.7f), hotkey = "Q", description = "Armoured militia rifle. Slow, but holds a line." });
-            Add(f, new UnitDef { id = "ringrunner", model = "Models/Directorate/Rover_Round", name = "Ringrunner", role = UnitRole.Raider, ore = 80, buildTime = 17, hp = 78, armor = 1, speed = 4.4f, damage = 7, range = 3f, cooldown = 0.9f, hasBonus = true, bonusDamage = 6, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Cube, scale = new Vector3(1.0f, 0.6f, 1.1f), hotkey = "W", description = "Armoured patrol rover. Bonus damage against light targets." });
+            Add(f, new UnitDef { id = "ringrunner", model = "Models/Kenney/craft_speederA", name = "Ringrunner", role = UnitRole.Raider, ore = 80, buildTime = 17, hp = 78, armor = 1, speed = 4.4f, damage = 7, range = 3f, cooldown = 0.9f, hasBonus = true, bonusDamage = 6, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Cube, scale = new Vector3(1.0f, 0.6f, 1.1f), hotkey = "W", description = "Armoured patrol rover. Bonus damage against light targets." });
             Add(f, new UnitDef { id = "gantry", model = "Models/Directorate/Mech_FinnTheFrog", name = "Gantry", role = UnitRole.Heavy, ore = 150, flux = 75, supply = 3, buildTime = 28, hp = 260, armor = 3, armorType = ArmorType.Armored, speed = 2.2f, damage = 18, range = 6.5f, cooldown = 1.8f, hasBonus = true, bonusDamage = 12, bonusVs = ArmorType.Armored, radius = 0.8f, vision = 10, shape = Shape.Cube, scale = new Vector3(1.5f, 1.1f, 1.5f), hotkey = "Q", description = "Heavy engineering walker. Bonus damage against armored targets." });
 
             Add(f, new BuildingDef { id = "gatehouse", model = "Models/Kenney/hangar_largeA", name = "Gatehouse", ore = 400, buildTime = 60, hp = 1700, armor = 2, size = 4, supplyProvided = 12, dropOff = true, trains = { "rigger" }, height = 2.4f, hotkey = "Q", description = "Main base and refinery. Trains Riggers and receives resources." });
@@ -242,9 +246,9 @@ namespace RTS
             return f;
         }
 
-        // Model gap: the project only holds the space models the Compact already uses, so the Drift's raider takes the
-        // one spare craft (craft_speederA) and its other units and structures keep the old organic stand-ins until
-        // scrap-built craft are imported (docs/story/names.md lists candidates).
+        // Model gap: the project only holds the space models the Compact already uses, so both raiders share the one spare
+        // craft (craft_speederA, trimmed in the owner's colour) and the Drift's other units and structures keep the old
+        // organic stand-ins until scrap-built craft are imported (docs/story/names.md lists candidates).
         static FactionDef BuildDrift()
         {
             var f = new FactionDef
@@ -256,7 +260,7 @@ namespace RTS
                 worker = "diver", hq = "mooring", supply = "berth", barracks = "slipway", foundry = "wreckyard", turret = "gun_mast",
             };
             Add(f, new UnitDef { id = "diver", model = "Models/Thornwild/GreenBlob", name = "Diver", role = UnitRole.Worker, ore = 50, buildTime = 9, hp = 36, speed = 4.0f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Sphere, scale = new Vector3(0.6f, 0.5f, 0.6f), hotkey = "Q", description = "Salvage diver. Gathers ore and flux, puts up structures." });
-            Add(f, new UnitDef { id = "deckhand", model = "Models/Thornwild/Cactoro", name = "Deckhand", role = UnitRole.Light, ore = 40, buildTime = 13, hp = 30, speed = 3.9f, damage = 6, range = 5.5f, cooldown = 0.85f, vision = 9, shape = Shape.Sphere, scale = new Vector3(0.65f, 0.65f, 0.65f), hotkey = "Q", description = "Cheap crew gunner. Quick on its feet, light on armour." });
+            Add(f, new UnitDef { id = "deckhand", model = "Models/Thornwild/Cactoro", name = "Deckhand", role = UnitRole.Light, ore = 40, buildTime = 13, hp = 32, speed = 3.9f, damage = 7, range = 5.5f, cooldown = 0.85f, vision = 9, shape = Shape.Sphere, scale = new Vector3(0.65f, 0.65f, 0.65f), hotkey = "Q", description = "Cheap crew gunner. Quick on its feet, light on armour." });
             Add(f, new UnitDef { id = "scrapjack", model = "Models/Kenney/craft_speederA", name = "Scrapjack", role = UnitRole.Raider, ore = 65, buildTime = 12, hp = 46, speed = 5.8f, damage = 8, range = 1.3f, cooldown = 0.8f, hasBonus = true, bonusDamage = 3, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Cube, scale = new Vector3(0.9f, 0.45f, 1.2f), hotkey = "W", description = "Fast scrap skiff with a ram prow. Bonus damage against light targets." });
             Add(f, new UnitDef { id = "rambarge", model = "Models/Thornwild/GreenSpikyBlob", name = "Rambarge", role = UnitRole.Heavy, ore = 140, flux = 70, supply = 3, buildTime = 24, hp = 250, armor = 1, armorType = ArmorType.Armored, speed = 3.1f, damage = 24, range = 1.8f, cooldown = 1.4f, hasBonus = true, bonusDamage = 10, bonusVs = ArmorType.Armored, radius = 0.9f, vision = 9, shape = Shape.Sphere, scale = new Vector3(1.8f, 1.3f, 1.8f), hotkey = "Q", description = "Heavy hulk welded from wrecks. Bonus damage against armored targets." });
 
@@ -297,7 +301,7 @@ namespace RTS
             {
                 id = "seamkin", name = "The Seamkin", color = new Color(0.7f, 0.55f, 0.95f),
                 tagline = "They live in the Seam, the fold the gates pass through, and want the gates quiet.",
-                traitText = "Inside their resonance fields they deal 25% more damage and mend; outside, they are frail.",
+                traitText = "Inside their resonance fields they deal 25% more damage and slowly recover; outside, they are frail.",
                 fieldDamageBonus = 0.25f, fieldRegenPercent = 0.015f,
                 worker = "carder", hq = "quietfold", supply = "sounding_post", barracks = "tenter", foundry = "belfry", turret = "knell",
             };
@@ -308,7 +312,7 @@ namespace RTS
             Add(f, new UnitDef { id = "bourdon", model = "Models/Thornwild/GreenSpikyBlob", modelTint = shade, name = "Bourdon", role = UnitRole.Heavy, ore = 150, flux = 75, supply = 3, buildTime = 26, hp = 245, armor = 2, armorType = ArmorType.Armored, speed = 2.6f, damage = 16, range = 5.5f, cooldown = 1.5f, hasBonus = true, bonusDamage = 10, bonusVs = ArmorType.Armored, radius = 0.85f, vision = 10, shape = Shape.Sphere, scale = new Vector3(1.6f, 1.2f, 1.6f), hotkey = "Q", description = "A great low voice given a body. Bonus damage against armored targets." });
 
             Add(f, new BuildingDef { id = "quietfold", model = "Models/Kenney/meteor_half", modelTint = shade, name = "Quietfold", ore = 400, buildTime = 55, hp = 1500, armor = 1, size = 4, supplyProvided = 12, dropOff = true, trains = { "carder" }, height = 2.2f, shape = Shape.Sphere, fieldRadius = 11f, hotkey = "Q", description = "Main base: a fold held open in the Seam. Trains Carders, receives resources and projects a resonance field." });
-            Add(f, new BuildingDef { id = "sounding_post", model = "Models/Kenney/rock_tallB", modelTint = shade, name = "Sounding Post", ore = 100, buildTime = 18, hp = 380, armor = 1, size = 2, supplyProvided = 8, height = 1.8f, shape = Shape.Cylinder, fieldRadius = 8f, resonanceOre = 0.2f, hotkey = "W", description = "Adds 8 supply, projects a resonance field and slowly turns lattice debris into ore." });
+            Add(f, new BuildingDef { id = "sounding_post", model = "Models/Kenney/rock_tallB", modelTint = shade, name = "Sounding Post", ore = 100, buildTime = 18, hp = 380, armor = 1, size = 2, supplyProvided = 8, height = 1.8f, shape = Shape.Cylinder, fieldRadius = 8f, resonanceOre = 0.2f, debrisPool = 300f, hotkey = "W", description = "Adds 8 supply, projects a resonance field and slowly turns lattice debris into ore." });
             Add(f, new BuildingDef { id = "tenter", model = "Models/Kenney/hangar_roundGlass", modelTint = shade, name = "Tenter", ore = 150, buildTime = 36, hp = 1000, armor = 1, size = 3, trains = { "thrum", "purl" }, height = 1.5f, hotkey = "E", description = "Draws Thrums and Purls out of the Seam." });
             Add(f, new BuildingDef { id = "belfry", model = "Models/Kenney/rock_tallA", modelTint = shade, name = "Belfry", ore = 150, flux = 100, buildTime = 42, hp = 1100, armor = 1, size = 3, trains = { "bourdon" }, requires = "tenter", height = 2.6f, shape = Shape.Cylinder, hotkey = "R", description = "Calls Bourdons and researches upgrades. Needs a Tenter." });
             Add(f, new BuildingDef { id = "knell", model = "Models/Kenney/turret_double", modelTint = shade, name = "Knell", ore = 100, buildTime = 22, hp = 380, armor = 1, size = 2, damage = 10, range = 6.5f, cooldown = 0.9f, height = 2f, shape = Shape.Cylinder, hotkey = "T", description = "A struck note that carries. Defends what the fields hold." });

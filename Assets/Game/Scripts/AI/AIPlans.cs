@@ -150,11 +150,21 @@ namespace RTS
             completeBases == 1 && threat && ThreatLogic.IsReal(threatSupply) && (mainHpFraction < 0.6f || threatPower > homePower * 2f);
 
         /// <summary>
+        /// Units the all-in (re)orders on each think: idle ones, and unanchored ones left on Hold (an anchor's Hold that
+        /// survived unanchoring, or an old save's). Anchored units wait for ReleaseAnchors; busy ones keep their orders.
+        /// </summary>
+        public static bool AllInTakes(OrderType order, bool anchored) =>
+            order == OrderType.Idle || order == OrderType.Hold && !anchored;
+
+        /// <summary>
         /// Overrun and no new main base placed yet: keep the price of one in the bank instead of spending it on units
         /// that won't save this one. That includes the walk to the site (saving for a trip gives way under attack, see
-        /// ExpansionPlanner.MaySpend); once the foundation is down the money is spent.
+        /// ExpansionPlanner.MaySpend); once the foundation is down the money is spent. An evacuation trip under way
+        /// (<paramref name="evacuating"/>) keeps it even if the base stops counting as overrun (defenders came back):
+        /// the attack may go on, and the trip still has the HQ to pay for. Ordinary expansions are unaffected.
         /// </summary>
-        public static bool KeepRebuildFunds(bool overrun, int pendingBases) => overrun && pendingBases == 0;
+        public static bool KeepRebuildFunds(bool overrun, int pendingBases, bool evacuating = false) =>
+            (overrun || evacuating) && pendingBases == 0;
 
         /// <summary>
         /// Our only base is overrun and we can pay for another: send a worker to start one elsewhere now, while there

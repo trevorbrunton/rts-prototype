@@ -41,22 +41,76 @@ namespace RTS.Tests
             }
         }
 
-        [Test]
-        public void RetiredNamesAreGone()
+        /// <summary>Every name the rename retired (docs/story/names.md), plus swarm language, which the story doesn't use.</summary>
+        static readonly string[] Retired =
         {
-            string[] retired = { "Ravager", "Bastion", "Directorate", "Thornwild", "Lancer", "Behemoth", "Anchor" };
+            "Directorate", "Thornwild",
+            "Trooper", "Lancer", "Bastion", "Command Hub", "Habitat", "Barracks", "Foundry", "Sentry", "Anchor",
+            "Tender", "Spiner", "Ravager", "Behemoth", "Heartmound", "Spore Sac", "Brood Pit", "Sinew Den", "Thornspire",
+            "Mend", "Barbed Volley", "Pounce", "Quake Stomp", "Honed Thorns", "Thick Hide",
+            "swarm",
+        };
+
+        /// <summary>Fails on a retired name as a whole word, in any case ("Mend" but not "recommended").</summary>
+        static void AssertNoRetiredName(string text, string where)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            // "Anchor" was the Gantry's old ability; the Compact's Gate Anchor (story step 3c) is why it was renamed
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"\bGate Anchors?\b", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            foreach (var r in Retired)
+                Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(text, @"\b" + r + @"\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase),
+                    where + " still says \"" + r + "\": " + text);
+        }
+
+        [Test]
+        public void RetiredNamesAreGoneFromTheFactions()
+        {
             foreach (var f in Factions.All)
             {
-                foreach (var r in retired)
+                AssertNoRetiredName(f.name + " | " + f.tagline + " | " + f.traitText, f.id);
+                AssertNoRetiredName(f.weapons.name + " | " + f.weapons.description + " | " + f.armor.name + " | " + f.armor.description, f.id + " research");
+                foreach (var u in f.units.Values)
+                    AssertNoRetiredName(u.name + " | " + u.description + " | " + u.ability.name + " | " + u.ability.description, u.id);
+                foreach (var b in f.buildings.Values)
+                    AssertNoRetiredName(b.name + " | " + b.description, b.id);
+            }
+        }
+
+        [Test]
+        public void RetiredNamesAreGoneFromTheCampaignText()
+        {
+            // objective ids ("habitat", "troopers", "sentry") are save keys, not text, and are left out on purpose
+            AssertNoRetiredName(CampaignDefs.ChapterTitle, "chapter title");
+            foreach (var m in CampaignDefs.Missions)
+            {
+                AssertNoRetiredName(m.title + " | " + m.subtitle + " | " + m.story + " | " + m.debrief, m.id);
+                foreach (var o in m.objectives)
+                    AssertNoRetiredName(o.text + " | " + o.hintMouse + " | " + o.hintTouch, m.id + "/" + o.id);
+            }
+        }
+
+        [Test]
+        public void EachUnitInAFactionHasItsOwnModel()
+        {
+            // review of story-3a: the Ringrunner reused the Rigger's rover, so the raider and the worker looked the same
+            foreach (var f in Factions.All)
+            {
+                var seen = new System.Collections.Generic.Dictionary<string, string>();
+                foreach (var u in f.units.Values)
                 {
-                    StringAssert.DoesNotContain(r, f.name + f.tagline + f.traitText);
-                    StringAssert.DoesNotContain(r, f.weapons.name + f.weapons.description + f.armor.name + f.armor.description);
-                    foreach (var u in f.units.Values)
-                        StringAssert.DoesNotContain(r, u.name + " " + u.description + " " + u.ability.name + " " + u.ability.description, u.id);
-                    // "Anchor" was the Gantry's old ability; the Compact's Gate Anchor (story step 3c) is why it was renamed
-                    foreach (var b in f.buildings.Values)
-                        StringAssert.DoesNotContain(r, (b.name + " " + b.description).Replace("Gate Anchor", ""), b.id);
+                    Assert.IsFalse(seen.TryGetValue(u.model, out var other), f.id + ": " + u.id + " shares " + u.model + " with " + other);
+                    seen[u.model] = u.id;
                 }
+            }
+        }
+
+        [Test]
+        public void EveryModelInTheDefsExists()
+        {
+            foreach (var f in Factions.All)
+            {
+                foreach (var u in f.units.Values) Assert.IsNotNull(UnityEngine.Resources.Load<UnityEngine.GameObject>(u.model), u.id + ": " + u.model);
+                foreach (var b in f.buildings.Values) Assert.IsNotNull(UnityEngine.Resources.Load<UnityEngine.GameObject>(b.model), b.id + ": " + b.model);
             }
         }
 

@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace RTS
 {
-    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered, salvaged; public int unitsBuilt, unitsLost, kills; public int[] upgrades; }
+    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered, salvaged, oreFromDebris; public int unitsBuilt, unitsLost, kills; public int[] upgrades; }
 
     [Serializable]
     public class UnitSave
@@ -26,6 +26,8 @@ namespace RTS
         public float phaseLeft, phaseX, phaseZ;
         /// <summary>Seconds until its ability is ready again. Version 4; older saves load ready.</summary>
         public float abilityCd;
+        public bool paid;                       // trained, so it gives salvage (Entity.paid)
+        public bool anchored, heldBeforeAnchor; // Anchor toggled on, and whether it was on Hold before (older saves: false)
         /// <summary>Seconds left in a Gate Anchor (0: not in one) and the cell of the anchor it comes out of (-1: none). Version 5.</summary>
         public float gateLeft;
         public int gateX = -1, gateY = -1;
@@ -40,9 +42,13 @@ namespace RTS
         public int owner, cellX, cellY;
         public float hp, progress, prodTimer;
         public bool complete, seen, hasRally;
+        /// <summary>Started by a worker, so it gives salvage (Entity.paid).</summary>
+        public bool paid;
         public float rallyX, rallyZ;
         public int rallyNodeX = -1, rallyNodeY = -1;
         public List<string> queue = new List<string>();
+        /// <summary>Ore a Sounding Post has already turned out of its debris pile (0 in saves from before the pile, which load full).</summary>
+        public float debrisUsed;
         /// <summary>Cast off (Moorings): where it hovers (x, z: its centre), where it is drifting to, and the cell it
         /// will moor on (-1: none). Version 5.</summary>
         public bool adrift;
@@ -135,6 +141,7 @@ namespace RTS
             foreach (var b in s.buildings)
             {
                 if (b == null || string.IsNullOrEmpty(b.def) || b.owner < 0 || b.owner >= s.players.Count) return "The save has a structure with a bad owner or type.";
+                if (!Finite(b.debrisUsed) || b.debrisUsed < 0f) return "The save has a structure with a bad debris pile.";
                 b.queue ??= new List<string>();
                 if (!Finite(b.settle) || b.settle < 0f || !Finite(b.gateCd) || b.gateCd < 0f) return "The save has a structure with a bad mooring or gate state.";
                 if (b.adrift && (!Finite(b.x) || !Finite(b.z) || !Finite(b.driftX) || !Finite(b.driftZ))) return "The save has a structure adrift at a bad position.";
@@ -177,10 +184,12 @@ namespace RTS
         {
             if (s.version == 2)
             {
-                foreach (var u in s.units) u.def = Map(u.def);
+                // version 2 didn't record who paid for what (salvage): count everything but raid waves as paid for
+                foreach (var u in s.units) { u.def = Map(u.def); u.paid = !u.wave; }
                 foreach (var b in s.buildings)
                 {
                     b.def = Map(b.def);
+                    b.paid = true;
                     for (int i = 0; i < b.queue.Count; i++) b.queue[i] = Map(b.queue[i]);
                 }
                 s.version = 3;

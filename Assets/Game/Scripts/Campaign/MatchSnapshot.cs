@@ -26,7 +26,7 @@ namespace RTS
                 elapsed = w.elapsed,
             };
             foreach (var p in w.players)
-                s.players.Add(new PlayerSave { ore = p.ore, flux = p.flux, oreGathered = p.oreGathered, fluxGathered = p.fluxGathered, unitsBuilt = p.unitsBuilt, unitsLost = p.unitsLost, kills = p.kills, salvaged = p.salvaged, upgrades = (int[])p.upgradeLevel.Clone() });
+                s.players.Add(new PlayerSave { ore = p.ore, flux = p.flux, oreGathered = p.oreGathered, fluxGathered = p.fluxGathered, unitsBuilt = p.unitsBuilt, unitsLost = p.unitsLost, kills = p.kills, salvaged = p.salvaged, oreFromDebris = p.oreFromDebris, upgrades = (int[])p.upgradeLevel.Clone() });
             // research in progress isn't saved: give its cost back in the save so loading never loses resources
             foreach (var b in w.buildings)
             {
@@ -46,6 +46,7 @@ namespace RTS
                     carry = u.carry, carryType = (int)u.carryType, gatherType = (int)u.lastGatherType,
                     wave = gm.waves != null && gm.waves.IsWaveUnit(u),
                     phaseLeft = u.PhaseTimeLeft, phaseX = u.PhaseTarget.x, phaseZ = u.PhaseTarget.z, abilityCd = u.AbilityCooldownLeft,
+                    paid = u.paid, anchored = u.Anchored, heldBeforeAnchor = u.HeldBeforeAnchor,
                 };
                 if (u.order == OrderType.Attack)
                 {
@@ -71,7 +72,7 @@ namespace RTS
                 {
                     def = b.def.id, owner = b.owner.id, cellX = b.cell.x, cellY = b.cell.y, hp = b.hp,
                     complete = b.complete, progress = b.progress, prodTimer = b.prodTimer, seen = b.seenByLocal,
-                    hasRally = b.hasRally, rallyX = b.rallyPoint.x, rallyZ = b.rallyPoint.z,
+                    hasRally = b.hasRally, rallyX = b.rallyPoint.x, rallyZ = b.rallyPoint.z, paid = b.paid, debrisUsed = b.debrisUsed,
                     settle = b.SettleLeft, gateCd = b.GateCooldownLeft,
                 };
                 if (b.Adrift)
@@ -134,7 +135,9 @@ namespace RTS
                 b.prodTimer = Mathf.Max(0f, bs.prodTimer);
                 if (bs.hasRally) b.SetRally(new Vector3(bs.rallyX, 0, bs.rallyZ), Node(nodes, bs.rallyNodeX, bs.rallyNodeY));
                 b.seenByLocal = bs.seen;
-                if (!adrift) byCell[cell] = b;
+                b.paid = bs.paid;
+                b.debrisUsed = Mathf.Clamp(bs.debrisUsed, 0f, def.debrisPool);
+                if (!adrift) byCell[cell] = b;   // a hulk adrift has no cell of its own
             }
 
             var restored = new List<(Unit u, UnitSave us)>();
@@ -146,6 +149,7 @@ namespace RTS
                 var pos = new Vector3(Mathf.Clamp(us.x, 0.5f, w.width - 0.5f), 0f, Mathf.Clamp(us.z, 0.5f, w.height - 0.5f));
                 var u = w.SpawnUnit(def, owner, pos);
                 u.transform.rotation = Quaternion.Euler(0f, us.rotY, 0f);
+                u.paid = us.paid;
                 u.hp = Mathf.Clamp(us.hp, 1f, u.maxHp);
                 u.carry = Mathf.Max(0, us.carry);
                 u.carryType = us.carryType == 1 ? ResourceType.Flux : ResourceType.Ore;
@@ -181,6 +185,7 @@ namespace RTS
                         if (byCell.TryGetValue(new Vector2Int(us.anchorX, us.anchorY), out var anchor)) u.Transit(anchor);
                         break;
                 }
+                if (us.anchored) u.RestoreAnchor(us.heldBeforeAnchor);
                 // in a Gate Anchor: comes out at the saved anchor, or where it went in if that one is gone
                 if (us.gateLeft > 0f)
                     u.RestoreGate(us.gateLeft, byCell.TryGetValue(new Vector2Int(us.gateX, us.gateY), out var exit) && exit.IsGate ? exit : null);
@@ -196,7 +201,7 @@ namespace RTS
                 var p = w.players[i]; var ps = s.players[i];
                 p.ore = Mathf.Max(0f, ps.ore); p.flux = Mathf.Max(0f, ps.flux);
                 p.oreGathered = ps.oreGathered; p.fluxGathered = ps.fluxGathered;
-                p.unitsBuilt = ps.unitsBuilt; p.unitsLost = ps.unitsLost; p.kills = ps.kills; p.salvaged = ps.salvaged;
+                p.unitsBuilt = ps.unitsBuilt; p.unitsLost = ps.unitsLost; p.kills = ps.kills; p.salvaged = ps.salvaged; p.oreFromDebris = Mathf.Max(0f, ps.oreFromDebris);
                 // researched upgrade levels (older saves have none); research in progress isn't saved and restarts from zero
                 if (ps.upgrades != null)
                     for (int u = 0; u < p.upgradeLevel.Length && u < ps.upgrades.Length; u++) p.upgradeLevel[u] = Mathf.Max(0, ps.upgrades[u]);

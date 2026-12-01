@@ -26,6 +26,29 @@ def num(v, default=0.0):
         return default
 
 
+# logs from before the story-3a rename use the old faction and unit ids; map them so old and new logs aggregate the same
+# (same table as SaveMigration.RenamedIds in SaveFormat.cs)
+OLD_FACTIONS = {"directorate": "compact", "thornwild": "drift"}
+OLD_IDS = {
+    "trooper": "picket", "lancer": "ringrunner", "bastion": "gantry",
+    "command_hub": "gatehouse", "habitat": "bunkhouse", "barracks": "muster_yard", "foundry": "machine_works", "sentry": "redoubt",
+    "tender": "diver", "spiner": "deckhand", "ravager": "scrapjack", "behemoth": "rambarge",
+    "heartmound": "mooring", "spore_sac": "berth", "brood_pit": "slipway", "sinew_den": "wreckyard", "thornspire": "gun_mast",
+}
+
+
+def normalise_side(side):
+    if "faction" in side:
+        side["faction"] = OLD_FACTIONS.get(side["faction"], side["faction"])
+    if side.get("mix", "none") != "none":
+        items = []
+        for item in side["mix"].split(","):
+            k, v = item.split(":")
+            items.append(OLD_IDS.get(k, k) + ":" + v)
+        side["mix"] = ",".join(items)
+    return side
+
+
 def parse_line(line):
     body = line.split("RTS aitest result:", 1)[1]
     parts = [p.strip() for p in body.split("|")]
@@ -34,7 +57,7 @@ def parse_line(line):
     snaps = {}
     for p in parts[1:]:
         if p.startswith("p0 ") or p.startswith("p1 "):
-            sides[p[:2]] = parse_kv(p[3:])
+            sides[p[:2]] = normalise_side(parse_kv(p[3:]))
         elif p.startswith("at5") or p.startswith("at10"):
             tag = p.split()[0]
             m = re.findall(r"(p[01]) (\S+)", p)
@@ -189,6 +212,7 @@ def main():
         cnt = {"win": 0, "lose": 0}
         research = {"win": [], "lose": []}
         salvage = {"win": [], "lose": []}
+        debris = {"win": [], "lose": []}
         for h, s, _ in matches:
             if h["winner"] not in ("p0", "p1"):
                 continue
@@ -202,6 +226,7 @@ def main():
                 r = s[side].get("researched", "0/0").split("/")
                 research[key].append(num(r[0]) + num(r[1]))
                 salvage[key].append(num(s[side].get("salvaged", 0)))
+                debris[key].append(num(s[side].get("debris", 0)))
         types = sorted(set(tot["win"]) | set(tot["lose"]))
         w(f"**The {faction.capitalize()}** ({cnt['win']} wins, {cnt['lose']} losses)")
         w("")
@@ -217,6 +242,9 @@ def main():
             w(f"| upgrade levels researched | {rw:.1f} | {rl:.1f} |")
         if any(salvage["win"]) or any(salvage["lose"]):
             w(f"| ore salvaged | {st.mean(salvage['win']) if salvage['win'] else 0:.0f} | {st.mean(salvage['lose']) if salvage['lose'] else 0:.0f} |")
+        if any(debris["win"]) or any(debris["lose"]):
+            # Sounding Post trickle, kept out of "mined" (which is ore and flux gathered by workers)
+            w(f"| ore from debris | {st.mean(debris['win']) if debris['win'] else 0:.0f} | {st.mean(debris['lose']) if debris['lose'] else 0:.0f} |")
         w("")
 
     # ---- economy curves

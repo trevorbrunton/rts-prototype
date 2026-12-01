@@ -8,8 +8,8 @@ namespace RTS.Tests
     /// </summary>
     public class AITacticsTests
     {
-        static FactionDef Dir => Factions.Compact;
-        static FactionDef Thorn => Factions.Drift;
+        static FactionDef Compact => Factions.Compact;
+        static FactionDef Drift => Factions.Drift;
 
         // ---------- Research ----------
 
@@ -86,29 +86,29 @@ namespace RTS.Tests
         [Test]
         public void StrikesPreferAKillThenAHeavyThenTheWeakest()
         {
-            var spiner = Thorn.Unit("deckhand"); var behemoth = Thorn.Unit("rambarge"); var trooper = Dir.Unit("picket"); var bastion = Dir.Unit("gantry");
-            float killable = AbilityAI.StrikeScore(trooper, 15f, 22f, 6f);
-            float heavy = AbilityAI.StrikeScore(bastion, 200f, 22f, 6f);
-            float healthy = AbilityAI.StrikeScore(trooper, 50f, 22f, 2f);
+            var deckhand = Drift.Unit("deckhand"); var rambarge = Drift.Unit("rambarge"); var picket = Compact.Unit("picket"); var gantry = Compact.Unit("gantry");
+            float killable = AbilityAI.StrikeScore(picket, 15f, 22f, 6f);
+            float heavy = AbilityAI.StrikeScore(gantry, 200f, 22f, 6f);
+            float healthy = AbilityAI.StrikeScore(picket, 50f, 22f, 2f);
             Assert.Less(killable, heavy);
             Assert.Less(heavy, healthy);
-            Assert.Less(AbilityAI.StrikeScore(spiner, 20f, 15f, 3f), AbilityAI.StrikeScore(spiner, 35f, 15f, 3f), "weaker first");
-            Assert.Less(AbilityAI.StrikeScore(behemoth, 300f, 15f, 3f), AbilityAI.StrikeScore(spiner, 35f, 15f, 3f));
+            Assert.Less(AbilityAI.StrikeScore(deckhand, 20f, 15f, 3f), AbilityAI.StrikeScore(deckhand, 35f, 15f, 3f), "weaker first");
+            Assert.Less(AbilityAI.StrikeScore(rambarge, 300f, 15f, 3f), AbilityAI.StrikeScore(deckhand, 35f, 15f, 3f));
         }
 
         [Test]
         public void APounceGoesForLightPreyNotIntoTheHeavies()
         {
-            // a Ravager's bonus is against light targets; leaping onto a Bastion in the middle of the enemy army is suicide
-            var trooper = Dir.Unit("picket"); var bastion = Dir.Unit("gantry");
-            Assert.Less(AbilityAI.StrikeScore(trooper, 50f, 15f, 5f, false), AbilityAI.StrikeScore(bastion, 200f, 15f, 3f, false));
-            Assert.Less(AbilityAI.StrikeScore(bastion, 10f, 15f, 5f, false), AbilityAI.StrikeScore(trooper, 50f, 15f, 3f, false), "a kill is still a kill");
+            // a Scrapjack's bonus is against light targets; leaping onto a Gantry in the middle of the enemy army is suicide
+            var picket = Compact.Unit("picket"); var gantry = Compact.Unit("gantry");
+            Assert.Less(AbilityAI.StrikeScore(picket, 50f, 15f, 5f, false), AbilityAI.StrikeScore(gantry, 200f, 15f, 3f, false));
+            Assert.Less(AbilityAI.StrikeScore(gantry, 10f, 15f, 5f, false), AbilityAI.StrikeScore(picket, 50f, 15f, 3f, false), "a kill is still a kill");
         }
 
         [Test]
-        public void AWorkerScoutDoesNotKeepABastionAnchored()
+        public void AWorkerScoutDoesNotKeepAGantryBraced()
         {
-            // PR #4 review: a lone worker scout near home counted as an enemy in reach and held Bastions anchored
+            // PR #4 review: a lone worker scout near home counted as an enemy in reach and held Gantries anchored
             Assert.IsTrue(AbilityAI.InAnchorReach(false, 5f, 6.5f));
             Assert.IsFalse(AbilityAI.InAnchorReach(true, 5f, 6.5f), "a worker");
             Assert.IsFalse(AbilityAI.InAnchorReach(false, 7f, 6.5f), "out of reach");
@@ -138,6 +138,18 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void HealsTheWorstPatientThatIsWorthAHealNotJustTheWorstOverall()
+        {
+            // Field Repair heals 60: a Gantry-sized unit missing 30 of 220 isn't worth it, a Picket-sized one missing 21 of 45 is
+            var hurt = new System.Collections.Generic.List<UnityEngine.Vector2> { new(190f, 220f), new(24f, 45f) };
+            Assert.AreEqual(1, AbilityAI.BestPatient(hurt, 60f), "the smaller deficit that passes the threshold");
+            hurt.Add(new(100f, 220f));
+            Assert.AreEqual(2, AbilityAI.BestPatient(hurt, 60f), "the largest deficit among those that pass");
+            Assert.AreEqual(-1, AbilityAI.BestPatient(new System.Collections.Generic.List<UnityEngine.Vector2> { new(200f, 220f) }, 60f), "only scratches");
+            Assert.AreEqual(-1, AbilityAI.BestPatient(new System.Collections.Generic.List<UnityEngine.Vector2>(), 60f));
+        }
+
+        [Test]
         public void HardUsesAbilitiesMostEasyRarely()
         {
             var e = AIProfile.For(Difficulty.Easy); var n = AIProfile.For(Difficulty.Normal); var h = AIProfile.For(Difficulty.Hard);
@@ -148,7 +160,7 @@ namespace RTS.Tests
             Assert.LessOrEqual(h.abilityInterval, n.abilityInterval);
             Assert.GreaterOrEqual(h.abilityInterval, h.thinkInterval, "throttled, never every frame");
             Assert.IsTrue(h.smartAbilityTargets); Assert.IsFalse(e.smartAbilityTargets);
-            // round 1b: Easy anchored at the wrong moments (5 s between decisions) and lost Bastions that couldn't follow
+            // round 1b: Easy anchored at the wrong moments (5 s between decisions) and lost Gantries that couldn't follow
             Assert.IsTrue(h.anchors); Assert.IsTrue(n.anchors); Assert.IsFalse(e.anchors);
         }
 
@@ -318,13 +330,23 @@ namespace RTS.Tests
         [Test]
         public void TurretsCountAmongTheDefenders()
         {
-            var sentry = Dir.Building("redoubt"); var ravager = Thorn.Unit("scrapjack");
+            var redoubt = Compact.Building("redoubt"); var scrapjack = Drift.Unit("scrapjack");
             var attack = new ArmyTally();
-            for (int i = 0; i < 4; i++) attack.Add(ravager, ravager.hp);
+            for (int i = 0; i < 4; i++) attack.Add(scrapjack, scrapjack.hp);
             var defence = new ArmyTally();
             Assert.IsTrue(BaseRecovery.Overrun(1, true, 0.9f, attack.power, attack.supply, defence.power), "no army, no turrets");
-            defence.AddTurret(sentry, sentry.hp, 0f); defence.AddTurret(sentry, sentry.hp, 0f);
+            defence.AddTurret(redoubt, redoubt.hp, 0f); defence.AddTurret(redoubt, redoubt.hp, 0f);
             Assert.IsFalse(BaseRecovery.Overrun(1, true, 0.9f, attack.power, attack.supply, defence.power), "two Redoubts hold four Scrapjacks");
+        }
+
+        [Test]
+        public void TheAllInTakesIdleUnitsAndUnanchoredOnesLeftOnHold()
+        {
+            Assert.IsTrue(BaseRecovery.AllInTakes(OrderType.Idle, false));
+            Assert.IsTrue(BaseRecovery.AllInTakes(OrderType.Hold, false), "a Hold left over from an anchor or an old save");
+            Assert.IsFalse(BaseRecovery.AllInTakes(OrderType.Hold, true), "still anchored: ReleaseAnchors frees it first");
+            Assert.IsFalse(BaseRecovery.AllInTakes(OrderType.AttackMove, false), "already on its way");
+            Assert.IsFalse(BaseRecovery.AllInTakes(OrderType.Attack, false), "fighting");
         }
 
         [Test]
@@ -333,6 +355,10 @@ namespace RTS.Tests
             Assert.IsTrue(BaseRecovery.KeepRebuildFunds(true, 0));
             Assert.IsFalse(BaseRecovery.KeepRebuildFunds(false, 0), "not overrun");
             Assert.IsFalse(BaseRecovery.KeepRebuildFunds(true, 1), "the evacuation's foundation is down: spend again");
+            // defenders came back mid-trip, so the base no longer counts as overrun: the trip still needs the HQ's price
+            Assert.IsTrue(BaseRecovery.KeepRebuildFunds(false, 0, evacuating: true), "an evacuation trip under way");
+            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(false, 1, evacuating: true), "its foundation is down");
+            Assert.IsFalse(BaseRecovery.KeepRebuildFunds(false, 0, evacuating: false), "an ordinary expansion: unchanged");
             // while the worker walks, the trip's own saving doesn't hold the ore: under attack production may spend it,
             // so the hoard has to last until the foundation is placed (round 1b re-run: with it lifted, 0 rebuilds)
             Assert.IsTrue(ExpansionPlanner.MaySpend(true, true, 450f, 100f, 400f), "saving gives way under attack");
@@ -343,7 +369,7 @@ namespace RTS.Tests
         {
             // "overrun" is BaseRecovery.Overrun: the only base badly hurt or facing more than twice its defenders
             // (round 1b tuning: waiting for the base to drop below 60% left too few workers alive to get away)
-            var hq = Dir.Building("gatehouse");
+            var hq = Compact.Building("gatehouse");
             Assert.IsTrue(BaseRecovery.EvacuateNow(0, true, 450f, hq, 5));
             Assert.IsFalse(BaseRecovery.EvacuateNow(0, false, 450f, hq, 5), "not overrun");
             Assert.IsFalse(BaseRecovery.EvacuateNow(0, true, 300f, hq, 5), "can't pay");
@@ -366,7 +392,7 @@ namespace RTS.Tests
         [Test]
         public void RaisesTheRebuildMoneyByCancellingQueuedUnits()
         {
-            var hq = Dir.Building("gatehouse");
+            var hq = Compact.Building("gatehouse");
             Assert.IsTrue(BaseRecovery.CanRaise(250f, 200f, hq), "250 banked + 200 queued >= 400");
             Assert.IsFalse(BaseRecovery.CanRaise(100f, 200f, hq));
         }
@@ -375,7 +401,7 @@ namespace RTS.Tests
         public void CancelsTheQueueOnlyWhenThereIsSomewhereToRebuild()
         {
             // PR #4 review: units and research were cancelled before anyone checked a site existed
-            var hq = Dir.Building("gatehouse");
+            var hq = Compact.Building("gatehouse");
             Assert.IsTrue(BaseRecovery.ShouldRaiseFunds(3, false, 250f, 200f, hq, true));
             Assert.IsFalse(BaseRecovery.ShouldRaiseFunds(3, false, 250f, 200f, hq, false), "nowhere to build: keep the queue");
             Assert.IsFalse(BaseRecovery.ShouldRaiseFunds(0, false, 250f, 200f, hq, true), "nobody to build it");

@@ -6,13 +6,13 @@ namespace RTS.Tests
     /// <summary>The opponent's memory of what its own units have seen.</summary>
     public class EnemyIntelTests
     {
-        static FactionDef Thorn => Factions.Drift;
+        static FactionDef Drift => Factions.Drift;
 
         [Test]
         public void RemembersStructuresAfterLosingSight()
         {
             var intel = new EnemyIntel();
-            intel.SeeBuilding(1, Thorn.Building("mooring"), 1400f, new Vector3(100, 0, 100), 10f);
+            intel.SeeBuilding(1, Drift.Building("mooring"), 1400f, new Vector3(100, 0, 100), 10f);
             intel.Expire(500f, 60f);
             Assert.AreEqual(1, intel.KnownStructures);
             Assert.IsTrue(intel.TryGetBase(Vector3.zero, out var b));
@@ -24,8 +24,8 @@ namespace RTS.Tests
         public void ForgetsUnitsNotSeenForAWhile()
         {
             var intel = new EnemyIntel();
-            intel.SeeUnit(1, Thorn.Unit("deckhand"), 35f, new Vector3(50, 0, 50), 10f);
-            intel.SeeUnit(2, Thorn.Unit("rambarge"), 320f, new Vector3(52, 0, 50), 60f);
+            intel.SeeUnit(1, Drift.Unit("deckhand"), 35f, new Vector3(50, 0, 50), 10f);
+            intel.SeeUnit(2, Drift.Unit("rambarge"), 320f, new Vector3(52, 0, 50), 60f);
             intel.Expire(80f, 60f);
             Assert.AreEqual(1, intel.KnownUnits);
             var t = new ArmyTally();
@@ -37,8 +37,8 @@ namespace RTS.Tests
         public void ForgetsThingsMissingFromWhereItIsLooking()
         {
             var intel = new EnemyIntel();
-            intel.SeeBuilding(1, Thorn.Building("gun_mast"), 400f, new Vector3(30, 0, 30), 5f);
-            intel.SeeBuilding(2, Thorn.Building("berth"), 350f, new Vector3(90, 0, 90), 5f);
+            intel.SeeBuilding(1, Drift.Building("gun_mast"), 400f, new Vector3(30, 0, 30), 5f);
+            intel.SeeBuilding(2, Drift.Building("berth"), 350f, new Vector3(90, 0, 90), 5f);
             // at time 20 our units look at (30,30) and see nothing there
             intel.ForgetUnseen(p => Vector3.Distance(p, new Vector3(30, 0, 30)) < 5f, 20f);
             Assert.AreEqual(1, intel.KnownStructures);
@@ -50,22 +50,22 @@ namespace RTS.Tests
         public void SeeingAgainUpdatesInsteadOfDuplicating()
         {
             var intel = new EnemyIntel();
-            var spiner = Thorn.Unit("deckhand");
-            intel.SeeUnit(7, spiner, 35f, new Vector3(1, 0, 1), 1f);
-            intel.SeeUnit(7, spiner, 10f, new Vector3(5, 0, 5), 2f);
+            var deckhand = Drift.Unit("deckhand");
+            intel.SeeUnit(7, deckhand, 35f, new Vector3(1, 0, 1), 1f);
+            intel.SeeUnit(7, deckhand, 10f, new Vector3(5, 0, 5), 2f);
             Assert.AreEqual(1, intel.KnownUnits);
             var t = new ArmyTally();
             intel.TallyArmy(t);
-            Assert.AreEqual(CombatMath.Power(spiner, 10f), t.power, 1e-3);
+            Assert.AreEqual(CombatMath.Power(deckhand, 10f), t.power, 1e-3);
         }
 
         [Test]
         public void RemembersDefencesSeparatelyFromTheArmy()
         {
             var intel = new EnemyIntel();
-            var spire = Thorn.Building("gun_mast");
+            var spire = Drift.Building("gun_mast");
             intel.SeeBuilding(1, spire, 400f, new Vector3(100, 0, 100), 5f);
-            intel.SeeBuilding(2, Thorn.Building("berth"), 350f, new Vector3(98, 0, 100), 5f);
+            intel.SeeBuilding(2, Drift.Building("berth"), 350f, new Vector3(98, 0, 100), 5f);
             var army = new ArmyTally();
             intel.TallyArmy(army);
             Assert.AreEqual(0f, army.power, 1e-4);
@@ -78,7 +78,7 @@ namespace RTS.Tests
         public void WorkersAreNotCountedAsArmy()
         {
             var intel = new EnemyIntel();
-            intel.SeeUnit(1, Thorn.Unit("diver"), 40f, Vector3.zero, 1f);
+            intel.SeeUnit(1, Drift.Unit("diver"), 40f, Vector3.zero, 1f);
             var t = new ArmyTally();
             intel.TallyArmy(t);
             Assert.AreEqual(0f, t.power, 1e-4);

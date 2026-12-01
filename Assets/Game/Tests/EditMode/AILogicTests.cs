@@ -7,8 +7,8 @@ namespace RTS.Tests
     /// <summary>Decision rules of the computer opponent. They take plain data, so they run without a scene.</summary>
     public class AILogicTests
     {
-        static FactionDef Dir => Factions.Compact;
-        static FactionDef Thorn => Factions.Drift;
+        static FactionDef Compact => Factions.Compact;
+        static FactionDef Drift => Factions.Drift;
 
         static ArmyTally Tally(params (UnitDef def, int count)[] units)
         {
@@ -60,7 +60,7 @@ namespace RTS.Tests
         [Test]
         public void DamagePerSecondAppliesBonusAndArmor()
         {
-            var r = Dir.Unit("ringrunner");   // bonus damage against light targets
+            var r = Compact.Unit("ringrunner");   // bonus damage against light targets
             Assert.IsTrue(r.hasBonus && r.bonusVs == ArmorType.Light);
             Assert.AreEqual((r.damage + r.bonusDamage) / r.cooldown, CombatMath.Dps(r, ArmorType.Light, 0f), 1e-3);
             Assert.AreEqual((r.damage - 2f) / r.cooldown, CombatMath.Dps(r, ArmorType.Armored, 2f), 1e-3);
@@ -69,10 +69,10 @@ namespace RTS.Tests
         [Test]
         public void MoreAndHealthierUnitsAreStronger()
         {
-            var trooper = Dir.Unit("picket");
-            Assert.Greater(Tally((trooper, 6)).power, Tally((trooper, 3)).power);
-            Assert.Greater(CombatMath.Power(trooper, trooper.hp), CombatMath.Power(trooper, trooper.hp * 0.3f));
-            Assert.AreEqual(0f, CombatMath.Power(trooper, 0f), 1e-4);
+            var picket = Compact.Unit("picket");
+            Assert.Greater(Tally((picket, 6)).power, Tally((picket, 3)).power);
+            Assert.Greater(CombatMath.Power(picket, picket.hp), CombatMath.Power(picket, picket.hp * 0.3f));
+            Assert.AreEqual(0f, CombatMath.Power(picket, 0f), 1e-4);
         }
 
         [Test]
@@ -87,11 +87,11 @@ namespace RTS.Tests
         [Test]
         public void TallySplitsPowerByArmorType()
         {
-            var t = Tally((Dir.Unit("picket"), 4), (Dir.Unit("gantry"), 4));
+            var t = Tally((Compact.Unit("picket"), 4), (Compact.Unit("gantry"), 4));
             Assert.Greater(t.ArmoredShare, 0f);
             Assert.Less(t.ArmoredShare, 1f);
-            Assert.AreEqual(1f, Tally((Thorn.Unit("rambarge"), 3)).ArmoredShare, 1e-4);
-            Assert.AreEqual(0f, Tally((Thorn.Unit("deckhand"), 3)).ArmoredShare, 1e-4);
+            Assert.AreEqual(1f, Tally((Drift.Unit("rambarge"), 3)).ArmoredShare, 1e-4);
+            Assert.AreEqual(0f, Tally((Drift.Unit("deckhand"), 3)).ArmoredShare, 1e-4);
             var empty = new ArmyTally();
             Assert.IsFalse(empty.Known);
             t.Clear();
@@ -101,9 +101,9 @@ namespace RTS.Tests
         [Test]
         public void TurretsCountAsDefensivePower()
         {
-            var sentry = Dir.Building("redoubt");
-            Assert.Greater(CombatMath.TurretPower(sentry, sentry.hp, 2f), CombatMath.Power(Dir.Unit("picket"), 45f));
-            Assert.AreEqual(0f, CombatMath.TurretPower(Dir.Building("bunkhouse"), 400f, 0f), 1e-4);
+            var redoubt = Compact.Building("redoubt");
+            Assert.Greater(CombatMath.TurretPower(redoubt, redoubt.hp, 2f), CombatMath.Power(Compact.Unit("picket"), 45f));
+            Assert.AreEqual(0f, CombatMath.TurretPower(Compact.Building("bunkhouse"), 400f, 0f), 1e-4);
         }
 
         // ---------- Counter-picking ----------
@@ -111,22 +111,22 @@ namespace RTS.Tests
         [Test]
         public void BarracksPicksRaidersAgainstLightArmies()
         {
-            var enemy = Tally((Thorn.Unit("deckhand"), 10));
-            Assert.AreEqual("ringrunner", CounterPicker.Best(Dir, Dir.Building("muster_yard"), enemy).id);
+            var enemy = Tally((Drift.Unit("deckhand"), 10));
+            Assert.AreEqual("ringrunner", CounterPicker.Best(Compact, Compact.Building("muster_yard"), enemy).id);
         }
 
         [Test]
         public void BarracksAvoidsWastedLightBonusAgainstArmoredArmies()
         {
-            var enemy = Tally((Thorn.Unit("rambarge"), 8));
-            Assert.AreEqual("picket", CounterPicker.Best(Dir, Dir.Building("muster_yard"), enemy).id);
+            var enemy = Tally((Drift.Unit("rambarge"), 8));
+            Assert.AreEqual("picket", CounterPicker.Best(Compact, Compact.Building("muster_yard"), enemy).id);
         }
 
         [Test]
         public void MoreHeavyProductionAgainstArmor()
         {
-            float vsArmor = CounterPicker.HeavyShare(Tally((Dir.Unit("gantry"), 8)));
-            float vsLight = CounterPicker.HeavyShare(Tally((Dir.Unit("picket"), 16)));
+            float vsArmor = CounterPicker.HeavyShare(Tally((Compact.Unit("gantry"), 8)));
+            float vsLight = CounterPicker.HeavyShare(Tally((Compact.Unit("picket"), 16)));
             float unknown = CounterPicker.HeavyShare(new ArmyTally());
             Assert.Greater(vsArmor, vsLight);
             Assert.Greater(vsArmor, unknown);
@@ -138,8 +138,8 @@ namespace RTS.Tests
         public void ExtraFoundryWhenEnemyMassesArmor()
         {
             var h = AIProfile.For(Difficulty.Hard);
-            int vsArmor = CounterPicker.DesiredFoundries(Tally((Thorn.Unit("rambarge"), 8)), h, 2);
-            int vsLight = CounterPicker.DesiredFoundries(Tally((Thorn.Unit("deckhand"), 20)), h, 2);
+            int vsArmor = CounterPicker.DesiredFoundries(Tally((Drift.Unit("rambarge"), 8)), h, 2);
+            int vsLight = CounterPicker.DesiredFoundries(Tally((Drift.Unit("deckhand"), 20)), h, 2);
             Assert.Greater(vsArmor, vsLight);
             Assert.GreaterOrEqual(vsLight, 1);
         }
@@ -207,19 +207,19 @@ namespace RTS.Tests
         [Test]
         public void FocusFirePrefersWoundedTargets()
         {
-            var trooper = Dir.Unit("picket"); var spiner = Thorn.Unit("deckhand");
-            Assert.Less(MicroLogic.FocusScore(trooper, spiner, 8f, 4f), MicroLogic.FocusScore(trooper, spiner, 35f, 4f));
+            var picket = Compact.Unit("picket"); var deckhand = Drift.Unit("deckhand");
+            Assert.Less(MicroLogic.FocusScore(picket, deckhand, 8f, 4f), MicroLogic.FocusScore(picket, deckhand, 35f, 4f));
         }
 
         [Test]
         public void FocusFirePrefersTargetsTheAttackerCounters()
         {
-            var bastion = Dir.Unit("gantry");
-            Assert.Less(MicroLogic.FocusScore(bastion, Thorn.Unit("rambarge"), 160f, 5f),
-                        MicroLogic.FocusScore(bastion, Thorn.Unit("rambarge"), 320f, 5f));
-            // a bastion kills an armored target faster per hit point than its plain damage would suggest
-            Assert.Less(MicroLogic.FocusScore(bastion, Thorn.Unit("rambarge"), 100f, 5f),
-                        MicroLogic.FocusScore(bastion, Thorn.Unit("scrapjack"), 100f, 5f) * 1.5f);
+            var gantry = Compact.Unit("gantry");
+            Assert.Less(MicroLogic.FocusScore(gantry, Drift.Unit("rambarge"), 160f, 5f),
+                        MicroLogic.FocusScore(gantry, Drift.Unit("rambarge"), 320f, 5f));
+            // a gantry kills an armored target faster per hit point than its plain damage would suggest
+            Assert.Less(MicroLogic.FocusScore(gantry, Drift.Unit("rambarge"), 100f, 5f),
+                        MicroLogic.FocusScore(gantry, Drift.Unit("scrapjack"), 100f, 5f) * 1.5f);
         }
 
         [Test]

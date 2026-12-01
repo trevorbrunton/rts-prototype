@@ -113,6 +113,30 @@ namespace RTS
         /// Where a phased unit re-emerges: toward the chosen point, at most <paramref name="maxDist"/> away and inside a
         /// width x height map. The Seam passes under obstacles, so unlike a dash nothing on the way stops it.
         /// </summary>
+        /// <summary>
+        /// Where a phased unit actually comes out when <paramref name="end"/> (already capped by PhaseEnd) may be blocked:
+        /// the first cell <paramref name="isOpen"/> accepts walking back along the line toward <paramref name="from"/>, so
+        /// it is never farther than <paramref name="end"/> was. Its centre is used when that is no farther, otherwise the
+        /// point on the line. If nothing on the line is open, it comes out where it went in.
+        /// </summary>
+        public static Vector3 PhaseLanding(Vector3 from, Vector3 end, System.Func<Vector2Int, bool> isOpen)
+        {
+            from.y = 0f; end.y = 0f;
+            Vector3 back = from - end;
+            float len = back.magnitude;
+            int steps = Mathf.CeilToInt(len / 0.25f);
+            for (int i = 0; i <= steps; i++)
+            {
+                Vector3 p = steps == 0 ? end : end + back * (i / (float)steps);
+                var cell = new Vector2Int(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z));
+                if (!isOpen(cell)) continue;
+                var centre = new Vector3(cell.x + 0.5f, 0f, cell.y + 0.5f);
+                Vector3 dc = centre - from;
+                return dc.magnitude <= len ? centre : p;
+            }
+            return from;
+        }
+
         public static Vector3 PhaseEnd(Vector3 from, Vector3 toward, float maxDist, int width, int height)
         {
             Vector3 dir = toward - from; dir.y = 0f;
