@@ -87,6 +87,8 @@ namespace RTS
         /// <summary>The computer opponent's faction (index into Factions.All). Version 4; older saves get the other of the first two.</summary>
         public int enemyFactionIndex = 1;
         public bool fog = true;
+        /// <summary>The weekly mutation (MutationDef id) and its week, for a holdout played as one. Missing: a plain holdout.</summary>
+        public string mutation, mutationWeek;
         /// <summary>ArmySize (0 Full, 1 Squad: the phone army cap). Saves without it load as Full.</summary>
         public int armySize;
         public float elapsed;

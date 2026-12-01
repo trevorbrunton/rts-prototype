@@ -24,6 +24,7 @@ namespace RTS
     ///   -rts-savetest                 save, clear, load and compare a skirmish and a campaign mission, log PASS/FAIL, quit
     ///   -rts-campaignshots DIR        save screenshots of the campaign screens into DIR, then quit
     /// The campaign hooks use a temporary save folder, never the player's own saves.
+    ///   -rts-mutationtest             each weekly mutation: mutators applied, a wave scaled, a scored end; logs PASS/FAIL, quits
     ///   -rts-aitest SECONDS           AI-vs-AI skirmish with a game-time limit; logs one "RTS aitest result:" line per match, then quits
     ///     -rts-ai-p0 easy|normal|hard   difficulty of the AI playing slot 0 (the usual human slot); default normal
     ///     -rts-ai-p1 easy|normal|hard   difficulty of the AI in slot 1 (the usual computer slot); default normal
@@ -57,7 +58,7 @@ namespace RTS
             if (Arg("-rts-army") != null) gm.armySize = Arg("-rts-army") == "squad" ? ArmySize.Squad : ArmySize.Full;
             if (Arg("-rts-aitest") != null) { yield return AITest(); yield break; }
             bool abilityTest = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-abilitytest") >= 0;
-            if (start == null && shots == null && quit == null && stress == null && !abilityTest && Arg("-rts-touch") == null && Arg("-rts-army") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null && !CampaignHooksRequested()) { Destroy(this); yield break; }
+            if (start == null && shots == null && quit == null && stress == null && !abilityTest && !Flag("-rts-mutationtest") && Arg("-rts-touch") == null && Arg("-rts-army") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null && !CampaignHooksRequested()) { Destroy(this); yield break; }
             if (Arg("-rts-touch") != null) gm.touchMode = Arg("-rts-touch") == "on";
             var insets = Arg("-rts-safe");
             if (insets != null)
@@ -70,6 +71,7 @@ namespace RTS
             if (quality != null) QualityTier.Force(quality == "low" ? Tier.Low : Tier.High);
             if (stress != null) { yield return StressTest(IntArg(stress, 100), Arg("-rts-stress-shot")); yield break; }
             if (abilityTest) { yield return AbilityTest(fast != null ? FloatArg(fast, 10f) : 10f); yield break; }
+            if (Flag("-rts-mutationtest")) { yield return MutationTest(); yield break; }
             if (CampaignHooksRequested()) { yield return RunCampaignHooks(); yield break; }
             if (fac != null) { gm.factionIndex = SelfPlaySetup.ClampFaction(IntArg(fac, 0)); gm.enemyFactionIndex = SelfPlaySetup.DefaultOpponent(gm.factionIndex); }
             if (Arg("-rts-faction1") != null) gm.enemyFactionIndex = SelfPlaySetup.ClampFaction(IntArg(Arg("-rts-faction1"), 1));
