@@ -1,0 +1,8 @@
+{
+    "name": "RTS.Game.Editor",
+    "rootNamespace": "RTS.EditorTools",
+    "references": [ "RTS.Game" ],
+    "includePlatforms": [ "Editor" ],
+    "excludePlatforms": [],
+    "autoReferenced": true
+}

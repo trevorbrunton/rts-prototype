@@ -6,6 +6,9 @@ namespace RTS
     public abstract class Entity : MonoBehaviour
     {
         public Player owner;
+        /// <summary>Unique number for this entity within the session (for AI memory keyed by entity).</summary>
+        public readonly int uid = ++lastUid;
+        static int lastUid;
         public float hp, maxHp, armor;
         public ArmorType armorType;
         public float vision = 8f;
@@ -39,7 +42,7 @@ namespace RTS
         {
             if (!alive) return;
             hp -= amount;
-            lastDamagedTime = Time.time;
+            lastDamagedTime = World.I.elapsed;
             World.I.NotifyAttacked(this, source);
             if (source != null) OnAttacked(source);
             if (hp <= 0f)
@@ -76,16 +79,42 @@ namespace RTS
                 if (r != null && (selectionRing == null || r.gameObject != selectionRing)) r.enabled = v;
         }
 
+        float regrowLeft, regrowRate;
+
+        /// <summary>Restores health at once, up to the maximum.</summary>
+        public void Heal(float amount)
+        {
+            if (!alive || amount <= 0f) return;
+            hp = Mathf.Min(maxHp, hp + amount);
+        }
+
+        /// <summary>Restores <paramref name="total"/> health spread over <paramref name="seconds"/>.</summary>
+        public void AddRegrowth(float total, float seconds)
+        {
+            if (seconds <= 0f) { Heal(total); return; }
+            regrowRate = total / seconds; regrowLeft = seconds;
+        }
+
         protected void Regenerate(float dt)
         {
-            if (owner != null && owner.faction.regenerates && hp < maxHp && Time.time - lastDamagedTime > 5f)
+            if (regrowLeft > 0f)
+            {
+                float step = Mathf.Min(dt, regrowLeft);
+                regrowLeft -= step;
+                Heal(regrowRate * step);
+            }
+            if (owner != null && owner.faction.regenerates && hp < maxHp && World.I.elapsed - lastDamagedTime > 5f)
                 hp = Mathf.Min(maxHp, hp + maxHp * 0.01f * dt + 0.5f * dt);
         }
 
         /// <summary>Applies armour and bonus damage.</summary>
-        public static float ComputeDamage(float baseDamage, bool hasBonus, float bonus, ArmorType bonusVs, Entity target)
+        public static float ComputeDamage(float baseDamage, bool hasBonus, float bonus, ArmorType bonusVs, Entity target) =>
+            ComputeDamage(baseDamage, hasBonus, bonus, bonusVs, target.armorType, target.armor);
+
+        /// <summary>The same rule from plain numbers, for planning without a target in the scene.</summary>
+        public static float ComputeDamage(float baseDamage, bool hasBonus, float bonus, ArmorType bonusVs, ArmorType targetType, float targetArmor)
         {
-            float dmg = baseDamage + (hasBonus && target.armorType == bonusVs ? bonus : 0f) - target.armor;
+            float dmg = baseDamage + (hasBonus && targetType == bonusVs ? bonus : 0f) - targetArmor;
             return Mathf.Max(0.5f, dmg);
         }
     }

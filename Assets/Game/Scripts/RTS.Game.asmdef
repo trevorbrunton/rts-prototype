@@ -1,0 +1,9 @@
+{
+    "name": "RTS.Game",
+    "rootNamespace": "RTS",
+    "references": [ "UnityEngine.UI" ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "autoReferenced": true
+}

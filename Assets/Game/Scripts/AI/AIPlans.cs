@@ -1,0 +1,226 @@
+using UnityEngine;
+
+namespace RTS
+{
+    public enum ArmyPlan { Build, Attack, Retreat }
+    public enum FoundationAction { Wait, SendWorker, Cancel }
+    public enum NoBaseAction { WaitForBase, RebuildBase, AllIn }
+    public enum ScoutProgress { Travelling, Arrived, Failed }
+
+    /// <summary>
+    /// The main army's cycle: build up, attack, retreat to regroup, build up again. Defending the base is a separate flag,
+    /// so a threat at home never cancels a retreat or resets the attack timers.
+    /// </summary>
+    public sealed class ArmyPlanMachine
+    {
+        static readonly string[] Names = { "build", "attack", "retreat" };
+
+        public ArmyPlan Plan { get; private set; } = ArmyPlan.Build;
+        public bool Defending { get; private set; }
+        public float NextAttackAllowed;
+        public float RetreatStarted { get; private set; } = -1f;
+        public int Attacks { get; private set; }
+        public int Retreats { get; private set; }
+        public int Defences { get; private set; }
+
+        public ArmyPlanMachine(float firstAttackTime) { NextAttackAllowed = firstAttackTime; }
+
+        public void SetThreat(bool threat)
+        {
+            if (threat && !Defending) Defences++;
+            Defending = threat;
+        }
+
+        public bool TryLaunch(float now, bool ready, float cooldown)
+        {
+            if (Plan != ArmyPlan.Build || Defending || !ready || now < NextAttackAllowed) return false;
+            Plan = ArmyPlan.Attack;
+            Attacks++;
+            NextAttackAllowed = now + cooldown;
+            return true;
+        }
+
+        public bool StartRetreat(float now, float reattackLock)
+        {
+            if (Plan != ArmyPlan.Attack) return false;
+            Plan = ArmyPlan.Retreat;
+            Retreats++;
+            RetreatStarted = now;
+            NextAttackAllowed = Mathf.Max(NextAttackAllowed, now + reattackLock);
+            return true;
+        }
+
+        public bool FinishRetreat(float now, bool regrouped, float timeout)
+        {
+            if (Plan != ArmyPlan.Retreat || !regrouped && now - RetreatStarted <= timeout) return false;
+            Plan = ArmyPlan.Build;
+            return true;
+        }
+
+        /// <summary>
+        /// Call the attack home to defend: home can't hold the threat on its own. Only a live attack is recalled;
+        /// a retreating force is already heading home and keeps its retreat.
+        /// </summary>
+        public bool ShouldRecall(int attackers, float threatPower, float homePower) =>
+            Plan == ArmyPlan.Attack && attackers > 0 && threatPower > homePower * 0.8f;
+
+        /// <summary>The attack force was called home to defend. A retreat is left alone.</summary>
+        public void Recall() { if (Plan == ArmyPlan.Attack) Plan = ArmyPlan.Build; }
+
+        /// <summary>Everyone in the attack died.</summary>
+        public void AttackSpent(float now, float cooldown)
+        {
+            Plan = ArmyPlan.Build;
+            NextAttackAllowed = Mathf.Max(NextAttackAllowed, now + cooldown * 0.5f);
+        }
+
+        public string Label(bool saving) => Defending ? "defend" : Plan == ArmyPlan.Build && saving ? "expand" : Names[(int)Plan];
+    }
+
+    public static class ConstructionLogic
+    {
+        /// <summary>What to do with one of our unfinished structures this think.</summary>
+        public static FoundationAction ForFoundation(bool hasBuilder, bool workerFree, float stalledFor, float giveUpAfter)
+        {
+            if (stalledFor >= giveUpAfter) return FoundationAction.Cancel;
+            return !hasBuilder && workerFree ? FoundationAction.SendWorker : FoundationAction.Wait;
+        }
+
+        /// <summary>
+        /// How suitable a worker is to build: its distance, with workers carrying cargo used only when nobody
+        /// empty-handed is free (with no drop-off left they could never unload). Infinity: already building.
+        /// </summary>
+        public static float BuilderCost(float distance, bool building, bool loaded) =>
+            building ? float.PositiveInfinity : loaded ? distance + 10000f : distance;
+    }
+
+    public static class BaseRecovery
+    {
+        /// <summary>No finished main base left: wait for one going up, rebuild one, or throw everything at the enemy.</summary>
+        public static NoBaseAction WhenNoBase(int pendingBases, int workers, float ore, float flux, BuildingDef hq)
+        {
+            if (workers <= 0) return NoBaseAction.AllIn;
+            if (pendingBases > 0) return NoBaseAction.WaitForBase;
+            return ore >= hq.ore && flux >= hq.flux ? NoBaseAction.RebuildBase : NoBaseAction.AllIn;
+        }
+
+        /// <summary>
+        /// True once the scenario has put us on the map: we had a base, or we own anything at all. A controller
+        /// made afresh after loading a save never saw a base, but may still have workers or foundations to act with.
+        /// </summary>
+        public static bool Placed(bool started, int units, int buildings) => started || units > 0 || buildings > 0;
+
+        /// <summary>Workers that could rebuild: those at work, the one walking to a site and a worker out scouting.</summary>
+        public static int Builders(int workers, bool expandBuilder, bool workerScout) =>
+            workers + (expandBuilder ? 1 : 0) + (workerScout ? 1 : 0);
+    }
+
+    public static class ScoutLogic
+    {
+        /// <summary>A point a scout failed to reach is left alone for this long.</summary>
+        public const float FailedLookSeconds = 45f;
+
+        /// <summary>Where a scout is with its current waypoint. Stopping short of it means the point can't be reached.</summary>
+        public static ScoutProgress Check(float distance, bool idle, float arriveRadius) =>
+            distance < arriveRadius ? ScoutProgress.Arrived : idle ? ScoutProgress.Failed : ScoutProgress.Travelling;
+
+        /// <summary>
+        /// How long a finished look at a point lets a held attack go: as long as a look at their base counts as fresh
+        /// news (RetreatLogic.IntelFresh), so an empty site counts for no more than a seen base would.
+        /// </summary>
+        public static float LookedHoldSeconds(float intelFreshness) => intelFreshness * 0.5f;
+
+        /// <summary>
+        /// Hold a ready attack to look at the enemy first only while the news is old and nobody has looked there lately.
+        /// A look that arrived (even at an empty site) or failed lets the attack go on what we know, rather than wait
+        /// for the same look again.
+        /// </summary>
+        public static bool HoldAttackForLook(bool intelFresh, LookState look) => !intelFresh && look == LookState.NotLooked;
+    }
+
+    public enum LookState { NotLooked, Arrived, Unreachable }
+
+    /// <summary>
+    /// The last look a scout finished at a point and the last one that failed, each remembered for a while.
+    /// Kept apart so "arrived, nothing there", "unreachable" and "not yet looked" stay separate answers.
+    /// </summary>
+    public sealed class LookMemory
+    {
+        /// <summary>Points this close count as the same place.</summary>
+        public const float SamePlace = 6f;
+        /// <summary>Most looks remembered at once; the oldest is dropped first.</summary>
+        public const int Capacity = 16;
+
+        struct Look { public Vector3 at; public bool arrived; public float when, until; }
+
+        // one entry per place, so a look somewhere else (a rescouted expansion) never erases the enemy-home look
+        readonly System.Collections.Generic.List<Look> looks = new System.Collections.Generic.List<Look>(Capacity);
+
+        public void RecordArrived(Vector3 p, float now, float holdFor) => Record(p, true, now, holdFor);
+        public void RecordFailed(Vector3 p, float now, float holdFor) => Record(p, false, now, holdFor);
+
+        void Record(Vector3 p, bool arrived, float now, float holdFor)
+        {
+            // the newest result at a place replaces older ones there; expired entries are dropped
+            for (int i = looks.Count - 1; i >= 0; i--)
+                if (now >= looks[i].until || Unit.Dist2D(looks[i].at, p) < SamePlace) looks.RemoveAt(i);
+            if (looks.Count >= Capacity) looks.RemoveAt(0);
+            looks.Add(new Look { at = p, arrived = arrived, when = now, until = now + holdFor });
+        }
+
+        public LookState At(Vector3? p, float now)
+        {
+            if (!p.HasValue) return LookState.NotLooked;
+            bool found = false; Look best = default;
+            foreach (var l in looks)
+            {
+                if (now >= l.until || Unit.Dist2D(p.Value, l.at) >= SamePlace) continue;
+                if (!found || l.when > best.when) { best = l; found = true; }
+            }
+            return !found ? LookState.NotLooked : best.arrived ? LookState.Arrived : LookState.Unreachable;
+        }
+    }
+
+    /// <summary>
+    /// What one player can see right now, cell by cell. Rebuilt a few times a second from that player's units and
+    /// structures, with the same circles the fog of war uses, so every player's units see by the same rules.
+    /// </summary>
+    public sealed class VisionMap
+    {
+        readonly bool[] visible;
+        readonly int w, h;
+
+        public VisionMap(int w, int h) { this.w = w; this.h = h; visible = new bool[w * h]; }
+
+        public void Clear() => System.Array.Clear(visible, 0, visible.Length);
+
+        public void Reveal(Vector3 p, float r)
+        {
+            int cx = Mathf.FloorToInt(p.x), cy = Mathf.FloorToInt(p.z);
+            int ir = Mathf.CeilToInt(r);
+            float r2 = r * r;
+            int y0 = Mathf.Max(0, cy - ir), y1 = Mathf.Min(h - 1, cy + ir), x0 = Mathf.Max(0, cx - ir), x1 = Mathf.Min(w - 1, cx + ir);
+            for (int y = y0; y <= y1; y++)
+            {
+                float dy = y + 0.5f - p.z;
+                for (int x = x0; x <= x1; x++)
+                {
+                    float dx = x + 0.5f - p.x;
+                    if (dx * dx + dy * dy <= r2) visible[y * w + x] = true;
+                }
+            }
+        }
+
+        public bool IsVisible(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && visible[y * w + x];
+        public bool IsVisible(Vector3 p) => IsVisible(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z));
+
+        /// <summary>True when any cell of a size x size footprint is in view.</summary>
+        public bool SeesRect(Vector2Int cell, int size)
+        {
+            for (int y = cell.y; y < cell.y + size; y++)
+                for (int x = cell.x; x < cell.x + size; x++)
+                    if (IsVisible(x, y)) return true;
+            return false;
+        }
+    }
+}

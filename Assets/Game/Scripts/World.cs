@@ -16,9 +16,21 @@ namespace RTS
         public readonly List<Unit> units = new List<Unit>();
         public readonly List<Building> buildings = new List<Building>();
         public readonly List<ResourceNode> resources = new List<ResourceNode>();
+        /// <summary>Main-base footprint cell (4x4) of every base and expansion on the map, for computer players.</summary>
+        public readonly List<Vector2Int> expansionSites = new List<Vector2Int>();
         public readonly List<Entity> selection = new List<Entity>();
         public FogOfWar fog;
         public float elapsed;
+        /// <summary>
+        /// Seed for gameplay randomness in the next world. Automated runs set it (and SeedFixed) for repeatable matches;
+        /// normal play picks a new one per match so the computer doesn't make the same choices every game.
+        /// </summary>
+        public static int Seed = 1;
+        public static bool SeedFixed;
+        /// <summary>Gameplay randomness only. Effects, sound and model variety use UnityEngine.Random, so they can't change a match.</summary>
+        public System.Random rng;
+        readonly List<VisionMap> visions = new List<VisionMap>();
+        float visionTimer;
         public Vector3? lastAlertPos;
         float lastAttackAlert = -99f;
 
@@ -29,6 +41,8 @@ namespace RTS
             I = world;
             world.width = w; world.height = h;
             world.grid = new MapGrid(w, h);
+            if (!SeedFixed) Seed = System.Environment.TickCount & 0x7fffffff;
+            world.rng = new System.Random(Seed);
             return world;
         }
 
@@ -38,6 +52,7 @@ namespace RTS
         {
             var p = new Player(players.Count, name, faction, color, human);
             players.Add(p);
+            visions.Add(new VisionMap(width, height));
             if (human && local == null) local = p;
             return p;
         }
@@ -80,6 +95,30 @@ namespace RTS
             var b = SpawnBuilding(def, p, cell, false);
             worker.Build(b);
             return true;
+        }
+
+        /// <summary>
+        /// Removes every unit, structure and resource node without death effects or stats, and frees their grid cells.
+        /// Terrain stays. Used to rebuild a match from a saved game.
+        /// </summary>
+        public void ClearEntities()
+        {
+            static void Kill(GameObject go) { go.SetActive(false); if (Application.isPlaying) Destroy(go); else DestroyImmediate(go); }
+            selection.Clear();
+            foreach (var u in units) { if (u == null) continue; u.alive = false; Kill(u.gameObject); }
+            foreach (var b in buildings)
+            {
+                if (b == null) continue;
+                grid.SetRect(b.cell.x, b.cell.y, b.def.size, b.def.size, 0);
+                b.alive = false; Kill(b.gameObject);
+            }
+            foreach (var r in resources)
+            {
+                if (r == null) continue;
+                grid.SetRect(r.cell.x, r.cell.y, 1, 1, 0);
+                Kill(r.gameObject);
+            }
+            units.Clear(); buildings.Clear(); resources.Clear();
         }
 
         public void OnBuildingComplete(Building b)
@@ -140,11 +179,32 @@ namespace RTS
             return n;
         }
 
-        /// <summary>The local player only sees what the fog reveals; computer players see everything.</summary>
+        public float Rand(float min, float max) => min + (float)rng.NextDouble() * (max - min);
+
+        /// <summary>What a player sees right now, rebuilt a few times a second.</summary>
+        public VisionMap VisionOf(Player p) => p != null && p.id < visions.Count ? visions[p.id] : null;
+
+        /// <summary>
+        /// The human sees what the fog of war shows (everything when fog is off). Every other player, computer or not,
+        /// sees only what its own units and structures see, by the same circles.
+        /// </summary>
         public bool CanSee(Player viewer, Entity e)
         {
-            if (viewer != local) return true;
-            return e.owner == viewer || e.visibleToLocal;
+            if (e.owner == viewer) return true;
+            if (viewer == local && viewer.isHuman) return e.visibleToLocal;
+            var v = VisionOf(viewer);
+            if (v == null) return true;
+            return e is Building b ? v.SeesRect(b.cell, b.def.size) : v.IsVisible(e.Pos);
+        }
+
+        /// <summary>Recomputes every player's vision now (it otherwise refreshes every 0.2 s). Used after spawning test units.</summary>
+        public void RefreshVisionNow() { RefreshVision(); visionTimer = 0.2f; }
+
+        void RefreshVision()
+        {
+            foreach (var v in visions) v.Clear();
+            foreach (var u in units) if (u.alive && u.owner != null) visions[u.owner.id].Reveal(u.Pos, u.vision);
+            foreach (var b in buildings) if (b.alive && b.owner != null) visions[b.owner.id].Reveal(b.Center, b.vision + b.radius * 0.5f);
         }
 
         public bool IsValidTarget(Entity attacker, Entity t)
@@ -218,7 +278,7 @@ namespace RTS
             Vector3 p = c + dir * (b.def.size * 0.5f + 0.8f);
             var cell = grid.NearestFree(grid.WorldToCell(p), 8);
             Vector3 spot = MapGrid.CellCenter(cell);
-            spot += new Vector3(Random.Range(-0.25f, 0.25f), 0, Random.Range(-0.25f, 0.25f));
+            spot += new Vector3(Rand(-0.25f, 0.25f), 0, Rand(-0.25f, 0.25f));
             return spot;
         }
 
@@ -229,6 +289,8 @@ namespace RTS
             if (Time.deltaTime <= 0f) return;
             elapsed += Time.deltaTime;
             RecountSupply();
+            visionTimer -= Time.deltaTime;
+            if (visionTimer <= 0f) { visionTimer = 0.2f; RefreshVision(); }
             fog?.Tick(Time.deltaTime);
         }
 
@@ -244,7 +306,7 @@ namespace RTS
             }
         }
 
-        static void Push(Unit a, Unit b, float dt)
+        void Push(Unit a, Unit b, float dt)
         {
             if (!b.alive) return;
             if (a.IgnoresCrowding && b.IgnoresCrowding) return;
@@ -255,11 +317,11 @@ namespace RTS
             float d2 = dx * dx + dz * dz;
             if (d2 >= min * min) return;
             float d = Mathf.Sqrt(d2);
-            Vector3 dir = d > 0.001f ? new Vector3(dx / d, 0, dz / d) : new Vector3(Random.Range(-1f, 1f), 0, Random.Range(-1f, 1f)).normalized;
+            Vector3 dir = d > 0.001f ? new Vector3(dx / d, 0, dz / d) : new Vector3(Rand(-1f, 1f), 0, Rand(-1f, 1f)).normalized;
             float push = Mathf.Min(min - d, 4f * dt);
             // moving units shove idle ones more than the other way round; units on Hold stay put
-            float wa = a.order == OrderType.Hold ? 0f : (a.moving && !b.moving ? 0.25f : 0.5f);
-            float wb = b.order == OrderType.Hold ? 0f : (b.moving && !a.moving ? 0.25f : 0.5f);
+            float wa = a.order == OrderType.Hold || a.Anchored ? 0f : (a.moving && !b.moving ? 0.25f : 0.5f);
+            float wb = b.order == OrderType.Hold || b.Anchored ? 0f : (b.moving && !a.moving ? 0.25f : 0.5f);
             if (wa + wb <= 0f) return;
             float total = wa + wb;
             a.transform.position -= dir * push * (wa / total);

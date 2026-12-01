@@ -3,9 +3,9 @@ using UnityEngine;
 
 namespace RTS
 {
-    public enum OrderType { Idle, Move, AttackMove, Attack, Gather, ReturnCargo, Build, Hold }
+    public enum OrderType { Idle, Move, AttackMove, Attack, Gather, ReturnCargo, Build, Hold, Ability }
 
-    public class Unit : Entity
+    public partial class Unit : Entity
     {
         public UnitDef def;
         public OrderType order = OrderType.Idle;
@@ -42,7 +42,7 @@ namespace RTS
             go.transform.position = new Vector3(pos.x, 0f, pos.z);
             var u = go.AddComponent<Unit>();
             u.def = def; u.owner = owner;
-            u.hp = u.maxHp = def.hp; u.armor = def.armor; u.armorType = def.armorType;
+            u.hp = u.maxHp = def.hp; u.armor = UpgradeRules.Armor(def, owner.faction.armor, owner.ArmorLevel); u.armorType = def.armorType;
             u.vision = def.vision; u.radius = def.radius;
 
             float topY = def.shape == Shape.Capsule || def.shape == Shape.Cylinder ? def.scale.y * 1.6f : def.scale.y * 0.75f;
@@ -90,7 +90,7 @@ namespace RTS
 
         void ClearOrder()
         {
-            target = null; buildTarget = null; path = null; mineTimer = 0f; moving = false;
+            target = null; buildTarget = null; path = null; mineTimer = 0f; moving = false; abilityTarget = null;
         }
 
         public void Stop() { ClearOrder(); gatherNode = null; order = OrderType.Idle; }
@@ -150,6 +150,11 @@ namespace RTS
             scanTimer -= dt;
             repathTimer -= dt;
             Regenerate(dt);
+            if (TickAbilities(dt))
+            {
+                motion.Tick(moving, null, dt);
+                return;
+            }
 
             switch (order)
             {
@@ -172,13 +177,14 @@ namespace RTS
                     break;
                 case OrderType.Hold:
                     moving = false;
-                    if (!World.I.IsValidTarget(this, target) || target.EdgeDistance(Pos) - radius > def.range) target = null;
-                    if (target == null && scanTimer <= 0f) { scanTimer = 0.3f; target = World.I.FindNearestEnemy(this, def.range + radius); }
+                    if (!World.I.IsValidTarget(this, target) || target.EdgeDistance(Pos) - radius > Range) target = null;
+                    if (target == null && scanTimer <= 0f) { scanTimer = 0.3f; target = World.I.FindNearestEnemy(this, Range + radius); }
                     if (target != null) DoAttack(dt, false);
                     break;
                 case OrderType.Gather: UpdateGather(dt); break;
                 case OrderType.ReturnCargo: UpdateReturn(dt); break;
                 case OrderType.Build: UpdateBuild(dt); break;
+                case OrderType.Ability: UpdateAbilityApproach(dt); break;
             }
 
             CheckStuck(dt);
@@ -213,28 +219,32 @@ namespace RTS
         void DoAttack(float dt, bool chase)
         {
             float dist = target.EdgeDistance(Pos) - radius;
-            if (dist <= def.range)
+            if (dist <= Range)
             {
                 moving = false; path = null;
                 Face(target.Pos);
-                if (cooldown <= 0f) Fire();
+                if (cooldown <= 0f && anchorLock <= 0f) Fire();
             }
-            else if (chase)
+            else if (chase) ChaseTo(target, dt);
+        }
+
+        /// <summary>Walks toward an entity, re-planning the path every so often or when it moves away.</summary>
+        void ChaseTo(Entity e, float dt)
+        {
+            Vector3 goal = e.ClosestPoint(Pos);
+            if (path == null || repathTimer <= 0f || (pathGoal - goal).sqrMagnitude > 2.25f)
             {
-                Vector3 goal = target.ClosestPoint(Pos);
-                if (path == null || repathTimer <= 0f || (pathGoal - goal).sqrMagnitude > 2.25f)
-                {
-                    SetPath(goal);
-                    repathTimer = 0.8f;
-                }
-                MoveAlongPath(dt, 0.05f);
+                SetPath(goal);
+                repathTimer = AbilityTuning.RepathInterval;
             }
+            MoveAlongPath(dt, 0.05f);
         }
 
         void Fire()
         {
-            cooldown = def.cooldown;
-            float dmg = ComputeDamage(def.damage, def.hasBonus, def.bonusDamage, def.bonusVs, target);
+            cooldown = AbilityRules.FireInterval(def, Overclocked, anchored);
+            float baseDmg = Damage;
+            float dmg = ComputeDamage(baseDmg, def.hasBonus, def.bonusDamage, def.bonusVs, target);
             Vector3 hit = target.ClosestPoint(Pos) + Vector3.up * 0.6f;
             motion.Fire();
             Vector3 muzzle = Pos + Vector3.up * (def.Height * 0.6f) + transform.forward * def.radius;
@@ -246,6 +256,7 @@ namespace RTS
             }
             else Audio.Play(Sfx.Melee, hit);
             Fx.Play(FxType.Sparks, hit, owner.color, 1f, def.role == UnitRole.Heavy ? 10 : 5);
+            Splash(target, baseDmg);
             target.TakeDamage(dmg, this);
         }
 
@@ -400,8 +411,8 @@ namespace RTS
         {
             Vector3 to = goal - Pos; to.y = 0;
             float d = to.magnitude;
-            if (d < 0.001f) { moving = false; return; }
-            float step = Mathf.Min(d, def.speed * dt);
+            if (d < 0.001f || anchored) { moving = false; return; }
+            float step = Mathf.Min(d, Speed * dt);
             transform.position += to / d * step;
             Face(goal);
             moving = true;

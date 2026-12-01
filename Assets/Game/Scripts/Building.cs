@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace RTS
 {
-    public class Building : Entity
+    public partial class Building : Entity
     {
         public BuildingDef def;
         public Vector2Int cell;
@@ -118,6 +118,14 @@ namespace RTS
             UpdateModel();
         }
 
+        /// <summary>Sets construction progress directly (restoring a saved game).</summary>
+        public void SetConstructionProgress(float p)
+        {
+            if (complete) return;
+            progress = Mathf.Clamp(p, 0f, 0.999f);
+            UpdateModel();
+        }
+
         /// <summary>Cancels a building that is still under construction and refunds 75%.</summary>
         public void CancelConstruction()
         {
@@ -178,6 +186,7 @@ namespace RTS
                 prodTimer += dt;
                 if (prodTimer >= queue[0].buildTime) SpawnFromQueue();
             }
+            TickResearch(dt);
 
             if (def.IsTurret) UpdateTurret(dt);
             motion.Tick(false, target != null && World.I.IsValidTarget(this, target) ? target.Pos : (Vector3?)null, dt);
@@ -228,6 +237,7 @@ namespace RTS
         {
             if (!alive) return;
             World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 0);
+            AbortResearch();
             base.Die();
         }
     }

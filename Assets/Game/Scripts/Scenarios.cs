@@ -4,7 +4,7 @@ using UnityEngine;
 namespace RTS
 {
     /// <summary>Builds the two phase-1 scenarios in code: a 1v1 skirmish and a wave-defence holdout.</summary>
-    public static class Scenarios
+    public static partial class Scenarios
     {
         static readonly Color PlayerBlue = new Color(0.25f, 0.6f, 1f);
         static readonly Color EnemyRed = new Color(0.95f, 0.3f, 0.25f);
@@ -16,8 +16,7 @@ namespace RTS
             var me = w.AddPlayer("You", gm.PlayerFaction, PlayerBlue, true);
             var foe = w.AddPlayer("Computer", gm.EnemyFaction, EnemyRed, false);
             gm.enemy = foe;
-            me.ore = foe.ore = 50;
-            if (gm.difficulty == Difficulty.Easy) foe.gatherMultiplier = 0.8f;
+            me.ore = foe.ore = 50;   // the AI's difficulty profile sets its own mining rate
             gm.objective = "Destroy every enemy structure. The enemy base is in the far corner.";
 
             Ground(w, new Color(0.22f, 0.25f, 0.22f));
@@ -47,7 +46,7 @@ namespace RTS
             Expansion(w, new Vector2Int(78, 22), new Vector2(1, -1), 1400);
             Expansion(w, new Vector2Int(w.width - 82, w.height - 26), new Vector2(-1, 1), 1400);
 
-            gm.ai = new AIController(w, foe, me, gm.difficulty);
+            gm.ai = CreateAI(gm, w, foe, me);
             CameraRig.I.distance = 30f;
             CameraRig.I.JumpTo(new Vector3(18, 0, 20));
         }
@@ -225,6 +224,7 @@ namespace RTS
         /// <summary>Resource layout around a 4x4 HQ footprint at 'hqCell' (the HQ itself is not placed).</summary>
         static void Expansion(World w, Vector2Int hqCell, Vector2 resourceDir, int orePerCrystal = 900)
         {
+            w.expansionSites.Add(hqCell);
             Vector2 c = new Vector2(hqCell.x + 2, hqCell.y + 2);
             Vector2 dir = resourceDir.normalized;
             float baseAngle = Mathf.Atan2(dir.y, dir.x);

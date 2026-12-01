@@ -1,0 +1,341 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using UnityEngine;
+
+namespace RTS
+{
+    [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered; public int unitsBuilt, unitsLost, kills; public int[] upgrades; }
+
+    [Serializable]
+    public class UnitSave
+    {
+        public string def;
+        public int owner;
+        public float x, z, rotY, hp;
+        /// <summary>Order name (OrderType). A name this build doesn't know loads as Idle.</summary>
+        public string order;
+        public float destX, destZ;
+        public int carry, carryType, gatherType;
+        public int nodeX = -1, nodeY = -1;     // gather node cell
+        public int buildX = -1, buildY = -1;   // structure being built
+        public bool wave;                       // part of a raider wave
+    }
+
+    [Serializable]
+    public class BuildingSave
+    {
+        public string def;
+        public int owner, cellX, cellY;
+        public float hp, progress, prodTimer;
+        public bool complete, seen, hasRally;
+        public float rallyX, rallyZ;
+        public int rallyNodeX = -1, rallyNodeY = -1;
+        public List<string> queue = new List<string>();
+    }
+
+    [Serializable] public class ResourceSave { public int type, cellX, cellY, amount; public bool seen; }
+    [Serializable] public class WaveSave { public bool present; public int wave; public float nextWaveAt; }
+    [Serializable] public class MissionSave { public List<ObjectiveSave> objectives = new List<ObjectiveSave>(); public float counter; }
+
+    /// <summary>Everything needed to restore a match. Plain data, saved as JSON.</summary>
+    [Serializable]
+    public class SaveGame
+    {
+        public int version = SaveCodec.CurrentVersion;
+        public string gameVersion, savedAt;
+        public string scenario;
+        /// <summary>Campaign mission id (CampaignDefs), empty outside the campaign.</summary>
+        public string missionId;
+        public int factionIndex, difficulty;
+        public bool fog = true;
+        public float elapsed;
+        public string fogExplored;
+        public List<PlayerSave> players = new List<PlayerSave>();
+        public List<UnitSave> units = new List<UnitSave>();
+        public List<BuildingSave> buildings = new List<BuildingSave>();
+        public List<ResourceSave> resources = new List<ResourceSave>();
+        public WaveSave waves = new WaveSave();
+        public MissionSave mission = new MissionSave();
+    }
+
+    public static class SaveCodec
+    {
+        /// <summary>Bump when the format changes in a way older code can't read. Saves of any other version are refused, not guessed at.</summary>
+        public const int CurrentVersion = 2;   // 2: mission, objectives and orders by name
+
+        public static string ToJson(SaveGame s) => JsonUtility.ToJson(s);
+
+        /// <summary>Parses and sanity-checks a save. Never throws: a bad save gives false and a reason.</summary>
+        public static bool TryParse(string json, out SaveGame save, out string error)
+        {
+            save = null; error = null;
+            if (string.IsNullOrWhiteSpace(json)) { error = "The save is empty."; return false; }
+            SaveGame s;
+            try { s = JsonUtility.FromJson<SaveGame>(json); }
+            catch (Exception e) { error = "The save could not be read (" + e.Message + ")."; return false; }
+            if (s == null) { error = "The save could not be read."; return false; }
+            if (s.version != CurrentVersion) { error = "The save is format version " + s.version + "; this build reads version " + CurrentVersion + "."; return false; }
+            error = Validate(s);
+            if (error != null) return false;
+            save = s;
+            return true;
+        }
+
+        static string Validate(SaveGame s)
+        {
+            if (string.IsNullOrEmpty(s.scenario) || int.TryParse(s.scenario, out _) || !Enum.TryParse(s.scenario, false, out ScenarioId sc) || !Enum.IsDefined(typeof(ScenarioId), sc))
+                return "Unknown scenario \"" + s.scenario + "\" in the save.";
+            if (sc == ScenarioId.Campaign && CampaignDefs.IndexOf(s.missionId) < 0) return "Unknown campaign mission \"" + s.missionId + "\" in the save.";
+            if (s.factionIndex < 0 || s.factionIndex > 1) return "Unknown faction in the save.";
+            if (float.IsNaN(s.elapsed) || float.IsInfinity(s.elapsed) || s.elapsed < 0f) return "The save's game time is invalid.";
+            if (s.players == null || s.players.Count == 0) return "The save has no players.";
+            s.units ??= new List<UnitSave>();
+            s.buildings ??= new List<BuildingSave>();
+            s.resources ??= new List<ResourceSave>();
+            s.waves ??= new WaveSave();
+            s.mission ??= new MissionSave();
+            s.mission.objectives ??= new List<ObjectiveSave>();
+            foreach (var u in s.units)
+                if (u == null || string.IsNullOrEmpty(u.def) || u.owner < 0 || u.owner >= s.players.Count) return "The save has a unit with a bad owner or type.";
+            foreach (var b in s.buildings)
+            {
+                if (b == null || string.IsNullOrEmpty(b.def) || b.owner < 0 || b.owner >= s.players.Count) return "The save has a structure with a bad owner or type.";
+                b.queue ??= new List<string>();
+            }
+            foreach (var r in s.resources) if (r == null || r.amount < 0) return "The save has a bad resource node.";
+            return null;
+        }
+    }
+
+    /// <summary>Run-length encoding of the fog's explored mask (one byte, 0 or 1, per cell): alternating run lengths, starting with zeros.</summary>
+    public static class FogCodec
+    {
+        public static string Encode(byte[] mask)
+        {
+            if (mask == null || mask.Length == 0) return "";
+            var sb = new StringBuilder();
+            byte cur = 0; int run = 0;
+            foreach (var b in mask)
+            {
+                byte v = b != 0 ? (byte)1 : (byte)0;
+                if (v == cur) { run++; continue; }
+                sb.Append(run).Append(',');
+                cur = v; run = 1;
+            }
+            sb.Append(run);
+            return sb.ToString();
+        }
+
+        /// <summary>Null when the data is malformed or doesn't cover exactly 'length' cells.</summary>
+        public static byte[] Decode(string data, int length)
+        {
+            if (data == null || length < 0) return null;
+            var mask = new byte[length];
+            if (data.Length == 0) return length == 0 ? mask : null;
+            int pos = 0; byte cur = 0;
+            foreach (var part in data.Split(','))
+            {
+                // run > length - pos, not pos + run > length: the sum can overflow and pass the check
+                if (!int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out int run) || run < 0 || run > length - pos) return null;
+                if (cur == 1) for (int i = 0; i < run; i++) mask[pos + i] = 1;
+                pos += run;
+                cur ^= 1;
+            }
+            return pos == length ? mask : null;
+        }
+    }
+
+    /// <summary>The save slot and the campaign progress file, both JSON in Application.persistentDataPath.</summary>
+    public static class SaveStore
+    {
+        static string directory;
+        static bool? hasSave;
+
+        /// <summary>Override for tests and automated checks; null means Application.persistentDataPath.</summary>
+        public static string Directory
+        {
+            get => directory;
+            set { directory = value; hasSave = null; }
+        }
+
+        static string Dir => string.IsNullOrEmpty(directory) ? Application.persistentDataPath : directory;
+        public static string SavePath => Path.Combine(Dir, "savegame.json");
+        public static string ProgressPath => Path.Combine(Dir, "campaign.json");
+        /// <summary>Where an unreadable progress file is copied before fresh progress replaces it.</summary>
+        public static string BadProgressPath => Path.Combine(Dir, "campaign.bad.json");
+        public static string BadSavePath => Path.Combine(Dir, "savegame.bad.json");
+
+        /// <summary>One-line notice for the player when progress had to be reset (null otherwise).</summary>
+        public static string ProgressNotice { get; private set; }
+
+        /// <summary>
+        /// Whether the slot holds a save (or a finished temporary write, which is promoted). Cached; updated on write,
+        /// read and delete.
+        /// </summary>
+        public static bool HasSave
+        {
+            get
+            {
+                if (hasSave == null)
+                {
+                    try { RecoverTemporary(SavePath, IsCompleteSave); }
+                    catch (Exception e) { Debug.LogWarning("RTS: could not recover the temporary save: " + e.Message); }
+                    hasSave = File.Exists(SavePath);
+                }
+                return hasSave.Value;
+            }
+        }
+
+        static bool IsCompleteSave(string text) => SaveCodec.TryParse(text, out _, out _);
+        /// <summary>Blank text is not a finished progress write (FromJson reads it as fresh progress, for a missing file).</summary>
+        static bool IsCompleteProgress(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            CampaignProgress.FromJson(text, out var error);
+            return error == null;
+        }
+
+        /// <summary>
+        /// Writes a temporary file, then swaps it in with File.Replace (or a move when there is no old file),
+        /// so a crash mid-write leaves the old file or the new one, never half of one. A write that fails
+        /// here removes its temporary file, so nothing half-written is left to be recovered later.
+        /// </summary>
+        static bool WriteAtomically(string path, string text, out string error)
+        {
+            error = null;
+            string tmp = path + ".tmp";
+            try
+            {
+                System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(tmp, text);
+                if (File.Exists(path)) File.Replace(tmp, path, null);
+                else File.Move(tmp, path);
+                return true;
+            }
+            catch (Exception e)
+            {
+                error = e.Message;
+                try { if (File.Exists(tmp)) File.Delete(tmp); }
+                catch (Exception e2) { Debug.LogWarning("RTS: could not remove the temporary file " + tmp + ": " + e2.Message); }
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// When only a temporary file is left (a crash between writing it and swapping it in), promotes it if it is a
+        /// complete file by <paramref name="isComplete"/>, otherwise deletes it: it is the remains of a write that never finished.
+        /// </summary>
+        static void RecoverTemporary(string path, Func<string, bool> isComplete)
+        {
+            string tmp = path + ".tmp";
+            if (File.Exists(path) || !File.Exists(tmp)) return;
+            if (isComplete(File.ReadAllText(tmp))) File.Move(tmp, path);
+            else File.Delete(tmp);
+        }
+
+        /// <summary>Reads a file, first recovering a temporary file left by an interrupted write. Null if there is none.</summary>
+        static string ReadRecovering(string path, Func<string, bool> isComplete)
+        {
+            RecoverTemporary(path, isComplete);
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+
+        public static bool WriteSave(SaveGame s, out string error)
+        {
+            bool ok = WriteAtomically(SavePath, SaveCodec.ToJson(s), out error);
+            hasSave = null;
+            return ok;
+        }
+
+        public static bool TryReadSave(out SaveGame s, out string error)
+        {
+            s = null;
+            string text;
+            try { text = ReadRecovering(SavePath, IsCompleteSave); }
+            catch (Exception e) { error = "The saved game could not be opened (" + e.Message + ")."; return false; }
+            hasSave = text != null;
+            if (text == null) { error = "There is no saved game."; return false; }
+            if (SaveCodec.TryParse(text, out s, out error)) return true;
+            // keep the unreadable save before anything can overwrite it, as campaign progress does
+            try { File.Copy(SavePath, BadSavePath, true); error += " The file is kept as savegame.bad.json."; }
+            catch (Exception e) { Debug.LogWarning("RTS: could not keep the unreadable save: " + e.Message); }
+            return false;
+        }
+
+        public static void DeleteSave()
+        {
+            try
+            {
+                if (File.Exists(SavePath)) File.Delete(SavePath);
+                if (File.Exists(SavePath + ".tmp")) File.Delete(SavePath + ".tmp");
+            }
+            catch (Exception e) { Debug.LogWarning("RTS: could not delete the save: " + e.Message); }
+            hasSave = null;
+        }
+
+        /// <summary>
+        /// Loads progress. A missing file gives fresh progress. An unreadable or other-version file is copied to
+        /// campaign.bad.json before fresh progress is returned, and ProgressNotice says so.
+        /// </summary>
+        public static CampaignProgress LoadProgress(out string error)
+        {
+            error = null;
+            ProgressNotice = null;
+            string text = null;
+            try { text = ReadRecovering(ProgressPath, IsCompleteProgress); }
+            catch (Exception e) { error = e.Message; }
+            if (text == null && error == null) return CampaignProgress.New();
+            var p = error == null ? CampaignProgress.FromJson(text, out error) : CampaignProgress.New();
+            if (error != null)
+            {
+                try { if (File.Exists(ProgressPath)) File.Copy(ProgressPath, BadProgressPath, true); }
+                catch (Exception e) { Debug.LogWarning("RTS: could not keep a copy of the unreadable progress file: " + e.Message); }
+                ProgressNotice = "Campaign progress couldn't be read and was reset. The old file is kept as campaign.bad.json.";
+            }
+            return p;
+        }
+
+        /// <summary>Automated tests only: make every progress write fail, as a full or read-only disk would.</summary>
+        public static bool FailProgressWritesForTest;
+
+        public static bool SaveProgress(CampaignProgress p)
+        {
+            if (FailProgressWritesForTest) { Debug.LogWarning("RTS: could not save campaign progress: write failure forced by a test"); return false; }
+            if (WriteAtomically(ProgressPath, p.ToJson(), out var error)) return true;
+            Debug.LogWarning("RTS: could not save campaign progress: " + error);
+            return false;
+        }
+
+        public const string WinNotSavedKeptNotice = "Campaign progress couldn't be saved, so your mission save was kept. Continue it and win again to record the victory.";
+        public const string WinNotSavedLostNotice = "Campaign progress couldn't be saved, so this victory couldn't be recorded. Replay the mission to record it.";
+
+        /// <summary>
+        /// Records a mission win and writes progress. The win goes on a copy, which becomes
+        /// <paramref name="result"/> only once it is on disk; if the write fails, <paramref name="result"/> is
+        /// <paramref name="p"/> untouched, so nothing unlocks for this session that a restart would take back.
+        /// Only once progress is written is a save of that mission cleared; if progress can't be written the save is
+        /// kept (so the win isn't lost twice) and <paramref name="notice"/> tells the player, pointing at that save only
+        /// when the slot really holds one of this mission. Returns whether progress was written.
+        /// </summary>
+        public static bool CommitMissionWin(CampaignProgress p, int index, string missionId, float time, bool bonus, out CampaignProgress result, out string notice)
+        {
+            notice = null;
+            var won = p.Clone();
+            won.RecordVictory(index, time, bonus);
+            bool matchingSave = TryReadSave(out var slot, out _) && slot.scenario == nameof(ScenarioId.Campaign) && slot.missionId == missionId;
+            if (!SaveProgress(won))
+            {
+                result = p;
+                notice = matchingSave ? WinNotSavedKeptNotice : WinNotSavedLostNotice;
+                return false;
+            }
+            result = won;
+            // a save of the mission just won has served its purpose; a save of anything else stays
+            if (matchingSave) DeleteSave();
+            return true;
+        }
+    }
+}

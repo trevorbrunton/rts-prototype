@@ -11,13 +11,35 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 ## What's in it
 
 - **Two scenarios**
-  - **Skirmish: Ridgeline.** 1v1 against a computer opponent on a mirrored 120×120 map with a central ridge, six expansions and two contested rich bases. Win by destroying every enemy structure.
+  - **Skirmish: Ridgeline.** 1v1 against a computer opponent on a mirrored 120×120 map with a central ridge, six expansions and two contested rich bases. Win by destroying every enemy structure. Difficulty: Easy, Normal or Hard (see [Computer opponent](#computer-opponent)).
   - **Holdout: Last Light.** Defend a walled compound with three gates against 10 growing raider waves. Win by surviving them all.
+- **Campaign: Chapter 1, "First Light".** Three linked missions on the shard Ashfall that teach the game, with a briefing before each and a debrief after. You command the Directorate.
+  - **Landfall:** select, move, gather ore and flux, build a Habitat and a Barracks, train Troopers. One objective at a time, each with a hint worded for mouse or touch.
+  - **Hold the Line:** a control group, a Sentry Turret, three Thornwild raids on the gate, then attack-move on their nest.
+  - **First Light:** take the gate core from the Thornwild and hold it while the lattice charges. The Thornwild hive guards the core and raids it, but never attacks the colony. Bonus for relighting the gate within 16 minutes.
+
+  Winning a mission unlocks the next. Progress and best times are kept between sessions.
+- **Saving:** Save game on the pause screen, Continue saved game on the main menu. Works in every scenario and mission. One save slot.
 - **Two placeholder factions**
   - **Directorate:** tough machines. Turrets reach 2 further.
   - **Thornwild:** a living swarm. Units and structures regenerate when out of combat.
 
   Each has a worker, a light ranged unit, a fast raider, a heavy unit, a main base, a supply structure, two production structures and a defensive turret.
+- **Abilities:** every unit type has one, with a recharge and sometimes a flux or health cost.
+
+  | Unit | Ability | Key | What it does |
+  | --- | --- | --- | --- |
+  | Rigger | Field Repair | D | Restores 60 health to a friendly unit or structure. 25 flux, 20 s. |
+  | Trooper | Overclock | D | Fires twice as fast for 6 s. Costs 8 health, 18 s. |
+  | Lancer | Surge Dash | F | Bursts up to 7 toward a point. 12 s. |
+  | Bastion | Anchor | G | Toggle: can't move and stays on Hold (an order to chase something out of range is dropped), +3.5 range, shots splash half damage within 1.8. 1.2 s to deploy, 3 s. |
+  | Tender | Mend | D | Regrows 80 health over 6 s on a friendly unit or structure. 25 flux, 18 s. |
+  | Spiner | Barbed Volley | D | One barb for 22 damage that halves the target's speed for 4 s. Range 7, 25 flux, 15 s. |
+  | Ravager | Pounce | F | Leaps onto an enemy up to 6 away for 15 extra damage. 12 s. |
+  | Behemoth | Quake Stomp | G | 20 damage and a 1.5 s stun to enemies within 3.5. 50 flux, 20 s. One Behemoth stomps per press. |
+
+  Targeted abilities work like attack-move: press the button or key, then click or tap the target. A unit out of range walks in first.
+- **Upgrades:** the Foundry (Directorate) and Sinew Den (Thornwild) research two levels of weapons (Z) and armour (X), one research at a time per structure, in a slot separate from the unit queue. Level 1 costs 100 ore and 100 flux (40 s), level 2 costs 175 and 175 (55 s). Weapons add 1 damage per level (3 for Bastions and Behemoths); armour adds 1 per level. They apply to all combat units, existing and new. V stops a research with a full refund. All the numbers are in `Defs.cs`.
 - **Economy:** ore crystals and flux vents, worker trips, drop-off at the main base, supply cap (100 for now) and production queues of up to 5.
 - **Combat:** armor, bonus damage against light or armored targets, attack-move, hold position, auto-targeting, nearby allies joining a fight, and turrets.
 - **Map systems:** grid pathfinding (A* with path smoothing), unit crowding, fog of war, and a minimap with fog and camera frame.
@@ -37,6 +59,10 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 4. Run **RTS > Set up project** from the menu bar. This creates `Assets/Game/Main.unity`, adds it to the build and includes the shaders phone builds need.
 5. Open `Assets/Game/Main.unity` and press **Play**. Pick a scenario, faction and difficulty, then press Start.
 
+**Saves:** the campaign progress (`campaign.json`) and the save slot (`savegame.json`) are JSON files in Unity's `Application.persistentDataPath` (on a Mac, `~/Library/Application Support/<company>/<product>/`). The save stores players' resources and stats, every unit (type, owner, position, health, simple order), every structure (cell, health, construction progress, production queue, rally point), resource nodes, the explored map, raid waves and mission objectives. Units come back idle, moving, attack-moving, holding, gathering or building; a direct attack becomes an attack-move. Researched upgrade levels are saved. Research in progress isn't: its cost is refunded in the save. Ability cooldowns and Anchor state aren't saved either. Missions, objectives and orders are stored by name, so an objective or order this build doesn't know is skipped (an unknown order loads as idle). The skirmish's computer opponent restarts its plan on top of its restored base. Saves carry a format version (currently 2), and a save of another version or a damaged file is refused with a message instead of being loaded. Files are written to a temporary file and swapped in, so a crash mid-save keeps the old save. If the progress file can't be read, it is copied to `campaign.bad.json` before fresh progress replaces it, and the Campaign screen says so. Winning a mission deletes a save of that mission; any other save stays.
+
+**Difficulty in Holdout and the campaign:** raid waves are 65% size on Easy and 125% on Hard.
+
 **Graphics:** the menu and pause screen have a Graphics setting: Auto, High or Low. Low turns off shadows, uses simpler meshes sooner and shows fewer particles. On phones it also renders the 3D view at 70% resolution, while the HUD stays at full resolution. Auto picks Low on phones with about 3 GB of memory or less.
 
 **Fold-away HUD (touch):** Hide HUD (top right) folds the selection panel, command card and quick buttons into one slim bar: Army, Idle and Show HUD. Selecting something opens the controls until the selection is empty again. Pressing Hide HUD during that keeps them closed for that selection. The choice is remembered between sessions.
@@ -47,6 +73,31 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 
 To try the phone controls on your Mac, turn **Touch controls** on in the menu. The mouse then behaves like a finger, and the scroll wheel stands in for pinch.
 
+## Computer opponent
+
+The skirmish AI (`AIController.cs`, with its rules in `AI/`) plays either faction from either slot, so two of them can play each other.
+
+- **Scouts** early with a worker, then checks base sites now and then with a cheap unit. It knows only what its own units and structures have seen: structures stay in its memory until it sees them gone, units fade after two minutes. Normal and Hard won't attack on stale news: they send a unit to look at the enemy base first.
+- **Adapts:** picks units against the army it has seen. Against armour it builds more heavy units and a second foundry; against light units its raider gets the nod.
+- **Expands** when its workers are saturated and nothing hostile is near the site, and spreads miners across its bases.
+- **Defends** any structure under attack, calling the attack force home if the base can't hold.
+- **Attacks** when it has enough units and a clear edge over the enemy army it knows about, and **retreats** to regroup when the fight in front of it turns (local strength compared with what it sees).
+- **Raids** enemy miners with fast units (Hard).
+
+| | Easy | Normal | Hard |
+| --- | --- | --- | --- |
+| Thinks every | 2.5 s | 1.2 s | 0.5 s |
+| Workers, bases | 14, 1 (2nd late) | 30, 2 | 44, 3 |
+| First attack | 7 min | 5 min | 6 min, and bigger |
+| Retreats when below | 40% of the enemy's local strength | 70% | 80% |
+| Counter-picks units | no | yes | yes, more consistently |
+| Raids, focus fire, pulls back hurt units | no | no | yes |
+| Mining rate | 80% | 100% | 100% |
+
+Hard gets no resource or vision bonus; it wins on build order, macro (more bases, workers trained ahead of a new base) and micro. In the Holdout scenario Hard plays like Normal.
+
+Every player's units see by the same rules: a computer player's units only target what its own side can see (each player has its own vision map, built with the same circles as the fog of war).
+
 ## Controls
 
 | Action | Mouse and keyboard | Touch |
@@ -56,6 +107,8 @@ To try the phone controls on your Mac, turn **Touch controls** on in the menu. T
 | Move, attack, gather, build, rally | Right-click | Tap with units selected |
 | Attack-move | A then left-click | Long-press the ground, or Attack button then tap |
 | Stop / Hold | S / H | Command card |
+| Unit ability | D (light units and workers), F (raiders), G (heavies), then click a target if it needs one | Command card, then tap a target |
+| Research weapons / armour / stop | Z / X / V on the Foundry or Sinew Den | Command card |
 | Build or train | Q W E R T (shown on buttons) | Command card |
 | Control groups | Ctrl+1–5 set, 1–5 select, twice to jump | Set then a number; a number to select |
 | Army / idle worker | F2 / F1 | Army / Idle buttons |
@@ -73,10 +126,22 @@ To try the phone controls on your Mac, turn **Touch controls** on in the menu. T
 | `World.cs` | Lists of everything in a match, queries, supply, unit crowding |
 | `MapGrid.cs` | Walkable grid, A* pathfinding, path smoothing |
 | `Unit.cs` | Orders, movement, combat, gathering, building |
+| `UnitAbilities.cs` | Unit abilities, stun, slow, dash and pounce |
+| `Abilities.cs` | Pure ability and research rules, and group ability orders |
+| `BuildingResearch.cs` | The research slot on the Foundry and Sinew Den |
 | `Building.cs` | Construction, production queues, rally points, turrets |
 | `ResourceNode.cs` | Ore crystals and flux vents |
 | `AIController.cs` | Computer opponent for the skirmish |
-| `WaveDirector.cs` | Raider waves for the holdout |
+| `Campaign/CampaignDefs.cs` | Mission briefings, objectives and hints |
+| `Campaign/Objectives.cs` | Objective state machine (one primary at a time, timed bonuses) |
+| `Campaign/CampaignProgress.cs` | Unlocks, best times and bonuses |
+| `Campaign/SaveFormat.cs` | Versioned save format, fog encoding and the save files |
+| `Campaign/MatchSnapshot.cs` | Captures the running match into a save and restores it |
+| `Campaign/MissionDirector.cs` | Runs a mission: objective conditions, the gate core charge, victory and defeat |
+| `Campaign/Scenarios.Missions.cs` | The three mission maps and the Gate 7 prop |
+| `UI/HUD.Campaign.cs` | Campaign select, briefing, debrief, mission hint, Save and Continue |
+| `AI/` | The AI's testable rules: difficulty profiles, strength and counter-picking, retreat, expansion, micro, enemy memory, army plans |
+| `WaveDirector.cs` | Raider waves for the holdout and the campaign |
 | `InputController.cs` | Mouse, keyboard and touch input, selection and orders |
 | `CommandCard.cs` | Which buttons the current selection offers |
 | `UI/HUD.cs` | All on-screen UI (uGUI built in code), minimap and health bars |
@@ -107,6 +172,10 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 | ![Menu](docs/screenshots/1-menu.png) | ![Skirmish](docs/screenshots/2-skirmish-early.png) |
 | **Battle** | **Holdout (Thornwild)** |
 | ![Battle](docs/screenshots/3-battle.png) | ![Holdout](docs/screenshots/4-holdout.png) |
+| **Campaign** | **Briefing** |
+| ![Campaign](docs/screenshots/7-campaign.png) | ![Briefing](docs/screenshots/8-briefing.png) |
+| **Mission hint** | **Debrief** |
+| ![Mission hint](docs/screenshots/9-mission-hint.png) | ![Debrief](docs/screenshots/10-debrief.png) |
 
 ## Automated checks
 
@@ -118,7 +187,16 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 - `-rts-shots DIR` saves the screenshots above.
 - `-rts-stress N` is a big-battle benchmark: N units per side fight in the open with the frame rate uncapped. It records 12 seconds and logs frame times and engine counters. The capture is taken mid-recording, so it adds one long frame.
 - `-rts-quality high|low` forces a graphics tier.
+- `-rts-start mission1|mission2|mission3` starts a campaign mission.
+- `-rts-campaigntest` plays each mission to victory by script and checks the unlocks and the progress file. It logs `RTS campaign test: PASS` or FAIL lines.
+- `-rts-savetest` saves, clears, loads and compares a skirmish, the holdout and two missions (counts, game time, resources, queues, waves, objectives, explored map, and each unit, structure and node by type, owner, position and health), then checks that a save of another version and a damaged save are refused. It logs `RTS save test: PASS` or FAIL lines.
+- `-rts-campaignshots DIR` saves screenshots of the campaign screens.
+
+The campaign hooks use a temporary save folder, never your own saves. `tools/verify.sh` runs both checks, a smoke test of mission 3, and the EditMode tests (`Assets/Game/Tests/EditMode`).
+
+- `-rts-aitest SECONDS` plays AI-vs-AI skirmishes with no one at the keyboard, up to SECONDS of game time each, and logs one `RTS aitest result:` line per match (winner, time, and per side supply, workers, bases, attacks, retreats, expansions, raids, scouting, idle-army and supply-blocked seconds). Options: `-rts-ai-p0` and `-rts-ai-p1` set each slot's difficulty (`easy|normal|hard`), `-rts-faction 0|1` picks slot 0's faction, `-rts-seed N`, `-rts-matches N` (seed+i, factions swap every other match), `-rts-step S` (game seconds per frame, default 1/30) and `-rts-trace S` (a short state line every S game seconds). For example: `-rts-aitest 1500 -rts-ai-p0 hard -rts-ai-p1 normal -rts-matches 4`. Matches are repeatable: the game runs on a fixed step as fast as the machine allows (about 40x on this Mac), gameplay randomness comes from the seed, and the same seed gives the same result line whether it runs alone or in a sequence. Development builds only.
 - `-rts-touch on` turns on touch controls.
+- `-rts-abilitytest` uses every unit ability and researches both upgrade lines for both factions at 10x speed (or `-rts-fast N`), with the computer opponent switched off. It logs `RTS ability test: passed; ...` or an error for each failed check, then quits. `tools/verify.sh` runs it.
 - `-rts-dpi N` and `-rts-safe L,R,T,B` preview a phone's UI scale and notch insets in a desktop window.
 
 ### Phone previews (desktop window, touch on, phone DPI and safe area emulated)
@@ -149,6 +227,6 @@ Build a development player with `-executeMethod RTS.EditorTools.BuildTools.Build
 - The alert stings were picked by name and haven't been listened to and tuned yet.
 - Unit models are 5,000 to 8,500 triangles at full detail. Unity's Mesh LOD (generated on import) draws simpler versions when units are small on screen.
 - Phone UI has only been checked in desktop windows that emulate phone sizes, DPI and notches. It hasn't run on a real device yet.
-- The computer opponent follows a script. It doesn't scout or adapt.
-- Only one ability per unit type (its attack). Upgrades and special abilities come later.
-- No saving, accounts or subscriptions yet.
+- In AI-vs-AI play the Thornwild tends to win mirror-difficulty matches; Hard still beats Normal in most seeds as either faction.
+- One special ability per unit type, and the computer opponent doesn't use abilities or research upgrades yet.
+- No accounts, cloud saves or subscriptions yet; one local save slot.
