@@ -18,7 +18,9 @@ namespace RTS
         /// <summary>Points the save slot and progress file at a fresh temporary folder.</summary>
         static void UseTempSaves()
         {
-            string dir = Path.Combine(Application.temporaryCachePath, "rts-devhooks-saves");
+            // one folder per process: every build of the game shares temporaryCachePath, and test runs from other checkouts
+            // (or parallel runs) must never see or delete each other's saves
+            string dir = Path.Combine(Application.temporaryCachePath, "rts-devhooks-saves-" + System.Diagnostics.Process.GetCurrentProcess().Id);
             try { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
             catch (System.Exception e) { Debug.LogWarning("RTS: could not clear " + dir + ": " + e.Message); }
             SaveStore.Directory = dir;
