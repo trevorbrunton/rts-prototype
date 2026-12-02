@@ -509,7 +509,7 @@ namespace RTS
                     bool gave = Crew.Give(log, "mbeki", "old_photo", out reaction);
                     Check(gave && reaction.Contains("loves") && Crew.Bond(log, "mbeki").points == Crew.LovedPoints, "Mbeki loves the old photo: " + reaction);
                     log.Add("tally_stick", 3);
-                    Crew.Give(log, "mbeki", "tally_stick", out reaction);
+                    Check(Crew.Give(log, "mbeki", "tally_stick", out reaction), "a second gift in the stretch: " + reaction);
                     Check(!Crew.Give(log, "mbeki", "tally_stick", out reaction) && reaction.Contains("missions"), "two gifts per stretch of missions: " + reaction);
                     Check(Crew.LevelFor(Crew.Bond(log, "mbeki").points) == 1, "level 1 after a loved and a liked gift");
                     Check(gm.SaveShip(), "the bond is saved");

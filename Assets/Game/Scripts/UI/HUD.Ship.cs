@@ -47,6 +47,7 @@ namespace RTS
         {
             var gm = GameManager.I;
             var log = gm.Ship;
+            shipScene.text = "";
             var k = PickedKeepsake(log, keepsakePick);
             int before = Crew.LevelFor(Crew.Bond(log, crewId).points);
             if (k == null) { ShipAction(false, "No keepsakes in the hold. They come home from missions."); return; }
@@ -117,11 +118,11 @@ namespace RTS
             for (int i = 0; i < Crew.All.Length; i++)
             {
                 var c = Crew.All[i];
-                crewBtns[i] = BigChoice(p, "Give to " + c.name, "", new Vector2(30 + i * 420, -1650), 400, 150, () => GiveKeepsake(c.id));
+                crewBtns[i] = BigChoice(p, "Give to " + c.name, "", new Vector2(30 + i * 420, -1670), 400, 150, () => GiveKeepsake(c.id));
                 BestFit(crewBtns[i].sub, 13);
             }
             shipScene = UIKit.Label(p, "Scene", "", 24, UIKit.Text);
-            shipScene.rectTransform.TopRow(-1810, 150);
+            shipScene.rectTransform.TopRow(-1830, 150);
             shipScene.lineSpacing = 1.1f;
             BestFit(shipScene, 14);
             shipNote = UIKit.Label(p, "Note", "", 24, UIKit.Gold);
@@ -214,7 +215,9 @@ namespace RTS
                 crewBtns[i].sub.text = c.role + "   Bond " + lvl + "/" + Crew.MaxLevel + "   Gifts left " + Crew.GiftsLeft(log, c.id) +
                     "\n" + (lvl >= 2 ? "<color=#8cf5a0>" + c.perk + "</color>" : "<color=#9aa8b4>Bond 2: " + c.perk + "</color>") +
                     (lvl >= 3 ? "\n<color=#ffd15e>Loyalty mission earned (it comes with a later chapter).</color>" : "");
-                crewBtns[i].SetEnabled(pk != null && Crew.GiftsLeft(log, c.id) > 0);
+                bool canGive = pk != null && Crew.GiftsLeft(log, c.id) > 0;
+                crewBtns[i].SetEnabled(canGive);
+                crewBtns[i].button.interactable = canGive;
             }
             int si = sectors.FindIndex(x => x.mission == shipNext);
             shipContinue.SetText(shipNext < 0 ? "Mission select" : si >= 0 ? "Attack: " + sectors[si].name : "Next: " + CampaignDefs.Missions[shipNext].title);

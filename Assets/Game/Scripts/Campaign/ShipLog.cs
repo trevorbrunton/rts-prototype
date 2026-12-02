@@ -52,7 +52,7 @@ namespace RTS
                 var l = JsonUtility.FromJson<ShipLog>(json);
                 if (l == null) { error = "The ship log is empty."; return null; }
                 if (l.version != CurrentVersion) { error = "The ship log is version " + l.version + "; this build reads " + CurrentVersion + "."; return null; }
-                l.items ??= new List<ItemStack>(); l.bays ??= new List<string>(); l.manifests ??= new List<string>(); l.bought ??= new List<string>(); l.sectors ??= new List<string>(); l.crew ??= new List<CrewBond>();
+                l.items ??= new List<ItemStack>(); l.bays ??= new List<string>(); l.manifests ??= new List<string>(); l.bought ??= new List<string>(); l.sectors ??= new List<string>(); l.crew ??= new List<CrewBond>(); foreach (var c in l.crew) c.giftAt ??= new List<int>();
                 return l;
             }
             catch (Exception e) { error = "The ship log could not be read (" + e.Message + ")."; return null; }
@@ -109,17 +109,30 @@ namespace RTS
 
         public static bool HasDrops(string missionId) => drops.ContainsKey(missionId);
 
-        /// <param name="replay">A win of a mission already won: half the salvage and no items (they came home the first time).</param>
+        /// <param name="replay">A win of a mission already won: half the salvage and only the mission's keepsake (the gate parts came
+        /// home the first time), so crew bonds can keep growing on replays.</param>
         public static Tally For(MissionDef m, bool won, int kills, bool replay = false)
         {
             int k = Mathf.Clamp(kills, 0, KillCap);
             var t = new Tally { won = won, salvage = won ? 60 + k * 2 : 20 + k / 2, items = new List<(string, int)>() };
-            if (won && replay) t.salvage /= 2;
+            if (won && replay)
+            {
+                t.salvage /= 2;
+                if (m != null && drops.TryGetValue(m.id, out var rd))
+                    foreach (var id in rd.win) if (System.Array.IndexOf(Crew.Keepsakes, id) >= 0) t.items.Add((id, 1));
+            }
             else if (m != null && drops.TryGetValue(m.id, out var d))
                 foreach (var id in won ? d.win : d.loss) t.items.Add((id, 1));
             else t.items.Add(("anchor_bolt", 1));   // a mission without its own list still brings something home
             t.line = won ? "Varga: \"Good haul. The Lamplighter will put every piece of it to use.\""
                          : "Mbeki: \"We lost the ground, not the night. We kept what we could carry.\"";
+            return t;
+        }
+
+        /// <summary>The tally with the crew's salvage perk (Pike's bond) applied.</summary>
+        public static Tally WithCrew(Tally t, ShipLog log)
+        {
+            t.salvage = Mathf.RoundToInt(t.salvage * Crew.PerksFor(log).salvage);
             return t;
         }
 

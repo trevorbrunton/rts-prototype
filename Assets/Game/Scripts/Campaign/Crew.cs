@@ -9,8 +9,8 @@ namespace RTS
     {
         public string id;
         public int points;
-        /// <summary>Which stretch of GiftWindow missions the gift count is for, and gifts given in it.</summary>
-        public int window = -1, gifts;
+        /// <summary>missionsPlayed when each recent gift was given (a rolling window of GiftWindow missions).</summary>
+        public List<int> giftAt = new List<int>();
         /// <summary>The highest level whose scene has been shown.</summary>
         public int sceneSeen;
     }
@@ -71,11 +71,13 @@ namespace RTS
             return b;
         }
 
+        /// <summary>Gifts this crew member can still take: two in any stretch of three missions flown (rolling, not fixed blocks).</summary>
         public static int GiftsLeft(ShipLog log, string id)
         {
             var b = Bond(log, id);
-            int w = log.missionsPlayed / GiftWindow;
-            return b.window == w ? Mathf.Max(0, GiftsPerWindow - b.gifts) : GiftsPerWindow;
+            b.giftAt ??= new List<int>();
+            b.giftAt.RemoveAll(x => log.missionsPlayed - x >= GiftWindow);
+            return Mathf.Max(0, GiftsPerWindow - b.giftAt.Count);
         }
 
         /// <summary>Gives a keepsake (it leaves the hold). A reaction line, or why not.</summary>
@@ -89,9 +91,7 @@ namespace RTS
             var m = All[mi];
             if (GiftsLeft(log, id) <= 0) { reaction = m.name + " has had two gifts these missions. Fly a few more missions first."; return false; }
             var b = Bond(log, id);
-            int w = log.missionsPlayed / GiftWindow;
-            if (b.window != w) { b.window = w; b.gifts = 0; }
-            b.gifts++;
+            b.giftAt.Add(log.missionsPlayed);
             log.Take(keepsake, 1);
             int pts = keepsake == m.loves ? LovedPoints : keepsake == m.likes ? LikedPoints : OtherPoints;
             b.points += pts;

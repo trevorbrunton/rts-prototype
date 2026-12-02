@@ -47,6 +47,43 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void TheGiftWindowRollsInsteadOfResettingInBlocks()
+        {
+            var log = WithKeepsakes(9);
+            var c = Crew.All[2]; string k = Crew.Keepsakes[1];
+            log.missionsPlayed = 2;
+            Assert.IsTrue(Crew.Give(log, c.id, k, out _)); Assert.IsTrue(Crew.Give(log, c.id, k, out _));
+            log.missionsPlayed = 3;   // one mission later: still within three missions of those gifts
+            Assert.IsFalse(Crew.Give(log, c.id, k, out _), "no four gifts in one mission");
+            log.missionsPlayed = 5;
+            Assert.AreEqual(2, Crew.GiftsLeft(log, c.id));
+        }
+
+        [Test]
+        public void EveryLevelIsReachableForEveryCrewMember()
+        {
+            // each crew member's loved keepsake comes home again on replays, so bonds can always grow
+            foreach (var c in Crew.All)
+            {
+                bool repeats = false;
+                foreach (var m in CampaignDefs.Missions)
+                    foreach (var (id, _) in Homecoming.For(m, true, 0, replay: true).items) if (id == c.loves) repeats = true;
+                Assert.IsTrue(repeats, c.id + "'s loved keepsake can be found again");
+                Assert.AreEqual(Crew.MaxLevel, Crew.LevelFor(Crew.LovedPoints * 10), "enough gifts reach the top level");
+            }
+        }
+
+        [Test]
+        public void PikesBondRaisesTheTallysSalvage()
+        {
+            var log = new ShipLog();
+            var t = Homecoming.For(CampaignDefs.Missions[0], true, 10);
+            Assert.AreEqual(t.salvage, Homecoming.WithCrew(t, log).salvage, "no bond, no change");
+            Crew.Bond(log, "pike").points = Crew.Thresholds[1];
+            Assert.AreEqual(UnityEngine.Mathf.RoundToInt(t.salvage * 1.1f), Homecoming.WithCrew(t, log).salvage);
+        }
+
+        [Test]
         public void OnlyKeepsakesAreGifts()
         {
             var log = new ShipLog(); log.Add("lamp_glass", 3);

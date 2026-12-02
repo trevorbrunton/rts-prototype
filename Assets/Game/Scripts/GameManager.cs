@@ -669,7 +669,7 @@ namespace RTS
             if (tallyNow)
             {
                 var tally = Homecoming.For(mission.def, mission.Won, w.local != null ? w.local.kills : 0, mission.Won && wonBefore);
-                tally.salvage = Mathf.RoundToInt(tally.salvage * Crew.PerksFor(Ship).salvage);   // Pike's bond: a little more salvage
+                tally = Homecoming.WithCrew(tally, Ship);   // Pike's bond: a little more salvage
                 Homecoming.Apply(Ship, tally);
                 if (!SaveShip()) detail += "\n<color=#ff8a80>" + SaveStore.ShipNotice + "</color>";
                 lastTally = tally;
