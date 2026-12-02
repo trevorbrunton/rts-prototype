@@ -75,6 +75,18 @@ Already in the profile and listed here for completeness: scouting diligence (`sc
 
 Not built yet: going for the player's commander unit (waits for the commanders PR), and taunts.
 
+## Difficulty feel (phase 4)
+
+`DifficultyFeel` sets each difficulty's feel from human-like limits rather than resource cheats. Off by default, so balance baselines don't move; self-play turns it on with `-rts-feel` (`FEEL=1 tools/selfplay.sh ...`) and logs `RTS aitest feel:` with the values each side really plays with. A rival's own settings (the Unsung answers attacks at once) and tuned values (`ai.normal.reactionDelay = ...`) win over the feel. Starting points for training round T4:
+
+| Difficulty | Reaction delay | Mistake rate | Adaptation delay | First scout later by |
+|---|---|---|---|---|
+| Easy | 6 s | 15% | none (Easy doesn't counter-pick) | 20 s |
+| Normal | 3 s | 6% | 45 s | 10 s |
+| Hard | 1 s | 2% | 15 s | 0 s |
+
+`SkillEstimate` is an Elo-style rating for picking the next mission's difficulty: Easy plays at 850, Normal at 1000, Hard at 1200, a new player starts at 1000, and each result moves the rating by 64 (first 5 missions) or 32 times the surprise. `Suggest` picks the difficulty the player should beat about 60% of the time. Not wired into the menus yet.
+
 ## Running
 
 ```sh
@@ -88,5 +100,6 @@ The player options are `-rts-rival0 ID` and `-rts-rival1 ID`. A rival stays in i
 
 ## Not yet
 
-- A menu pick and saving the rival in a save (after the habits are approved).
-- Tuning the rivals' curves and dials with self-play search (phase 3), and setting the difficulty knobs per difficulty (phase 4). The rivals' own numbers (curves, dials, target values) are not yet reachable from `-rts-tuning`; only `AIProfile` fields are.
+- A menu pick and saving the rival in a save.
+- Switching the difficulty feel on for players, and using the skill estimate in mission setup, after T4 tunes them.
+- Tuning the rivals' curves and dials with self-play search (phase 3). The rivals' own numbers (curves, dials, target values) are not yet reachable from `-rts-tuning`; only `AIProfile` fields are.
