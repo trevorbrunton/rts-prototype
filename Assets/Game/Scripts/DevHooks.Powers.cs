@@ -40,9 +40,6 @@ namespace RTS
                 var group = new System.Collections.Generic.List<Unit>();
                 for (int i = 0; i < 5; i++) group.Add(w.SpawnUnit(foe, gm.enemy, target + new Vector3((i % 3) * 0.8f, 0, (i / 3) * 0.8f)));
                 float hp0 = group[0].hp;
-                // one of the player's own units in the blast: never touched
-                var own = w.SpawnUnit(me.faction.Unit(me.faction.Building(me.faction.barracks).trains[0]), me, target + new Vector3(0.4f, 0, -0.6f));
-                float ownHp = own.hp;
                 Expect(gm.UsePower(me, target, out var why), def.name + ": " + why);
                 Expect(Mathf.Approximately(me.power, FactionPowers.Cap - FactionPowers.Cost(0)) && me.powerUses == 1, "it cost " + FactionPowers.Cost(0));
                 Time.timeScale = 4f;
@@ -50,7 +47,17 @@ namespace RTS
                 if (def.damage > 0f) Expect(group.TrueForAll(u => u == null || !u.alive || u.hp < hp0), def.name + " hurt the group");
                 if (def.stun > 0f) Expect(group.TrueForAll(u => u == null || !u.alive || u.Stunned), def.name + " stunned the group");
                 if (def.slow > 0f) Expect(group.TrueForAll(u => u == null || !u.alive || u.Slowed), def.name + " slowed the group");
-                Expect(own.alive && Mathf.Approximately(own.hp, ownHp) && !own.Stunned, def.name + " leaves the player's own unit alone");
+                // a second cast on the player's own unit, with no enemy near to shoot it: never touched
+                var mid = new Vector3(w.grid.w * 0.5f, 0, w.grid.h * 0.5f);
+                var spot = Vector3.Lerp(hq.Center, mid, 0.5f);   // toward the middle, away from the group at the base
+                if (w.grid.IsBlockedWorld(spot)) spot = MapGrid.CellCenter(w.grid.NearestFree(w.grid.WorldToCell(spot), 8));
+                var own = w.SpawnUnit(me.faction.Unit(me.faction.Building(me.faction.barracks).trains[0]), me, spot);
+                own.HoldPosition();
+                float ownHp = own.hp;
+                me.power = FactionPowers.Cap;
+                Expect(gm.UsePower(me, spot, out why), def.name + " on your own unit: " + why);
+                yield return new WaitForSecondsRealtime(def.delay / 4f + 0.3f);
+                Expect(own.alive && Mathf.Approximately(own.hp, ownHp) && !own.Stunned && !own.Slowed, def.name + " leaves the player's own unit alone (" + own.hp + "/" + ownHp + ")");
                 // the currency and its uses survive a save and load
                 float power = me.power; int uses = me.powerUses;
                 UseTempSaves();
@@ -59,7 +66,7 @@ namespace RTS
                 Expect(gm.ContinueSavedGame(out msg), "load: " + msg);
                 yield return null;
                 Expect(Mathf.Abs(World.I.local.power - power) < 1f && World.I.local.powerUses == uses, "a load keeps " + def.currency + " and its uses");
-                Expect(FactionPowers.Cost(me.powerUses) == FactionPowers.Cost(1), "the next use costs more");
+                Expect(World.I.local.powerUses == 2 && FactionPowers.Cost(2) > FactionPowers.Cost(1), "the next use costs more");
                 Time.timeScale = 1f;
                 gm.QuitToMenu();
                 yield return null;
