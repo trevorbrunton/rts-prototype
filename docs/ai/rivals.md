@@ -77,11 +77,11 @@ Not built yet: going for the player's commander unit (waits for the commanders P
 
 ## Difficulty feel (phase 4)
 
-`DifficultyFeel` sets each difficulty's feel from human-like limits rather than resource cheats. Off by default, so balance baselines don't move; self-play turns it on with `-rts-feel` (`FEEL=1 tools/selfplay.sh ...`) and logs `RTS aitest feel:` with both sides' values. Tuned values (`ai.normal.reactionDelay = ...`) still win over the feel. Starting points for training round T4:
+`DifficultyFeel` sets each difficulty's feel from human-like limits rather than resource cheats. Off by default, so balance baselines don't move; self-play turns it on with `-rts-feel` (`FEEL=1 tools/selfplay.sh ...`) and logs `RTS aitest feel:` with the values each side really plays with. A rival's own settings (the Unsung answers attacks at once) and tuned values (`ai.normal.reactionDelay = ...`) win over the feel. Starting points for training round T4:
 
 | Difficulty | Reaction delay | Mistake rate | Adaptation delay | First scout later by |
 |---|---|---|---|---|
-| Easy | 6 s | 15% | 90 s | 20 s |
+| Easy | 6 s | 15% | none (Easy doesn't counter-pick) | 20 s |
 | Normal | 3 s | 6% | 45 s | 10 s |
 | Hard | 1 s | 2% | 15 s | 0 s |
 

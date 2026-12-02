@@ -307,7 +307,6 @@ namespace RTS
                 m.rival0 = Rivals.ById(Arg("-rts-rival0"));
                 m.rival1 = Rivals.ById(Arg("-rts-rival1"));
                 m.feel = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-feel") >= 0;
-                if (m.feel) Debug.Log("RTS aitest feel: p0 " + DifficultyFeel.For(m.p0) + " | p1 " + DifficultyFeel.For(m.p1));
                 if (Arg("-rts-tuning") != null)
                 {
                     m.tuning = TuningOverrides.Parse(System.IO.File.ReadAllText(Arg("-rts-tuning")));
@@ -391,8 +390,11 @@ namespace RTS
             var w = World.I;
             w.local.isHuman = false; // slot 0 sees by the same rules as slot 1
             MatchVariation.Current = null;
-            gm.ai = new AIController(w, gm.enemy, w.local, MatchProfile(m.p1, 1, m, v), m.seed, v.noise[1]);
-            gm.localAI = new AIController(w, w.local, gm.enemy, MatchProfile(m.p0, 0, m, v), m.seed, v.noise[0]);
+            var prof1 = MatchProfile(m.p1, 1, m, v);
+            var prof0 = MatchProfile(m.p0, 0, m, v);
+            if (m.feel) Debug.Log("RTS aitest feel: seed=" + m.seed + " p0 " + FeelLine(prof0) + " | p1 " + FeelLine(prof1));
+            gm.ai = new AIController(w, gm.enemy, w.local, prof1, m.seed, v.noise[1]);
+            gm.localAI = new AIController(w, w.local, gm.enemy, prof0, m.seed, v.noise[0]);
             int nextEvent = 0;
             float realStart = Time.realtimeSinceStartup;
             float nextTrace = m.trace > 0f ? m.trace : float.MaxValue;
@@ -440,7 +442,7 @@ namespace RTS
         }
 
         /// <summary>
-        /// One slot's profile for a self-play match: difficulty, its feel (with -rts-feel), the rival (if any), shared tuning (ai.*), the opening and
+        /// One slot's profile for a self-play match: difficulty, its feel (with -rts-feel; a rival's own settings win over it), the rival (if any), shared tuning (ai.*), the opening and
         /// the personality, then this slot's own lines (slotN.*) last, so an exploit build or a head-to-head tweak plays as
         /// written. The rival goes first so tuned values win over its settings. A tuned greed applies to the classic AI at
         /// the end (a rival's greed is its own dial, set in Rivals.cs).
@@ -456,6 +458,14 @@ namespace RTS
             if (m.tuning != null) TuningOverrides.ApplyToProfile(p, slot, m.tuning, TuningScope.Slot);
             if (p.rival == null && p.greed != 0f) AIKnobs.ApplyGreed(p, p.greed);
             return p;
+        }
+
+        /// <summary>The feel knobs a profile ends up with, after the rival and tuning (what the match really plays).</summary>
+        static string FeelLine(AIProfile p)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            return "delay=" + p.reactionDelay.ToString("0.#", inv) + " mistakes=" + p.mistakeRate.ToString("0.##", inv) +
+                   " adapt=" + (p.counterPick ? p.adaptDelay.ToString("0", inv) : "n/a") + " scout=" + p.scoutTime.ToString("0", inv);
         }
 
         static string Brief(World w, AIController ai)

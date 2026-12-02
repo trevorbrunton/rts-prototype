@@ -23,7 +23,7 @@ namespace RTS
         {
             switch (d)
             {
-                case Difficulty.Easy: return new DifficultyFeel(6f, 0.15f, 90f, 20f);
+                case Difficulty.Easy: return new DifficultyFeel(6f, 0.15f, 0f, 20f);   // Easy doesn't counter-pick, so no adaptation to delay
                 case Difficulty.Hard: return new DifficultyFeel(1f, 0.02f, 15f, 0f);
                 default: return new DifficultyFeel(3f, 0.06f, 45f, 10f);
             }

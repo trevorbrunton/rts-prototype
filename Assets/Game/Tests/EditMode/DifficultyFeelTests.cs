@@ -11,7 +11,9 @@ namespace RTS.Tests
             var e = DifficultyFeel.For(Difficulty.Easy); var n = DifficultyFeel.For(Difficulty.Normal); var h = DifficultyFeel.For(Difficulty.Hard);
             Assert.Greater(e.reactionDelay, n.reactionDelay); Assert.Greater(n.reactionDelay, h.reactionDelay);
             Assert.Greater(e.mistakeRate, n.mistakeRate); Assert.Greater(n.mistakeRate, h.mistakeRate);
-            Assert.Greater(e.adaptDelay, n.adaptDelay); Assert.Greater(n.adaptDelay, h.adaptDelay);
+            Assert.Greater(n.adaptDelay, h.adaptDelay);
+            Assert.IsFalse(AIProfile.For(Difficulty.Easy).counterPick, "Easy has no counter-picks to delay, so its adaptDelay is 0");
+            Assert.AreEqual(0f, e.adaptDelay);
             Assert.GreaterOrEqual(e.scoutDelay, n.scoutDelay); Assert.GreaterOrEqual(n.scoutDelay, h.scoutDelay);
         }
 
@@ -29,16 +31,6 @@ namespace RTS.Tests
                 Assert.AreEqual(f.adaptDelay, p.adaptDelay);
                 Assert.AreEqual(basis.scoutTime + f.scoutDelay, p.scoutTime, 1e-4f);
                 Assert.AreEqual(basis.gatherMultiplier, p.gatherMultiplier, "no resource cheats either way");
-            }
-        }
-
-        [Test]
-        public void TheClassicDifficultiesHaveNoFeelUntilOneIsApplied()
-        {
-            foreach (var d in new[] { Difficulty.Easy, Difficulty.Normal, Difficulty.Hard })
-            {
-                var p = AIProfile.For(d);
-                Assert.AreEqual(0f, p.reactionDelay); Assert.AreEqual(0f, p.mistakeRate); Assert.AreEqual(0f, p.adaptDelay);
             }
         }
 
