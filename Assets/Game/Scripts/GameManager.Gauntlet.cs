@@ -14,6 +14,9 @@ namespace RTS
         /// <summary>The lane of the Gauntlet fight being played, or -1.</summary>
         public int gauntletLane = -1;
         bool gauntletResolved;
+        /// <summary>The fight in play and the step it is on (kept, since the run moves on when it ends).</summary>
+        GauntletNode gauntletNode;
+        int gauntletStep;
         /// <summary>One line for the player when the run couldn't be read or saved (null otherwise).</summary>
         public string gauntletNotice;
 
