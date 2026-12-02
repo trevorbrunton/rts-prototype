@@ -7,7 +7,7 @@
 6	2611.28368	2026	CC-BY-4.0	now	build (B)	Schedule, Rank, Profile: Continuous Evaluation of LLM Agents in Games	Plomecka, Yan, Sterling, Lipovetz, Schultz, Aaron et al.
 7	2307.04893	2023	arXiv-nonexclusive	now	build (B)	Choosing Well Your Opponents: How to Guide the Synthesis of Programmatic Strategies	Moraes, Aleixo, Ferreira, Lelis
 8	2104.08641	2021	CC-BY-4.0	now	build (F)	Generating Diverse and Competitive Play-Styles for Strategy Games	Perez-Liebana, Guerrero-Romero, Dockhorn, Xu, Hurtado, Jeurissen
-9	2410.02829	2024	CC-BY-4.0	later	not practical yet	LLMs May Not Be Human-Level Players, But They Can Be Testers: Measuring Game Difficulty with LLM Agents	Xiao, Yang
+9	2410.02829	2024	CC-BY-4.0	later	not practical yet (downgraded after full read)	LLMs May Not Be Human-Level Players, But They Can Be Testers: Measuring Game Difficulty with LLM Agents	Xiao, Yang
 10	1802.06881	2018	arXiv-nonexclusive	next	later (L)	Automated Playtesting with Procedural Personas through MCTS with Evolved Heuristics	Holmgård, Green, Liapis, Togelius
 11	2610.11663	2026	CC-BY-4.0	next	build (G)	Constrained Command-Conditioned Reinforcement Learning with Bandit Strategy Selection in Real-Time Strategy Games	Leenders, Lindelauf, van Oijen, Cule
 12	2105.08484	2021	CC-BY-4.0	next	later (K)	Fast Game Content Adaptation Through Bayesian-based Player Modelling	González-Duque, Palm, Risi

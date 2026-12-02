@@ -6,12 +6,21 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dir=docs/research/arxiv/pdf
 mkdir -p "$dir"
-grep -v '^#' docs/research/arxiv/papers.tsv | while IFS=$'\t' read -r n id year licence _; do
+failed=0
+while IFS=$'\t' read -r n id year licence _; do
   case "$licence" in CC-BY-4.0) name="$id.pdf" ;; *) name="$id.local.pdf" ;; esac
   out="$dir/$name"
   if [ -s "$out" ]; then echo "have  $name"; continue; fi
   echo "fetch $name ($licence)"
-  curl -fsSL -A "rts-prototype-paper-fetch" -o "$out" "https://arxiv.org/pdf/$id" || { echo "  failed: $id"; rm -f "$out"; }
+  # download to a .part file and keep it only if it really is a PDF (arXiv can answer 200 with an HTML page)
+  if curl -fsSL -A "rts-prototype-paper-fetch" -o "$out.part" "https://arxiv.org/pdf/$id" \
+      && [ "$(head -c4 "$out.part")" = "%PDF" ]; then
+    mv "$out.part" "$out"
+  else
+    echo "  failed: $id"; rm -f "$out.part"; failed=$((failed + 1))
+  fi
   sleep 3
-done
-echo "Done. Commit only the CC BY files: git add $dir/*[0-9].pdf"
+done < <(grep -v '^#' docs/research/arxiv/papers.tsv)
+rm -f "$dir"/*.part
+echo "Commit only the CC BY files: cd \"\$(git rev-parse --show-toplevel)\" && git add $dir/*[0-9].pdf"
+if [ "$failed" -gt 0 ]; then echo "$failed download(s) failed; run again to retry." >&2; exit 1; fi
