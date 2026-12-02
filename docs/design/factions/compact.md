@@ -15,7 +15,7 @@ Tone: practical, tired, proud of repairs. Things are patched, numbered and signe
 
 ## Kit as built
 
-- **Units:** Rigger (worker, Field Repair), Picket (light, Overclock), Ringrunner (raider, Surge Dash), Gantry (heavy, Brace).
+- **Units:** Rigger (worker, Field Repair), Picket (light, Overclock), Rimrider (raider, Surge Dash), Gantry (heavy, Brace).
 - **Buildings:** Gatehouse, Bunkhouse, Muster Yard, Machine Works, Redoubt, and the signature **Gate Anchor**: a player may build two, which form one link that moves units between them. It needs a Muster Yard.
 - **Commander:** Ilse Varga, Steady On.
 - **Upgrades:** Kinetic Rounds, Composite Plating.
@@ -29,7 +29,7 @@ From the story outline: refining lattice at fixed refineries, and match bonuses 
 
 - Never earns salvage from kills in a match. Its power pays most for kills close to home.
 - Never moves its base. Buildings stay where they are built; the Gate Anchor moves units, not structures.
-- Never makes cheap, fast early pressure its main plan. The Ringrunner raids, but the Compact does not win by out-racing the Drift.
+- Never makes cheap, fast early pressure its main plan. The Rimrider raids, but the Compact does not win by out-racing the Drift.
 - Never fights the Seamkin out of hate. The story clue is that the Seamkin hit only the gate, never the colony; Compact missions keep that ambiguity.
 - Never wins through a secret weapon from the old Authority. Chancellor Dane's past is a story twist, not a unit.
 

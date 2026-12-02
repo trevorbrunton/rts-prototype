@@ -82,20 +82,23 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void AStructureMooredByTheWrecksCounts()
+        public void TheMooringMooredByTheWrecksCounts()
         {
             LogAssert.ignoreFailingMessages = true;
             var f = drift.faction;
+            // only the Mooring casts off (Trevor, 2 Dec 2026), so Cold Salvage moves the Mooring itself
+            var hq = w.SpawnBuilding(f.Building(f.hq), drift, new Vector2Int(10, 10), true);
+            Assert.IsFalse(MissionDirector.MooredBy(hq, drift), "at home");
+            var site = w.grid.WorldToCell(Scenarios.WreckMoorSite - new Vector3(2f, 0, 2f));
+            Assert.IsTrue(hq.MoorAt(site, out var why), why);
+            Assert.IsFalse(MissionDirector.MooredBy(hq, drift), "still adrift");
+            for (int i = 0; i < 1000 && hq.Adrift; i++) hq.Step(0.1f);
+            Assert.IsFalse(hq.Adrift);
+            Assert.IsTrue(hq.Relocated);
+            Assert.IsTrue(MissionDirector.MooredBy(hq, drift));
+            Assert.IsFalse(MissionDirector.MooredBy(hq, compact), "only the player's own");
             var slip = w.SpawnBuilding(f.Building(f.barracks), drift, new Vector2Int(11, 22), true);
-            Assert.IsFalse(MissionDirector.MooredBy(slip, drift), "at home");
-            var site = w.grid.WorldToCell(Scenarios.WreckMoorSite - new Vector3(1.5f, 0, 1.5f));
-            Assert.IsTrue(slip.MoorAt(site, out var why), why);
-            Assert.IsFalse(MissionDirector.MooredBy(slip, drift), "still adrift");
-            for (int i = 0; i < 1000 && slip.Adrift; i++) slip.Step(0.1f);
-            Assert.IsFalse(slip.Adrift);
-            Assert.IsTrue(slip.Relocated);
-            Assert.IsTrue(MissionDirector.MooredBy(slip, drift));
-            Assert.IsFalse(MissionDirector.MooredBy(slip, compact), "only the player's own");
+            Assert.IsFalse(slip.MoorAt(w.grid.WorldToCell(Scenarios.WreckMoorSite + new Vector3(4f, 0, -6f)), out _), "the Slipway can't cast off");
         }
 
         // ---------- the gate glow ----------

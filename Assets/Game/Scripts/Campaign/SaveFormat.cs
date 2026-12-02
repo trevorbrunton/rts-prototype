@@ -181,8 +181,9 @@ namespace RTS
                 if (!Finite(b.settle) || b.settle < 0f || !Finite(b.gateCd) || b.gateCd < 0f) return "The save has a structure with a bad mooring or gate state.";
                 if (b.adrift && (!Finite(b.x) || !Finite(b.z) || !Finite(b.driftX) || !Finite(b.driftZ))) return "The save has a structure adrift at a bad position.";
                 // only a finished structure that can cast off (Moorings, from version 5) is ever adrift; anything else
-                // would be restored without its cells claimed
-                if (s.version >= 5 && b.adrift && (!b.complete || !CanLift(b.def))) return "The save has a structure adrift that can't be.";
+                // would be restored without its cells claimed. A Drift structure that could cast off before only the
+                // Mooring could may still be adrift in an older save: it is moored where it hovers on load (MatchSnapshot).
+                if (s.version >= 5 && b.adrift && (!b.complete || !(CanLift(b.def) || SaveMigration.FormerlyLifted(b.def)))) return "The save has a structure adrift that can't be.";
             }
             foreach (var r in s.resources) if (r == null || r.amount < 0) return "The save has a bad resource node.";
             return null;
@@ -221,6 +222,14 @@ namespace RTS
             ["tender"] = "diver", ["spiner"] = "deckhand", ["ravager"] = "scrapjack", ["behemoth"] = "rambarge",
             ["heartmound"] = "mooring", ["spore_sac"] = "berth", ["brood_pit"] = "slipway", ["sinew_den"] = "wreckyard", ["thornspire"] = "gun_mast",
         };
+
+        /// <summary>
+        /// Drift structures that could cast off until 2 Dec 2026, when only the Mooring kept Moorings. A save may have one
+        /// adrift; MatchSnapshot moors it on the nearest open ground to where it hovers.
+        /// </summary>
+        static readonly HashSet<string> formerlyLifted = new HashSet<string> { "berth", "slipway", "wreckyard", "gun_mast" };
+
+        public static bool FormerlyLifted(string id) => id != null && formerlyLifted.Contains(id);
 
         public static bool CanMigrate(int version) => version >= OldestReadable && version < SaveCodec.CurrentVersion;
 

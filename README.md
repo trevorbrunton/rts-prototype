@@ -18,7 +18,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
     - **Landfall:** select, move, gather ore and flux, build a Bunkhouse and a Muster Yard, train Pickets. One objective at a time, each with a hint worded for mouse or touch.
     - **Hold the Line:** a control group, a Redoubt by the gate, a linked pair of Gate Anchors and a soldier sent through them, three attacks on the gate, then attack-move on their camp.
     - **First Light:** take the gate core and hold it while the lattice charges. The attackers' camp guards the core and raids it, but never attacks the colony. Bonus for relighting the gate within 16 minutes.
-  - **Chapter 2, "Salt and Ledger"** (the Drift, the Graveyard Belt, Gate 12). One shell mission, **Cold Salvage:** Captain Rhee Aldana's Long Tally raids a Compact salvage camp. Cast off the Slipway and moor it by the wrecks (Moorings), strip 40 ore of salvage, then clear the camp. Pike Sorensen finds a sealed gate log: the failures started at the Spindle.
+  - **Chapter 2, "Salt and Ledger"** (the Drift, the Graveyard Belt, Gate 12). One shell mission, **Cold Salvage:** Captain Rhee Aldana's Long Tally raids a Compact salvage camp. Cast off the Mooring and moor it by the wrecks (Moorings), strip 40 ore of salvage, then clear the camp. Pike Sorensen finds a sealed gate log: the failures started at the Spindle.
   - **Chapter 3, "Nine Silences"** (the Seamkin, the Seam beneath Gate 3). One shell mission, **Under Gate 3:** raise a Sounding Post near the gate core (resonance fields), phase a Purl (Phasing), then hold the core while the Cantor of Nine Silences sings the gate closed. Vey hears the song of Quiet Hour.
   - Chapters 4 to 8 are story only for now.
 
@@ -66,7 +66,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 
   | | Worker | Light | Raider | Heavy | Main base | Supply | Barracks | Heavy production | Turret |
   | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-  | The Compact | Rigger | Picket | Ringrunner | Gantry | Gatehouse | Bunkhouse | Muster Yard | Machine Works | Redoubt |
+  | The Compact | Rigger | Picket | Rimrider | Gantry | Gatehouse | Bunkhouse | Muster Yard | Machine Works | Redoubt |
   | The Drift | Diver | Deckhand | Scrapjack | Rambarge | Mooring | Berth | Slipway | Wreckyard | Gun Mast |
   | The Seamkin | Carder | Thrum | Purl | Bourdon | Quietfold | Sounding Post (also a field) | Tenter | Belfry | Knell |
 
@@ -77,7 +77,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
   | --- | --- | --- | --- |
   | Rigger | Field Repair | D | Restores 60 health to a friendly unit or structure. 25 flux, 20 s. |
   | Picket | Overclock | D | Fires twice as fast for 6 s. Costs 8 health, 18 s. |
-  | Ringrunner | Surge Dash | F | Bursts up to 7 toward a point. 12 s. |
+  | Rimrider | Surge Dash | F | Bursts up to 7 toward a point. 12 s. |
   | Gantry | Brace | G | Toggle: can't move and stays on Hold (an order to chase something out of range is dropped), +3.5 range, shots splash 35% of their damage within 1.8. 1.2 s to deploy, 3 s. |
   | Diver | Patch Up | D | Welds 80 health back over 6 s on a friendly unit or structure. 25 flux, 18 s. |
   | Deckhand | Harpoon | D | One harpoon for 22 damage that halves the target's speed for 4 s. Range 7, 25 flux, 15 s. |
@@ -94,7 +94,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
   - A touch scheme for phones: tap, long-press, drag to pan, pinch to zoom. Thumb-first extras: hold a finger still for 0.3 s and then drag to draw a selection box (no Box press needed; an empty one leaves the selection as it was), a long press acts when the finger lifts, and a row of type buttons along the bottom edge, above the selection panel, (one per combat unit type you have, with a count) selects every unit of that type, wherever it is; press twice to jump to them. They work with the mouse too. The rules are in `ThumbControls.cs`.
   - Control groups, an army button and an idle-worker button.
 - **UI:** menu, top resource bar, selection panel, command card with costs and hotkeys, alerts, pause and end-of-match stats. It is built with Unity UI (uGUI), scales with the screen, stays inside phone safe areas, and keeps buttons at least about 44 pt when touch controls are on.
-- **Look:** low-poly models with team colours. The Compact is clean machinery: rovers, astronauts, a speeder, a mech, hangars and turrets. The Drift's Scrapjack shares the speeder craft with the Ringrunner (each trimmed in its owner's colour); its other units and structures still use the old organic stand-ins (blobs, a cactus creature, mushrooms, stumps, a cactus) until scrap-built craft are imported (see [docs/story/names.md](docs/story/names.md)). Units have walk, idle and attack animations, turrets track their targets, and there are muzzle flashes, sparks, explosions, construction dust and mining sparkles. If a model is missing, the old shapes are used instead.
+- **Look:** low-poly models with team colours. The Compact is clean machinery: rovers, astronauts, a speeder, a mech, hangars and turrets. The Drift's Scrapjack shares the speeder craft with the Rimrider (each trimmed in its owner's colour); its other units and structures still use the old organic stand-ins (blobs, a cactus creature, mushrooms, stumps, a cactus) until scrap-built craft are imported (see [docs/story/names.md](docs/story/names.md)). Units have walk, idle and attack animations, turrets track their targets, and there are muzzle flashes, sparks, explosions, construction dust and mining sparkles. If a model is missing, the old shapes are used instead.
 - **Sound:** weapons, impacts, explosions, mining and building, UI clicks, voice-free alert stings (under attack, structure complete, unit ready, wave incoming, not enough resources, victory and defeat), and menu and in-game music.
 
 ## Open and play
@@ -181,7 +181,7 @@ Every player's units see by the same rules: a computer player's units only targe
 | Unit ability | D (light units and workers), F (raiders), G (heavies), then click a target if it needs one | Command card, then tap a target |
 | Research weapons / armour / stop | Z / X / V on the Machine Works or Wreckyard | Command card |
 | Build or train | Q W E R T (shown on buttons); Y for the Gate Anchor, on the second page (More, B) | Command card |
-| Cast off / moor (Drift structures) | L / M, then click open ground; right-click moves a hulk | Command card, then tap; tap the ground to move it |
+| Cast off / moor (the Drift's Mooring) | L / M, then click open ground; right-click moves a hulk | Command card, then tap; tap the ground to move it |
 | Transit (Gate Anchors) | N, or right-click a linked anchor | Command card, or tap a linked anchor |
 | Control groups | Ctrl+1–5 set, 1–5 select, twice to jump | Set then a number; a number to select |
 | Army / idle worker | F2 / F1 | Army / Idle buttons |

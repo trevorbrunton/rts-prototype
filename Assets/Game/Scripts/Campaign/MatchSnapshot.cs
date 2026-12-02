@@ -151,12 +151,23 @@ namespace RTS
             }
 
             var byCell = new Dictionary<Vector2Int, Building>();
-            foreach (var bs in s.buildings)
+            // An older save can hold a structure adrift that no longer casts off (since 2 Dec 2026 only the Mooring does).
+            // Those come last, so they moor on ground nothing else saved claims: the nearest open site to where they hovered.
+            var ordered = new List<BuildingSave>(s.buildings.Count);
+            foreach (var bs in s.buildings) if (!bs.adrift || !SaveMigration.FormerlyLifted(bs.def)) ordered.Add(bs);
+            foreach (var bs in s.buildings) if (bs.adrift && SaveMigration.FormerlyLifted(bs.def)) ordered.Add(bs);
+            foreach (var bs in ordered)
             {
                 if (bs.owner < 0 || bs.owner >= w.players.Count) { skipped++; continue; }
                 var owner = w.players[bs.owner];
                 if (!owner.faction.buildings.TryGetValue(bs.def, out var def) || !InMap(w, bs.cellX, bs.cellY)) { skipped++; continue; }
                 var cell = new Vector2Int(bs.cellX, bs.cellY);
+                if (bs.adrift && bs.complete && def.liftSpeed <= 0f)
+                {
+                    var site = NearestOpenSite(w, def.size, new Vector3(bs.x, 0f, bs.z));
+                    if (site == null) { skipped++; continue; }
+                    cell = site.Value;
+                }
                 // a hulk adrift claims no cells: it may hover over rocks or other structures
                 bool adrift = bs.adrift && bs.complete && def.liftSpeed > 0f;
                 var b = w.SpawnBuilding(def, owner, cell, bs.complete, !adrift);
@@ -297,6 +308,25 @@ namespace RTS
         }
 
         static bool InMap(World w, int x, int y) => x >= 0 && y >= 0 && x < w.width && y < w.height;
+
+        /// <summary>
+        /// The corner cell of the open footprint (size x size, inside the map) nearest a hulk centred at
+        /// <paramref name="center"/>, searched in rings up to 24 cells out; null if there is none.
+        /// </summary>
+        internal static Vector2Int? NearestOpenSite(World w, int size, Vector3 center)
+        {
+            var c0 = new Vector2Int(Mathf.RoundToInt(center.x - size * 0.5f), Mathf.RoundToInt(center.z - size * 0.5f));
+            for (int r = 0; r <= 24; r++)
+                for (int dy = -r; dy <= r; dy++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (Mathf.Abs(dx) != r && Mathf.Abs(dy) != r) continue;
+                        var c = new Vector2Int(c0.x + dx, c0.y + dy);
+                        if (c.x < 0 || c.y < 0 || c.x + size > w.width || c.y + size > w.height) continue;
+                        if (w.grid.IsRectFree(c.x, c.y, size, size)) return c;
+                    }
+            return null;
+        }
 
         static ResourceNode Node(Dictionary<Vector2Int, ResourceNode> nodes, int x, int y) =>
             x >= 0 && nodes.TryGetValue(new Vector2Int(x, y), out var n) ? n : null;

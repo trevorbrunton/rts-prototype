@@ -44,7 +44,7 @@ Each rival also has five dials. Aggression, risk and patience scale its profile 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | The Unsung | 1 | 0.8 | -1 | -0.4 | 0.3 | 0.8 | Picket, Deckhand, Thrum |
 | Chancellor Dane | -0.6 | -0.6 | 1 | 0.2 | 0 | 0.3 | Gantry, Rambarge, Bourdon |
-| Captain Rhee | 0.3 | -0.4 | 0 | 0.8 | 0.6 | 0.5 | Ringrunner, Scrapjack, Purl |
+| Captain Rhee | 0.3 | -0.4 | 0 | 0.8 | 0.6 | 0.5 | Rimrider, Scrapjack, Purl |
 
 Every rival uses its faction's tricks (the switches do nothing for a faction without the mechanic):
 

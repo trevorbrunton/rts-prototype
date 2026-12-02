@@ -314,27 +314,29 @@ namespace RTS.Tests
             for (int i = 0; i < 40; i++) hq.Step(0.1f);   // part of the way
             var at = hq.Center;
             Assert.IsTrue(hq.Adrift);
-            var berth = w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(10, 30), true);
-            Assert.IsTrue(berth.MoorAt(new Vector2Int(11, 30), out why), why);
-            for (int i = 0; i < 30 && berth.Adrift; i++) berth.Step(0.1f);
-            Assert.IsTrue(berth.Settling, "the second one has moored and is settling");
-            float settle = berth.SettleLeft;
+            // a second Mooring (only Moorings cast off), moored again and settling
+            var second = w.SpawnBuilding(f.Building(f.hq), me, new Vector2Int(10, 30), true);
+            Assert.IsTrue(second.MoorAt(new Vector2Int(11, 30), out why), why);
+            for (int i = 0; i < 30 && second.Adrift; i++) second.Step(0.1f);
+            Assert.IsTrue(second.Settling, "the second one has moored and is settling");
+            float settle = second.SettleLeft;
             var save = RoundTrip(w);
 
             var w2 = DriftWorld();
             Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
-            var back = w2.buildings.Find(b => b.def.id == f.hq);
+            var back = w2.buildings.Find(b => b.def.id == f.hq && b.Adrift);
             Assert.IsTrue(back.Adrift);
             Assert.AreEqual(at.x, back.Center.x, 1e-3); Assert.AreEqual(at.z, back.Center.z, 1e-3);
             Assert.IsTrue(back.HasMoorSite);
             Assert.AreEqual(new Vector2Int(26, 24), back.MoorSite);
             Assert.AreEqual(1, back.queue.Count, "the paused queue is kept");
             Assert.AreEqual(3f, back.prodTimer, 1e-3);
+            Assert.IsNotNull(back, "the first Mooring comes back adrift");
             Assert.IsFalse(w2.grid.IsBlocked(5, 5), "the old footprint stays open");
             for (int y = 0; y < 40; y++)
                 for (int x = 0; x < 40; x++)
                     Assert.IsFalse(w2.grid.Kind(x, y) == 2 && Unit.Dist2D(new Vector3(x + 0.5f, 0, y + 0.5f), back.Center) < 1.5f, "a hulk claims no cells");
-            var b2 = w2.buildings.Find(b => b.def.id == f.supply);
+            var b2 = w2.buildings.Find(b => b.def.id == f.hq && b != back);
             Assert.IsFalse(b2.Adrift);
             Assert.IsTrue(b2.Settling);
             Assert.AreEqual(settle, b2.SettleLeft, 1e-3);
@@ -353,11 +355,11 @@ namespace RTS.Tests
         {
             var w = DriftWorld();
             var me = w.players[0]; var f = me.faction;
-            var berth = w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(4, 4), true);
-            Assert.IsTrue(berth.CastOff(out var why), why);
-            berth.DriftTo(new Vector3(30.5f, 0, 30.5f));
-            berth.Step(0.5f);
-            var to = berth.DriftTarget;
+            var hq = w.SpawnBuilding(f.Building(f.hq), me, new Vector2Int(4, 4), true);
+            Assert.IsTrue(hq.CastOff(out var why), why);
+            hq.DriftTo(new Vector3(30.5f, 0, 30.5f));
+            hq.Step(0.5f);
+            var to = hq.DriftTarget;
             Assert.AreEqual(30.5f, to.x, 1e-3);
             var save = RoundTrip(w);
             // something now stands on the target (the hulk's order was given before it went up)
@@ -365,10 +367,43 @@ namespace RTS.Tests
 
             var w2 = DriftWorld();
             Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
-            var back = w2.buildings.Find(x => x.def.id == f.supply);
+            var back = w2.buildings.Find(x => x.def.id == f.hq);
             Assert.IsTrue(back.Adrift);
             Assert.AreEqual(to.x, back.DriftTarget.x, 1e-3, "no new target picked on load");
             Assert.AreEqual(to.z, back.DriftTarget.z, 1e-3);
+        }
+
+        [Test]
+        public void AnOlderSavesBerthAdriftMoorsOnTheNearestOpenGround()
+        {
+            // until 2 Dec 2026 every Drift structure could cast off; now only the Mooring does. A save from before can
+            // hold a Berth adrift: it still loads, moored on open ground nearest where it hovered, and works.
+            var w = DriftWorld();
+            var me = w.players[0]; var f = me.faction;
+            w.SpawnBuilding(f.Building(f.hq), me, new Vector2Int(4, 4), true);
+            var berth = w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(30, 4), true);
+            w.SpawnBuilding(f.Building(f.barracks), me, new Vector2Int(19, 19), true);   // stands where the Berth hovers
+            var save = RoundTrip(w);
+            var bs = save.buildings.Find(b => b.def == f.supply);
+            bs.adrift = true; bs.x = 20f; bs.z = 20f; bs.driftX = 20f; bs.driftZ = 20f;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(save), out var old, out var error), "an older save with a Berth adrift still reads: " + error);
+
+            var w2 = DriftWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, old));
+            var back = w2.buildings.Find(b => b.def.id == f.supply);
+            Assert.IsNotNull(back, "the Berth is kept");
+            Assert.IsFalse(back.Adrift, "a Berth can't be adrift any more");
+            Assert.IsTrue(back.Working);
+            var slip = w2.buildings.Find(b => b.def.id == f.barracks);
+            Assert.AreEqual(new Vector2Int(19, 19), slip.cell, "the structure under it keeps its place");
+            for (int y = back.cell.y; y < back.cell.y + back.def.size; y++)
+                for (int x = back.cell.x; x < back.cell.x + back.def.size; x++)
+                {
+                    Assert.IsTrue(w2.grid.IsBlocked(x, y), "it claims its cells");
+                    Assert.IsFalse(x >= 19 && x < 22 && y >= 19 && y < 22, "not on the Slipway's cells");
+                }
+            Assert.Less(Unit.Dist2D(back.Center, new Vector3(20f, 0, 20f)), 5f, "near where it hovered, at " + back.Center);
+            Assert.IsFalse(w2.grid.IsBlocked(31, 5), "its old ground stays open");
         }
 
         [Test]

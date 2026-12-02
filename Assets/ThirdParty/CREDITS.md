@@ -6,7 +6,7 @@ licence file sits next to it.
 
 | Folder | Pack | Author | Source | Licence | Used for |
 | --- | --- | --- | --- | --- | --- |
-| `Kenney-SpaceKit` | Space Kit (2.0) | Kenney | https://kenney.nl/assets/space-kit | CC0 | Compact structures, the speeder craft (Compact Ringrunner and Drift Scrapjack), ore crystals, flux vents, small rocks |
+| `Kenney-SpaceKit` | Space Kit (2.0) | Kenney | https://kenney.nl/assets/space-kit | CC0 | Compact structures, the speeder craft (Compact Rimrider and Drift Scrapjack), ore crystals, flux vents, small rocks |
 | `Kenney-NatureKit` | Nature Kit | Kenney | https://kenney.nl/assets/nature-kit | CC0 | Drift structures (stand-ins), cliffs and rocks, plants |
 | `Kenney-ParticlePack` | Particle Pack | Kenney | https://kenney.nl/assets/particle-pack | CC0 | Muzzle flash, sparks, smoke and sparkle textures |
 | `Kenney-Audio` | Sci-fi Sounds, Impact Sounds, Interface Sounds, Music Jingles | Kenney | https://kenney.nl/assets/sci-fi-sounds, https://kenney.nl/assets/impact-sounds, https://kenney.nl/assets/interface-sounds, https://kenney.nl/assets/music-jingles | CC0 | Weapons, explosions, mining, building, UI clicks, alert stings |
