@@ -280,6 +280,20 @@ namespace RTS
             return t != null && t.alive && t.Targetable && t.owner != attacker.owner && CanSee(attacker.owner, t);
         }
 
+        /// <summary>Whether any of this player's structures stands within radius of a point (the Compact's Mandate).</summary>
+        public bool NearOwnStructure(Player p, Vector3 pos, float radius)
+        {
+            float r2 = radius * radius;
+            for (int i = 0; i < buildings.Count; i++)
+            {
+                var b = buildings[i];
+                if (b == null || !b.alive || b.owner != p) continue;
+                var d = b.Center - pos; d.y = 0f;
+                if (d.sqrMagnitude <= r2) return true;
+            }
+            return false;
+        }
+
         /// <summary>Whether a point lies in one of this player's resonance fields (FieldRules; only the Seamkin have them).</summary>
         public bool InField(Player p, Vector3 pos)
         {

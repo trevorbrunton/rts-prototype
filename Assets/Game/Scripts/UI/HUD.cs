@@ -451,6 +451,10 @@ namespace RTS
             holdBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10 - UIKit.MinTouch - 6));
             speedBtn = UIKit.Button(g, "Speed", "Speed 1x", () => GameManager.I.ChangeSpeed(0), 24);
             speedBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10 - 2 * (UIKit.MinTouch + 6)));
+            // the faction power: right under the speed controls
+            powerBtn = UIKit.Button(g, "Power", "Power", () => InputController.I.BeginPowerTarget(), 20);
+            powerBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12 - 150 - 8, -10 - UIKit.MinTouch - 6));
+            BestFit(powerBtn.label, 12);
             speedText = UIKit.Label(g, "Speed Status", "", 24, UIKit.Gold, TextAnchor.MiddleRight, FontStyle.Bold);
             speedText.rectTransform.Place(new Vector2(1, 1), new Vector2(560, 34), new Vector2(-12, -10 - 3 * (UIKit.MinTouch + 6)));
             var speedShadow = speedText.gameObject.AddComponent<Shadow>();
@@ -477,6 +481,7 @@ namespace RTS
             }
 
             speedShown = (false, -1);   // the controls are new: show the current speed on them
+            powerShown = -1;
             BuildDecisive(g);
             BuildMinimap(g);
             BuildQuickButtons(g);
@@ -905,7 +910,20 @@ namespace RTS
         // ---------- Folding (touch) ----------
 
         RectTransform topBar, slimBar;
-        UIKit.Btn holdBtn, speedBtn;
+        UIKit.Btn holdBtn, speedBtn, powerBtn;
+        int powerShown = -1, powerCostShown = -1;
+
+        void RefreshPower(World w)
+        {
+            var me = w.local;
+            if (me == null) return;
+            int have = Mathf.FloorToInt(me.power), cost = FactionPowers.Cost(me.powerUses);
+            if (have == powerShown && cost == powerCostShown) return;
+            powerShown = have; powerCostShown = cost;
+            var def = FactionPowers.For(me.faction);
+            powerBtn.SetText(def.name + "\n" + have + "/" + cost);
+            powerBtn.SetOn(have >= cost);
+        }
         Text speedText;
         (bool, int) speedShown = (false, -1);
 
@@ -1014,6 +1032,7 @@ namespace RTS
             }
 
             RefreshMinimap(w);
+            RefreshPower(w);
             SetActive(decisivePanel.gameObject, gm.pacing != null && gm.pacing.offering && gm.state == GameState.Playing);
             RefreshHorizon(gm, w);
             RefreshSpeed(gm);

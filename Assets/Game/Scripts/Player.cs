@@ -16,6 +16,9 @@ namespace RTS
         /// <summary>Combat units alive plus those queued; recounted with supply every frame.</summary>
         public int armyCount;
         public float gatherMultiplier = 1f;
+        /// <summary>The faction's power currency (FactionPowers) and how often its power has been used this match.</summary>
+        public float power;
+        public int powerUses;
         /// <summary>Keystones dedicated this match (KeystoneDef ids) and tiers being dedicated now.</summary>
         public readonly System.Collections.Generic.List<string> keystones = new System.Collections.Generic.List<string>();
         public readonly System.Collections.Generic.HashSet<int> keystonePending = new System.Collections.Generic.HashSet<int>();

@@ -11,7 +11,7 @@ namespace RTS
     public class InputController : MonoBehaviour
     {
         public static InputController I;
-        public enum Mode { Normal, Placing, AttackTarget, AbilityTarget }
+        public enum Mode { Normal, Placing, AttackTarget, AbilityTarget, PowerTarget }
 
         public Mode mode = Mode.Normal;
         public BuildingDef placingDef;
@@ -159,6 +159,7 @@ namespace RTS
             if (mode == Mode.Placing) { TryPlace(shift); return; }
             if (mode == Mode.AttackTarget) { IssueAttackMove(mp); if (!shift) mode = Mode.Normal; return; }
             if (mode == Mode.AbilityTarget) { CastTargetedAbility(mp, shift); return; }
+            if (mode == Mode.PowerTarget) { CastPower(mp); return; }
 
             var e = PickEntity(mp);
             if (e == null) { if (!shift) ClearSelection(); return; }
@@ -283,6 +284,7 @@ namespace RTS
         {
             if (mode == Mode.AttackTarget) { IssueAttackMove(pos); mode = Mode.Normal; return; }
             if (mode == Mode.AbilityTarget) { CastTargetedAbility(pos, false); return; }
+            if (mode == Mode.PowerTarget) { CastPower(pos); return; }
             var e = PickEntity(pos);
             bool haveOwn = W.selection.Exists(x => x.owner == W.local);
             if (e != null && e.owner == W.local)
@@ -535,6 +537,23 @@ namespace RTS
                 SetGhostFromScreen(new Vector2(Screen.width * 0.5f, Screen.height * 0.55f));
                 HUD.Message("Drag or tap to place the " + def.name);
             }
+        }
+
+        /// <summary>The faction power button: the next click or tap on the ground is its target.</summary>
+        public void BeginPowerTarget()
+        {
+            if (W == null || W.local == null) return;
+            if (W.local.power < FactionPowers.Cost(W.local.powerUses)) { HUD.Message(FactionPowers.For(W.local.faction).name + ": needs " + FactionPowers.Cost(W.local.powerUses) + " " + FactionPowers.For(W.local.faction).currency); return; }
+            CancelMode();
+            mode = Mode.PowerTarget;
+            HUD.Message(FactionPowers.For(W.local.faction).name + ": " + (Touch ? "tap" : "click") + " where it strikes");
+        }
+
+        void CastPower(Vector2 screen)
+        {
+            if (!CameraRig.I.ScreenToGround(screen, out var g)) return;
+            CancelMode();
+            if (!GM.UsePower(W.local, g, out var why)) HUD.Message(why);
         }
 
         public void CancelMode()

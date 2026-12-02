@@ -141,11 +141,26 @@ namespace RTS
             Think(step);
         }
 
+        readonly System.Collections.Generic.List<Vector3> powerTargets = new System.Collections.Generic.List<Vector3>();
+
+        /// <summary>The faction power: on the densest group of four or more enemy units it can see, when it can afford it.</summary>
+        void UsePowerIfWorthIt()
+        {
+            if (GameManager.I == null || me.power < FactionPowers.Cost(me.powerUses)) return;
+            powerTargets.Clear();
+            foreach (var u in w.units)
+                if (u != null && u.alive && !u.IsWorker && me.IsEnemy(u.owner) && w.CanSee(me, u)) powerTargets.Add(u.Pos);
+            // Easy waits for a big group, Normal and Hard strike at four or more
+            int least = profile.abilityChance < 0.5f ? 6 : 4;
+            if (FactionPowers.BestCluster(powerTargets, FactionPowers.For(f).radius, least, out var at)) GameManager.I.UsePower(me, at, out _);
+        }
+
         void Think(float step)
         {
             now = w.elapsed;
             vision = w.VisionOf(me);
             Collect();
+            UsePowerIfWorthIt();
             Scan();
             ManageFoundations();
             if (completeBases == 0)
