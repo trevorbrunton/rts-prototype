@@ -50,7 +50,11 @@ PHASES = {
            "played as one tweaked AI against the unchanged AI at the same difficulty, across every faction pairing. "
            "Change profile numbers only (keys 'ai.<difficulty>.<field>'), all for one difficulty in a proposal. "
            "Each number may move at most 35% (switches 0/1 may flip). Watch the difficulty order: Easy must stay "
-           "beatable, Hard must stay strongest."),
+           "beatable, Hard must stay strongest. A tweak that wins is also played by both sides over all difficulties, "
+           "and is refused if armies idle more, Normal scouts less, or close games or comebacks drop. Stop the dumb "
+           "moves the report shows: idle armies, failed scouting, bad retreats. When the strategy layer "
+           "(strategyLayer) and fight predictor (fightPredictor) are on, their numbers (predictCommit, predictRetreat, "
+           "stance weights and switch margins) are the main things to tune."),
     "exploit": ("Exploiter round. You play against the game: find rush, cheese and degenerate builds that beat the "
                 "Normal AI. Each proposal is a build for one computer player, written as 'slot0.<field>' overrides of "
                 "the Normal profile (any field from the ai.normal catalogue, any non-negative value), played against "

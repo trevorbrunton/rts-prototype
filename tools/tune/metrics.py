@@ -69,6 +69,51 @@ def balance_loss(rates):
     return sum((r - 0.5) ** 2 for r in rates.values())
 
 
+# ---------- AI behaviour (training round T3) ----------
+
+BEHAVIOUR_TOLERANCE = 0.03   # a tweak may not move a behaviour share the wrong way by more than this
+T3_MAX_IDLE = 0.15           # idle armies under 15% of sides
+T3_MIN_SCOUT = 0.90          # Normal finds the enemy main in 90% of games
+
+
+def behaviour(matches):
+    """Shares a T3 round is judged on:
+    idle: sides whose army sat idle for more than half the match;
+    scout_normal: Normal sides that found the enemy main base;
+    close, comeback: matches the fun meter marked close / a comeback (None when no match has fun data)."""
+    sides = [(m, m.sides.get(x, {})) for m in matches for x in ("p0", "p1")]
+    idle = [1.0 if float(s.get("idleArmy") or 0) > 0.5 * m.time else 0.0 for m, s in sides]
+    scout = [0.0 if s.get("scouted", "no") in ("no", None) else 1.0 for _, s in sides if s.get("difficulty") == "normal"]
+    fun = [m.fun for m in matches if getattr(m, "fun", None)]
+
+    def share(xs):
+        return sum(xs) / len(xs) if xs else None
+    return {"idle": share(idle), "scout_normal": share(scout),
+            "close": share([1.0 if f.get("close") == "1" else 0.0 for f in fun]),
+            "comeback": share([1.0 if f.get("comeback") == "1" else 0.0 for f in fun])}
+
+
+def behaviour_kept(new, base, tolerance=BEHAVIOUR_TOLERANCE):
+    """No behaviour share moved the wrong way by more than the tolerance (unknown values are not judged)."""
+    def ok(key, higher_is_better):
+        a, b = new.get(key), base.get(key)
+        if a is None or b is None:
+            return True
+        return a >= b - tolerance if higher_is_better else a <= b + tolerance
+    return ok("idle", False) and ok("scout_normal", True) and ok("close", True) and ok("comeback", True)
+
+
+def t3_check(b, b0):
+    """The plan's T3 stop rule: idle armies under 15% of sides, Normal finds the enemy main in 90% of games,
+    close games and comebacks up on the B0 baseline."""
+    up = lambda k: b.get(k) is not None and b0.get(k) is not None and b[k] > b0[k]
+    c = {"idle": b.get("idle") is not None and b["idle"] < T3_MAX_IDLE,
+         "scout": b.get("scout_normal") is not None and b["scout_normal"] >= T3_MIN_SCOUT,
+         "close": up("close"), "comeback": up("comeback")}
+    c["done"] = all(c.values())
+    return c
+
+
 @dataclass
 class Summary:
     faction: dict
@@ -76,11 +121,12 @@ class Summary:
     exploits: dict = field(default_factory=dict)   # exploit id -> its win rate against Normal
     slot1: float = None
     matches: int = 0
+    behaviour: dict = field(default_factory=dict)
 
     @staticmethod
     def of(matches, exploits=None):
         return Summary(faction=faction_rates(matches), order=difficulty_order(matches), exploits=dict(exploits or {}),
-                       slot1=slot_rate(matches), matches=len(matches))
+                       slot1=slot_rate(matches), matches=len(matches), behaviour=behaviour(matches))
 
 
 def stop_check(s):

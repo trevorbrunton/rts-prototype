@@ -47,6 +47,40 @@ class ResultsTest(unittest.TestCase):
 
 
 class MetricsTest(unittest.TestCase):
+    def behaving(self, seed, idle0=0, idle1=0, scouted0="120", scouted1="no", d="normal", close=None, comeback=None):
+        m = match(seed, "p0", d, "compact", d, "drift")
+        m.sides["p0"].update(idleArmy=str(idle0), scouted=scouted0)
+        m.sides["p1"].update(idleArmy=str(idle1), scouted=scouted1)
+        if close is not None:
+            m.fun = {"close": str(close), "comeback": str(comeback)}
+        return m
+
+    def test_behaviour_metrics_for_t3(self):
+        ms = [self.behaving(1, idle0=300, close=1, comeback=0),   # time is 500 s: 300 s idle is over half
+              self.behaving(2, idle1=100, scouted1="200", close=0, comeback=1),
+              self.behaving(3, d="hard", idle0=400, idle1=400)]   # no fun data
+        b = metrics.behaviour(ms)
+        self.assertAlmostEqual(b["idle"], 3 / 6)
+        self.assertAlmostEqual(b["scout_normal"], 3 / 4, msg="only Normal sides count")
+        self.assertAlmostEqual(b["close"], 0.5)
+        self.assertAlmostEqual(b["comeback"], 0.5)
+        self.assertIsNone(metrics.behaviour([self.behaving(4)])["close"], "no fun data: unknown")
+
+    def test_behaviour_kept_allows_small_noise_only(self):
+        base = {"idle": 0.20, "scout_normal": 0.80, "close": 0.40, "comeback": 0.20}
+        self.assertTrue(metrics.behaviour_kept({"idle": 0.22, "scout_normal": 0.79, "close": 0.39, "comeback": 0.25}, base))
+        self.assertFalse(metrics.behaviour_kept({"idle": 0.30, "scout_normal": 0.80, "close": 0.40, "comeback": 0.20}, base))
+        self.assertFalse(metrics.behaviour_kept({"idle": 0.20, "scout_normal": 0.70, "close": 0.40, "comeback": 0.20}, base))
+        self.assertFalse(metrics.behaviour_kept({"idle": 0.20, "scout_normal": 0.80, "close": 0.30, "comeback": 0.20}, base))
+        self.assertTrue(metrics.behaviour_kept({"idle": 0.2, "scout_normal": 0.8, "close": None, "comeback": None}, base))
+
+    def test_t3_stop_rule(self):
+        b0 = {"idle": 0.19, "scout_normal": 0.85, "close": 0.30, "comeback": 0.12}
+        self.assertTrue(metrics.t3_check({"idle": 0.14, "scout_normal": 0.91, "close": 0.33, "comeback": 0.15}, b0)["done"])
+        c = metrics.t3_check({"idle": 0.16, "scout_normal": 0.91, "close": 0.33, "comeback": 0.15}, b0)
+        self.assertFalse(c["idle"]); self.assertFalse(c["done"])
+        self.assertFalse(metrics.t3_check({"idle": 0.1, "scout_normal": 0.95, "close": 0.30, "comeback": 0.15}, b0)["close"], "must go up")
+
     def test_faction_rates_on_mirror_difficulties_only(self):
         ms = [match(1, "p0", "normal", "drift", "normal", "compact"),
               match(2, "p1", "normal", "compact", "normal", "drift"),
@@ -435,6 +469,29 @@ class LoopTest(unittest.TestCase):
             self.assertEqual([p["id"] for p in res["accepted"]], ["sharper"], res["confirms"])
             self.assertIn("ai.normal.attackPowerRatio = 1.1", read(os.path.join(d, "accepted.tuning")))
         self.assertTrue(any("seat0.attackPowerRatio" in (t or "") for t in self.tunings), "AI tweaks are screened in the shared position")
+
+    def test_ai_tweak_that_makes_armies_idle_is_not_accepted_and_t3_is_reported(self):
+        self.runs = 0
+        reply = {"proposals": [{"id": "sharper", "rationale": "", "changes": [{"key": "ai.normal.attackPowerRatio", "value": 1.1}]}]}
+        inner = self.h2h_runner(0.8, "attackPowerRatio")
+
+        def runner(jobs, tuning_text, perturb):
+            out = inner(jobs, tuning_text, perturb)
+            lazy = bool(tuning_text) and "ai.normal.attackPowerRatio" in tuning_text   # applied to everyone: armies idle
+            for m in out:
+                for x in ("p0", "p1"):
+                    m.sides[x]["idleArmy"] = "400" if lazy else "10"
+                    m.sides[x]["scouted"] = "100"
+            return out
+        with tempfile.TemporaryDirectory() as d:
+            cfg = loop.RoundConfig(round=3, phase="ai", proposals=1, screen_matches=40, confirm=1, confirm_matches=20, out_dir=d,
+                                   b0={"idle": 0.19, "scout_normal": 0.85, "close": 0.3, "comeback": 0.12})
+            res = loop.run_round(cfg, FakeProvider(reply), runner, CATALOG, log=lambda *_: None)
+            self.assertEqual(res["accepted"], [])
+            self.assertIn("idle", " ".join(res["confirms"]["sharper"]["why"]))
+            md = read(os.path.join(d, "round-3.md"))
+            self.assertIn("Idle armies", md)
+            self.assertIn("T3 stop rule", md)
 
     def test_a_tweak_that_throws_exceptions_is_not_accepted(self):
         self.runs = 0
