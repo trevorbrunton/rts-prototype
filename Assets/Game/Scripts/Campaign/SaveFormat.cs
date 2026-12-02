@@ -95,6 +95,8 @@ namespace RTS
         public bool fog = true;
         /// <summary>The ship perks the campaign mission started with (0: none saved, older saves).</summary>
         public float shipHealth, shipSight, shipGather;
+        /// <summary>Mbeki's bond perk on structures for this mission (0: none saved).</summary>
+        public float crewStructure;
         /// <summary>The weekly mutation (MutationDef id) and its week, for a holdout played as one. Missing: a plain holdout.</summary>
         public string mutation, mutationWeek;
         /// <summary>The opening doctrine card (Doctrine name). Missing or unknown: none.</summary>
