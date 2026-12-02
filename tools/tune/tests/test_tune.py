@@ -600,6 +600,24 @@ class LeagueTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 league.run(cfg, runner, RIVAL_CATALOG, {}, log=lambda *a: None)
 
+    def test_disqualified_candidates_do_not_move_the_mean(self):
+        class Crashing(FakeLeagueRunner):
+            def __call__(self, gs):
+                out = super().__call__(gs)
+                for tag, ms in out.items():
+                    if tag.startswith("c"):
+                        for _, m in ms:
+                            m.exceptions = 1
+                return out
+        with tempfile.TemporaryDirectory() as d:
+            cfg = league.SearchConfig(rival="rhee", out_dir=d, population=4, generations=1, sigma=0.4, only=["holdBar"], others=False)
+            params = league.space(league.parse_rival_catalog(RIVAL_CATALOG, "rhee"), only=["holdBar"])
+            st = league.new_state(cfg, params)
+            before = list(st["mean"])
+            rec = league.generation(cfg, st, params, Crashing(), {}, log=lambda *a: None)
+            self.assertEqual(st["mean"], before)
+            self.assertFalse(rec["promoted"])
+
     def test_estimate(self):
         cfg = league.SearchConfig(rival="rhee", out_dir="", population=6, per_pairing=2, hours=8)
         est = league.estimate(cfg, 4)

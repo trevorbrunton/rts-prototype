@@ -364,9 +364,11 @@ def generation(cfg, st, params, runner, exploits, log=print):
     scored = sorted(((score(played.get(f"c{i}", []), planned), i) for i in range(len(cands))), key=lambda t: (not t[0]["ok"], -t[0]["fitness"]))   # disqualified versions last, whatever their number
 
     # move the mean toward the best half (weighted), in the unit cube
-    mu = max(1, cfg.population // 2)
-    w = weights(mu)
-    st["mean"] = [sum(wi * xs[i][j] for wi, (_, i) in zip(w, scored[:mu])) for j in range(len(params))]
+    # (qualified versions only: a disqualified one says nothing about where to go; none qualified, the mean stays)
+    top = [t for t in scored if t[0]["ok"]][:max(1, cfg.population // 2)]
+    if top:
+        w = weights(len(top))
+        st["mean"] = [sum(wi * xs[i][j] for wi, (_, i) in zip(w, top)) for j in range(len(params))]
 
     best, bi = scored[0]
     rec = {"gen": g, "seed": seed, "sigma": st["sigma"], "champion": champ, "best": best, "best_values": cands[bi],
