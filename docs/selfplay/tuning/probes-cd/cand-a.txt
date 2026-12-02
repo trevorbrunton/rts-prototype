@@ -1,0 +1,5 @@
+# candidate A: Picket 45 ore, turrets hit 50% harder (15 damage)
+compact.picket.ore = 45
+compact.redoubt.damage *= 1.5
+drift.gun_mast.damage *= 1.5
+seamkin.knell.damage *= 1.5
