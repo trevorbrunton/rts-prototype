@@ -223,7 +223,7 @@ namespace RTS
         }
 
         /// <summary>Every rival's tunable numbers ("rival.&lt;id&gt;.holdBar=0.35  # float", curves as rival.&lt;id&gt;.edge.from),
-        /// for tools/tune league. Set them with rival0.* / rival1.* keys.</summary>
+        /// for tools/tune league (steep only for logistic curves). Set them with rival0.* / rival1.* keys.</summary>
         public static List<string> RivalCatalog()
         {
             var lines = new List<string>();
@@ -231,7 +231,12 @@ namespace RTS
             {
                 AddFields(lines, "rival." + r.id, r);
                 foreach (var fi in typeof(RivalDef).GetFields(BindingFlags.Public | BindingFlags.Instance))
-                    if (fi.FieldType == typeof(UtilityCurve)) AddFields(lines, "rival." + r.id + "." + fi.Name, fi.GetValue(r));
+                {
+                    if (fi.FieldType != typeof(UtilityCurve)) continue;
+                    var c = (UtilityCurve)fi.GetValue(r);
+                    // only a logistic curve uses steep: listing it for the others would give a search a number that does nothing
+                    AddFields(lines, "rival." + r.id + "." + fi.Name, c, c.shape == CurveShape.Logistic ? null : "steep");
+                }
             }
             return lines;
         }

@@ -17,7 +17,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from . import metrics, plan, results
+from . import metrics, plan, proposals, results
 
 RIVALS = ("unsung", "dane", "rhee")
 
@@ -124,10 +124,9 @@ def exploit_opponents(exploits, limit=2):
     best = sorted(exploits.items(), key=lambda kv: -kv[1].get("rate", 0))[:limit]
     out = []
     for name, e in best:
-        changes = e.get("changes", "")
-        if isinstance(changes, list):
-            changes = "\n".join(changes)
-        moved = "\n".join(l.replace("slot0.", "slot1.", 1) for l in changes.splitlines() if l.strip().startswith("slot0."))
+        # changes are the proposal's [{"key", "value"}]; its slot0.* (or ai.*) lines become slot 1's, applied last
+        moved = proposals.to_tuning({"changes": [c for c in e.get("changes", []) if c["key"].startswith(("slot0.", "ai."))]},
+                                    slot=1, prefix="slot")
         if moved:
             out.append(Opponent(f"exploit:{name}", "exploit", "classic", moved))
     return out
@@ -227,10 +226,16 @@ def rate(ms):
     return sum(metrics.score_for(m, "p0") for m in ms) / len(ms) if ms else None
 
 
-def score(played):
-    """Fitness and its parts for one version's [(opponent, match)]. Any exception in a match disqualifies it."""
+COMPLETE_SHARE = 0.95   # a version must finish this share of its planned matches (a hang must not hide a loss)
+
+
+def score(played, planned=None):
+    """Fitness and its parts for one version's [(opponent, match)]. Any exception in a match, or too few finished
+    matches (of planned), disqualifies it."""
     if not played:
         return {"fitness": -1.0, "matches": 0, "why": "no matches"}
+    if planned and len(played) < COMPLETE_SHARE * planned:
+        return {"fitness": -1.0, "matches": len(played), "why": f"only {len(played)} of {planned} matches finished"}
     if any(m.exceptions for _, m in played):
         return {"fitness": -1.0, "matches": len(played), "why": "exceptions"}
     by = {}
@@ -319,8 +324,11 @@ def generation(cfg, st, params, runner, exploits, log=print):
         gs += games(f"c{i}", cfg.rival, c, ops, seed, cfg.per_pairing)
     log(f"gen {g}: {len(cands)} candidates + champion against {len(ops)} opponents, {sum(x.job.count for x in gs)} matches")
     played = runner(gs)
-    champ = score(played.get("champ", []))
-    scored = sorted(((score(played.get(f"c{i}", [])), i) for i in range(len(cands))), key=lambda t: -t[0]["fitness"])
+    planned = sum(x.job.count for x in gs if x.tag == "champ")   # every version plays the same games
+    if not any(m.fun for ms in played.values() for _, m in ms):
+        log("warning: no match has a fun line (an old player?): fitness is the win-rate penalties only")
+    champ = score(played.get("champ", []), planned)
+    scored = sorted(((score(played.get(f"c{i}", []), planned), i) for i in range(len(cands))), key=lambda t: -t[0]["fitness"])
 
     # move the mean toward the best half (weighted), in the unit cube
     mu = max(1, cfg.population // 2)
@@ -336,7 +344,8 @@ def generation(cfg, st, params, runner, exploits, log=print):
         cgs = games("champ", cfg.rival, st["champion"], ops, cseed, cfg.confirm_per_pairing)
         cgs += games("chal", cfg.rival, cands[bi], ops, cseed, cfg.confirm_per_pairing)
         cp = runner(cgs)
-        cc, ch = score(cp.get("champ", [])), score(cp.get("chal", []))
+        cplanned = sum(x.job.count for x in cgs if x.tag == "champ")
+        cc, ch = score(cp.get("champ", []), cplanned), score(cp.get("chal", []), cplanned)
         rec["confirm"] = {"champion": cc, "challenger": ch}
         if ch["fitness"] > cc["fitness"] + PROMOTE_MARGIN:
             st["hall"].append(st["champion"])

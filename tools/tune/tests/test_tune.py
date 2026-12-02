@@ -520,7 +520,9 @@ class LeagueTest(unittest.TestCase):
         self.assertIn("rival1.holdBar = 0.45", league.lines(d, 1))
 
     def test_league_and_exploits_move_to_slot_one(self):
-        ex = {"rush": {"rate": 0.8, "changes": "slot0.firstAttackTime = 90\nslot0.harass = 1"}, "weak": {"rate": 0.1, "changes": ""}}
+        # exploits.json as the tuning loop writes it: the proposal's changes as key/value pairs
+        ex = {"rush": {"rate": 0.8, "round": 5, "changes": [{"key": "slot0.firstAttackTime", "value": 90}, {"key": "slot0.harass", "value": 1}]},
+              "weak": {"rate": 0.1, "round": 5, "changes": []}}
         ops = league.league("rhee", {"holdBar": 0.4}, [{"holdBar": 0.5}], ex)
         names = [o.name for o in ops]
         self.assertEqual(names, ["classic", "champion", "past-1", "rival:unsung", "rival:dane", "exploit:rush"])
@@ -548,6 +550,8 @@ class LeagueTest(unittest.TestCase):
         broken = played("classic", 5)
         broken[0][1].exceptions = 1
         self.assertEqual(league.score(broken)["fitness"], -1.0)
+        self.assertEqual(league.score(played("classic", 5), planned=12)["fitness"], -1.0, "games that never finished")
+        self.assertAlmostEqual(league.score(played("classic", 5), planned=10)["fitness"], 0.4)
 
     def test_search_promotes_a_better_version_and_resumes(self):
         with tempfile.TemporaryDirectory() as d:

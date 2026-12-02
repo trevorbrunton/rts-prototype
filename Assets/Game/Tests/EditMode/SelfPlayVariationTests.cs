@@ -418,7 +418,8 @@ namespace RTS.Tests
             foreach (var r in Rivals.All)
             {
                 Assert.IsTrue(keys.Contains("rival." + r.id + ".holdBar"));
-                Assert.IsTrue(keys.Contains("rival." + r.id + ".edge.steep"));
+                Assert.IsTrue(keys.Contains("rival." + r.id + ".edge.from"));
+                Assert.AreEqual(r.edge.shape == CurveShape.Logistic, keys.Contains("rival." + r.id + ".edge.steep"), "steep only where it does something");
                 Assert.IsTrue(keys.Contains("rival." + r.id + ".greed"));
             }
             Assert.IsFalse(keys.Contains("rival.rhee.id"), "only numbers");
