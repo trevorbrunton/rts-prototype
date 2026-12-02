@@ -411,6 +411,7 @@ namespace RTS
                 yield return null;
             }
             Time.captureDeltaTime = 0f;
+            fun.NoteLosses(w.elapsed, w.local.unitsLost + gm.enemy.unitsLost);   // a first loss in the last frame still counts
             string winner, reason;
             if (gm.state == GameState.Ended) { winner = gm.won ? "p0" : "p1"; reason = "destroyed"; }
             else

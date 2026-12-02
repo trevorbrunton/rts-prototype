@@ -76,7 +76,10 @@ namespace RTS
                 if (kind == LaunchKind.Push) stats.pushes++;
                 if (stats.firstAttackAt < 0f) stats.firstAttackAt = now;
                 homeIdle.Reset();
-                attackAim = PickAttackTarget(Centroid(home));
+                tallyA.Clear();
+                int going = home.Count - AIKnobs.ShareOf(home.Count, profile.homeGuardShare), k = 0;
+                foreach (var u in home) if (k++ >= home.Count - going) tallyA.Add(u.def, u.hp);   // the units that leave (the guard stays)
+                attackAim = PickAttackTarget(Centroid(home), tallyA.power);
                 attackTarget = noise.Misclick(noiseRng, attackAim);
                 // homeGuardShare stays home; flankShare goes at a second target (both 0 by default: everyone goes)
                 int guard = AIKnobs.ShareOf(home.Count, profile.homeGuardShare);
@@ -133,7 +136,7 @@ namespace RTS
         /// known enemy structure (RivalLogic.TargetScore): bases over production over turrets, outlying bases more for an
         /// economy raider, guarded ones less, near ones more. With nothing known it searches like the classic AI.
         /// </summary>
-        Vector3 PickAttackTarget(Vector3 from)
+        Vector3 PickAttackTarget(Vector3 from, float ours)
         {
             if (rival == null) return PickTarget(from);
             intel.CopyStructures(knownStructures);
@@ -142,10 +145,8 @@ namespace RTS
             Vector3 theirMain = default; float farthest = -1f;
             foreach (var k in knownStructures)
                 if (k.def.dropOff) { float d = Unit.Dist2D(k.pos, homePos); if (d > farthest) { farthest = d; theirMain = k.pos; } }
-            // the power of the group going: the attack force once out, the army at home when it launches
-            bool attacking = plans.Plan == ArmyPlan.Attack;
-            float ours = 0f;
-            foreach (var u in attacking ? attackers : home) ours += CombatMath.Power(u.def, u.hp);
+            // ours: the power of the group going (the units leaving home at launch, the attack force once out)
+            bool attacking = plans.Plan == ArmyPlan.Attack && attackers.Count > 0;
             int best = -1; float bestScore = float.MinValue;
             for (int i = 0; i < knownStructures.Count; i++)
             {
@@ -213,10 +214,11 @@ namespace RTS
             Vector3 c = Centroid(flankers);
             tallyA.Clear(); tallyB.Clear();
             int idle = 0;
-            foreach (var u in flankers) { tallyA.Add(u.def, u.hp); if (u.IsIdle) idle++; }
+            // a unit inside a gate reads idle; only those idle near the flank target have finished
+            foreach (var u in flankers) { tallyA.Add(u.def, u.hp); if (u.IsIdle && !u.InGate && Unit.Dist2D(u.Pos, flankAt) < 8f) idle++; }
             AddSeenEnemies(tallyB, c, profile.enemyFightRadius);
             bool lost = RetreatLogic.ShouldRetreat(tallyA.power, tallyB.power, AIKnobs.RetreatRatio(profile.retreatRatio, profile.salvageTrades, f.salvageShare));
-            bool done = tallyB.power <= 0f && idle * 2 >= flankers.Count;
+            bool done = tallyB.power <= 0f && idle * 2 >= flankers.Count;   // idle: arrived at flankAt (see the count above)
             if (!lost && !done)
             {
                 foreach (var u in flankers) if (u.IsIdle) u.AttackMoveTo(flankAt);
@@ -287,7 +289,7 @@ namespace RTS
                 foreach (var u in attackers) u.MoveTo(rally);
                 return;
             }
-            attackAim = PickAttackTarget(c);
+            attackAim = PickAttackTarget(c, ourPower);
             attackTarget = noise.Misclick(noiseRng, attackAim);
             foreach (var u in attackers) if (u.IsIdle) u.AttackMoveTo(attackTarget);
             // reinforcements gathered at home join the push (all but the home guard, if any)
@@ -405,6 +407,7 @@ namespace RTS
                 if (profile.pullBackHurt && MicroLogic.ShouldPullBack(u.hp, u.maxHp, threatened, profile.pullBackHp))
                 {
                     if (attackerSet.Remove(u)) attackers.Remove(u);
+                    if (flankerSet.Remove(u)) flankers.Remove(u);   // pulled back: no longer the flank's to send on
                     u.MoveTo(rally);
                     pulled.Add(u); pulledAt.Add(now); pulledSet.Add(u);
                     continue;
