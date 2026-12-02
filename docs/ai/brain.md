@@ -34,7 +34,7 @@ Matches are deterministic by seed, so the log is also the replay: rerun the seed
 | Attack | locked (first attack time, retreat lock, cooldown), or under `moveOutMinSupply` | odds (power edge, or the fight predictor's chance) x army size (or boredom after idling); a maxed-out army, or one past `moveOutSupply`, counts full odds and goes whatever the odds, as the classic AI does | Launches the attack (looking first on old news, as before) |
 | Expand | a base on the way, at the base cap, too early, no free site, main base adrift | saturation or ore bank x safety | Starts the next base (replaces `ExpansionPlanner.ShouldExpand`) |
 | Tech | nothing left, no free research structure, too early | bank x safety | Holds production back for research (as `prioritiseResearch`) |
-| Raid | doesn't raid, a raid is out, too early, too few raiders, enemy base unknown | time since the last raid | Sends the raid (replaces the raid timer) |
+| Raid | doesn't raid (only Hard sets `harass`, so Easy and Normal never raid, as before), a raid is out, too early, too few raiders, enemy base unknown | time since the last raid | Sends the raid (replaces the raid timer) |
 | Build up | never | stronger when behind | Nothing leaves; the army gathers |
 
 How it is built, after aava's carer matcher:
@@ -65,10 +65,12 @@ The overlay's `fight` line shows the call, the chance and the share of the army 
 
 ```
 # tuning file (tools/tune, -rts-tuning, TUNING=...)
-ai.strategyLayer = 1
-ai.fightPredictor = 1
+ai.all.strategyLayer = 1
+ai.all.fightPredictor = 1
 slot0.predictCommit = 0.65
 ```
+
+Keys take the `ai.all.`, `ai.<difficulty>.` or `slotN.` prefix; a bare `ai.<field>` is refused.
 
 ```sh
 TUNING=brain.txt BRAIN=1 RIVAL0=dane tools/selfplay.sh brain-dane 10
