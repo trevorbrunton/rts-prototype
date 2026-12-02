@@ -375,5 +375,58 @@ namespace RTS.Tests
             // every catalogue key is accepted
             Assert.DoesNotThrow(() => TuningOverrides.Validate(TuningOverrides.Parse(string.Join("\n", lines))));
         }
+
+        [Test]
+        public void RivalLinesTuneACopyOfOneSeatsRival()
+        {
+            var r = Rivals.Rhee;
+            float hold = r.holdBar, greed = r.greed, from = r.edge.from;
+            var t = TuningOverrides.Parse("rival0.holdBar=0.7\nrival0.edge.from*=0.5\nrival1.greed=-0.2");
+            Assert.DoesNotThrow(() => TuningOverrides.Validate(t));
+            var undo = TuningOverrides.ApplyToDefs(t);   // rival lines are not faction numbers: skipped, not refused
+            undo.Restore();
+            var a = TuningOverrides.ApplyToRival(r, 0, t);
+            var b = TuningOverrides.ApplyToRival(r, 1, t);
+            Assert.AreNotSame(r, a); Assert.AreNotSame(r, b); Assert.AreNotSame(a, b);
+            Assert.AreEqual("rhee", a.id);
+            Assert.AreEqual(0.7f, a.holdBar); Assert.AreEqual(from * 0.5f, a.edge.from, 1e-6f); Assert.AreEqual(greed, a.greed);
+            Assert.AreEqual(-0.2f, b.greed); Assert.AreEqual(hold, b.holdBar);
+            Assert.AreEqual(r.edge.to, a.edge.to, "the rest of the curve is kept");
+            // the shared rival is untouched, and a seat without lines keeps it as it is
+            Assert.AreEqual(hold, r.holdBar); Assert.AreEqual(greed, r.greed); Assert.AreEqual(from, r.edge.from);
+            Assert.AreSame(r, TuningOverrides.ApplyToRival(r, 0, TuningOverrides.Parse("rival1.greed=0")));
+            Assert.IsNull(TuningOverrides.ApplyToRival(null, 0, TuningOverrides.Parse("ai.all.retreatRatio=0.5")));
+        }
+
+        [Test]
+        public void RivalLinesRefuseWhatTheyCannotSet()
+        {
+            Assert.Throws<System.ArgumentException>(() => TuningOverrides.Validate(TuningOverrides.Parse("rival0.nonsense=1")));
+            Assert.Throws<System.ArgumentException>(() => TuningOverrides.Validate(TuningOverrides.Parse("rival0.edge.nonsense=1")));
+            Assert.Throws<System.ArgumentException>(() => TuningOverrides.Validate(TuningOverrides.Parse("rival0.edge=1")), "a curve takes a part");
+            Assert.Throws<System.ArgumentException>(() => TuningOverrides.Validate(TuningOverrides.Parse("rival0.holdBar.from=1")));
+            Assert.Throws<System.ArgumentException>(() => TuningOverrides.Validate(TuningOverrides.Parse("rival2.holdBar=1")));
+            Assert.Throws<System.ArgumentException>(() => TuningOverrides.ApplyToRival(null, 1, TuningOverrides.Parse("rival1.holdBar=0.5")), "the classic AI has no rival numbers");
+        }
+
+        [Test]
+        public void RivalCatalogListsEveryRivalsNumbersAsSettableKeys()
+        {
+            var lines = TuningOverrides.RivalCatalog();
+            var keys = new HashSet<string>();
+            foreach (var l in lines) Assert.IsTrue(keys.Add(l.Substring(0, l.IndexOf('='))), l);
+            foreach (var r in Rivals.All)
+            {
+                Assert.IsTrue(keys.Contains("rival." + r.id + ".holdBar"));
+                Assert.IsTrue(keys.Contains("rival." + r.id + ".edge.steep"));
+                Assert.IsTrue(keys.Contains("rival." + r.id + ".greed"));
+            }
+            Assert.IsFalse(keys.Contains("rival.rhee.id"), "only numbers");
+            Assert.IsTrue(lines.Contains("rival.unsung.holdBar=0.35  # float"));
+            // each one is accepted as a seat's key (rival.<id>.x -> rival0.x)
+            var asSeat = new List<string>();
+            foreach (var l in lines) asSeat.Add("rival0." + l.Substring(l.IndexOf('.', 6) + 1));
+            Assert.DoesNotThrow(() => TuningOverrides.Validate(TuningOverrides.Parse(string.Join("\n", asSeat))));
+        }
     }
 }

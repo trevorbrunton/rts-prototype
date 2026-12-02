@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from tune import metrics, stats, proposals, plan, llm, results, loop  # noqa: E402
+from tune import metrics, stats, proposals, plan, llm, results, loop, league  # noqa: E402
 
 
 def read(path):
@@ -452,6 +452,134 @@ class LoopTest(unittest.TestCase):
         ai = loop.estimate(loop.RoundConfig(round=3, phase="ai", proposals=20, screen_matches=40, confirm=3, confirm_matches=20))
         self.assertEqual(ai["matches"], 360 + 3 * 42 + 20 * 42 + 3 * 120 + 3 * 120 + 3 * 360 + 360)
         self.assertGreater(est["hours"], 1.0)
+
+
+RIVAL_CATALOG = """rival.rhee.holdBar=0.45  # float
+rival.rhee.greed=0.8  # float
+rival.rhee.edge.from=0.8  # float
+rival.rhee.edge.to=1.3  # float
+rival.rhee.edge.steep=8.0  # float
+rival.dane.holdBar=0.55  # float
+"""
+
+
+def fun_line(seed, close=0, comeback=0, lc=0):
+    return f"RTS aitest fun: seed={seed} leadChanges={lc} close={close} comeback={comeback} lead75=0.1"
+
+
+class FakeLeagueRunner:
+    """Scores versions by their numbers: a lower holdBar wins more and makes closer matches (made up, for the tests)."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, gs):
+        self.calls.append(gs)
+        out = {}
+        for g in gs:
+            hold = 0.45
+            for l in g.tuning.splitlines():
+                if l.startswith("rival0.holdBar"):
+                    hold = float(l.split("=")[1])
+            for i in range(g.job.count):
+                seed = g.job.seed + i
+                win = "p0" if (seed % 10) / 10 > hold else "p1"
+                ls = [line(seed, win, "normal", "drift", "normal", "compact"), fun_line(seed, close=int(hold < 0.4), lc=1)]
+                out.setdefault(g.tag, []).extend((g.opponent, m) for m in results.read_lines(ls))
+        return out
+
+
+class LeagueTest(unittest.TestCase):
+    def test_fun_lines_are_attached_to_their_match(self):
+        ms = results.read_lines([line(5, "p0", "normal", "drift", "normal", "compact"), fun_line(5, close=1, lc=2),
+                                 line(6, "p1", "normal", "drift", "normal", "compact")])
+        self.assertEqual(ms[0].fun["close"], "1")
+        self.assertEqual(ms[1].fun, {})
+        self.assertAlmostEqual(league.fun_value(ms[0]), 0.4 + 0.3 * 2 / 3)
+        self.assertIsNone(league.fun_value(ms[1]))
+
+    def test_catalog_space_and_curves(self):
+        d = league.parse_rival_catalog(RIVAL_CATALOG, "rhee")
+        self.assertEqual(d, {"holdBar": 0.45, "greed": 0.8, "edge.from": 0.8, "edge.to": 1.3, "edge.steep": 8.0})
+        with self.assertRaises(ValueError):
+            league.parse_rival_catalog(RIVAL_CATALOG, "unsung")
+        ps = {p.key: p for p in league.space(d, span=0.25)}
+        self.assertAlmostEqual(ps["holdBar"].lo, 0.45 - 0.225)
+        self.assertAlmostEqual(ps["greed"].hi, 1.0, msg="clipped to the limit")
+        params = league.space(d)
+        self.assertEqual(league.decode(params, league.encode(params, d)), {k: round(v, 4) for k, v in d.items()})
+        # a curve's "to" never falls below its "from"
+        x = league.encode(params, d)
+        x[[p.key for p in params].index("edge.from")] = 1.0
+        x[[p.key for p in params].index("edge.to")] = 0.0
+        v = league.decode(params, x)
+        self.assertGreaterEqual(v["edge.to"], v["edge.from"] + league.CURVE_GAP - 1e-6)
+        self.assertEqual([p.key for p in league.space(d, only=["holdBar"])], ["holdBar"])
+        with self.assertRaises(ValueError):
+            league.space(d, only=["nonsense"])
+        self.assertIn("rival1.holdBar = 0.45", league.lines(d, 1))
+
+    def test_league_and_exploits_move_to_slot_one(self):
+        ex = {"rush": {"rate": 0.8, "changes": "slot0.firstAttackTime = 90\nslot0.harass = 1"}, "weak": {"rate": 0.1, "changes": ""}}
+        ops = league.league("rhee", {"holdBar": 0.4}, [{"holdBar": 0.5}], ex)
+        names = [o.name for o in ops]
+        self.assertEqual(names, ["classic", "champion", "past-1", "rival:unsung", "rival:dane", "exploit:rush"])
+        self.assertEqual(ops[1].rival1, "rhee")
+        self.assertIn("rival1.holdBar = 0.4", ops[1].tuning)
+        self.assertEqual(ops[-1].tuning, "slot1.firstAttackTime = 90\nslot1.harass = 1")
+        g = league.games("c0", "rhee", {"holdBar": 0.3}, ops[1:2], 2000)[0]
+        self.assertIn("rival0.holdBar = 0.3", g.tuning)
+        self.assertIn("rival1.holdBar = 0.4", g.tuning)
+        a = g.args("/t", "eval")
+        self.assertEqual(a[a.index("-rts-rival0") + 1], "rhee")
+        self.assertEqual(a[a.index("-rts-rival1") + 1], "rhee")
+
+    def test_score_rewards_fun_and_keeps_win_rates_in_band(self):
+        def played(kind, wins, n=10, close=1):
+            op = league.Opponent(kind, kind)
+            return [(op, results.read_lines([line(i, "p0" if i < wins else "p1", "normal", "drift", "normal", "compact"),
+                                             fun_line(i, close=close)])[0]) for i in range(n)]
+        good = league.score(played("classic", 5) + played("past", 5))
+        self.assertAlmostEqual(good["fitness"], 0.4)
+        wall = league.score(played("classic", 10) + played("past", 5))
+        self.assertAlmostEqual(wall["fitness"], 0.4 - league.PENALTY * 0.35, msg="beating the classic AI every time is not fun")
+        dull = league.score(played("classic", 5, close=0))
+        self.assertLess(dull["fitness"], good["fitness"])
+        broken = played("classic", 5)
+        broken[0][1].exceptions = 1
+        self.assertEqual(league.score(broken)["fitness"], -1.0)
+
+    def test_search_promotes_a_better_version_and_resumes(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = league.SearchConfig(rival="rhee", out_dir=d, population=4, generations=2, sigma=0.4, only=["holdBar"], others=False)
+            runner = FakeLeagueRunner()
+            st = league.run(cfg, runner, RIVAL_CATALOG, {}, log=lambda *a: None)
+            self.assertEqual(st["gen"], 2)
+            self.assertTrue(os.path.exists(os.path.join(d, "champion.tuning")))
+            self.assertIn("League search: rhee", read(os.path.join(d, "report.md")))
+            self.assertEqual(len(read(os.path.join(d, "generations.jsonl")).splitlines()), 2)
+            # every game of a generation shares the champion's seeds, and each candidate plays every opponent
+            first = runner.calls[0]
+            self.assertEqual({g.job.seed for g in first if g.tag == "champ"}, {g.job.seed for g in first if g.tag == "c0"})
+            # resumes where it stopped
+            cfg.generations = 3
+            st = league.run(cfg, runner, RIVAL_CATALOG, {}, log=lambda *a: None)
+            self.assertEqual(st["gen"], 3)
+            for h in st["history"]:
+                self.assertIn("best", h)
+            if any(h["promoted"] for h in st["history"]):
+                self.assertNotEqual(st["champion"]["holdBar"], 0.45)
+                self.assertTrue(st["hall"])
+            # a state for other numbers is refused, not mixed up
+            cfg.only = ["greed"]
+            with self.assertRaises(RuntimeError):
+                league.run(cfg, runner, RIVAL_CATALOG, {}, log=lambda *a: None)
+
+    def test_estimate(self):
+        cfg = league.SearchConfig(rival="rhee", out_dir="", population=6, per_pairing=2, hours=8)
+        est = league.estimate(cfg, 4)
+        self.assertEqual(est["per_generation"], 7 * 4 * 3 * 2)
+        self.assertGreater(est["generations"], 0)
 
 
 if __name__ == "__main__":
