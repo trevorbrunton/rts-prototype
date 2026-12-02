@@ -244,34 +244,9 @@ namespace RTS
                 plans.Recall();
             }
             ReinforceThroughGate();
-            // holdAtDefences: outmatched, the home army gathers by the main base's defences and meets the attack there,
-            // instead of walking out to it a few units at a time as they are trained
-            if (profile.holdAtDefences && main != null && HoldAtDefences(tallyB.power)) return;
             foreach (var u in home)
                 if (u.IsIdle || u.order == OrderType.Move || u.order == OrderType.AttackMove && u.target == null && Unit.Dist2D(u.destination, threatAt) > 10f)
                     u.AttackMoveTo(threatAt);
-        }
-
-        /// <summary>
-        /// holdAtDefences: with the attack beyond the main base's defences and stronger than what we have at home (army
-        /// and turrets by the main), the home units wait at the main base, at the edge facing the attack, and fight
-        /// whatever comes into reach (idle there, so they are sent at the threat as usual once the hold ends). True while
-        /// holding. Units already shooting keep at it.
-        /// </summary>
-        bool HoldAtDefences(float homePower)
-        {
-            Vector3 hold = main.Center + Vector3.ClampMagnitude(threatAt - main.Center, 5f);
-            float defence = homePower;
-            foreach (var b in myBuildings)
-                if (b.complete && b.def.IsTurret && Unit.Dist2D(b.Center, main.Center) < profile.threatRadius) defence += CombatMath.TurretPower(b.def, b.hp, f.turretRangeBonus);
-            if (!DefenceLogic.ShouldHold(homePower, defence, threatPower, Unit.Dist2D(threatAt, main.Center), profile.threatRadius)) return false;
-            stats.holdSeconds += profile.thinkInterval;
-            foreach (var u in home)
-            {
-                if (u.target != null && u.target.alive) continue;
-                if (Unit.Dist2D(u.Pos, hold) > 4f && (u.order != OrderType.AttackMove || Unit.Dist2D(u.destination, hold) > 2f)) u.AttackMoveTo(hold);
-            }
-            return true;
         }
 
         /// <summary>
@@ -312,10 +287,7 @@ namespace RTS
             // faction know-how: inside our resonance field we hit harder; salvage pays back what a trade costs
             float ourPower = AIKnobs.FieldPower(tallyA.power, profile.fieldFighting, profile.fieldFighting && w.InField(me, c), f.fieldDamageBonus);
             float retreatRatio = AIKnobs.RetreatRatio(profile.retreatRatio, profile.salvageTrades, f.salvageShare);
-            bool lost = RetreatLogic.ShouldRetreat(ourPower, tallyB.power, retreatRatio);
-            // escapeCheck: a retreat the enemy would run down loses every unit without a shot back, so fight it out
-            if (lost && profile.escapeCheck && !RetreatLogic.CanEscape(tallyA.Speed, tallyB.Speed, Unit.Dist2D(c, rally))) { lost = false; stats.standsInsteadOfRetreat++; }
-            if (lost && plans.StartRetreat(now, profile.reattackLock))
+            if (RetreatLogic.ShouldRetreat(ourPower, tallyB.power, retreatRatio) && plans.StartRetreat(now, profile.reattackLock))
             {
                 hurtAt = attackAim; hurtTime = now;   // grudge: remember where it went wrong
                 foreach (var u in attackers) u.MoveTo(rally);

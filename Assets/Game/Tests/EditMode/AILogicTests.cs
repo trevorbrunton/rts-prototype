@@ -229,41 +229,5 @@ namespace RTS.Tests
             Assert.IsFalse(MicroLogic.ShouldPullBack(20f, 100f, false));
             Assert.IsFalse(MicroLogic.ShouldPullBack(80f, 100f, true));
         }
-    
-        [Test]
-        public void ARetreatTheEnemyWouldRunDownIsFoughtOut()
-        {
-            Assert.IsTrue(RetreatLogic.CanEscape(3.0f, 3.1f, 60f), "about as fast");
-            Assert.IsFalse(RetreatLogic.CanEscape(3.0f, 3.9f, 60f), "slower and far from home");
-            Assert.IsTrue(RetreatLogic.CanEscape(3.0f, 3.9f, RetreatLogic.SafeRetreatDistance), "home is close");
-            Assert.IsTrue(RetreatLogic.CanEscape(0f, 3.9f, 60f), "unknown speed never blocks a retreat");
-            Assert.IsTrue(RetreatLogic.CanEscape(3.0f, 0f, 60f), "only turrets: they don't chase");
-        }
-
-        [Test]
-        public void ArmyTallySpeedIsWeightedByPowerAndIgnoresTurrets()
-        {
-            var slow = new UnitDef { id = "slow", hp = 100, damage = 10, cooldown = 1, range = 5, speed = 2f };
-            var fast = new UnitDef { id = "fast", hp = 100, damage = 10, cooldown = 1, range = 5, speed = 4f };
-            var t = new ArmyTally();
-            Assert.AreEqual(0f, t.Speed);
-            t.Add(slow, 100); t.Add(fast, 100);
-            Assert.AreEqual(3f, t.Speed, 1e-4f);
-            t.AddTurret(new BuildingDef { id = "gun", hp = 400, damage = 10, range = 7, cooldown = 1 }, 400, 0f);
-            Assert.AreEqual(3f, t.Speed, 1e-4f);
-            var copy = new ArmyTally(); copy.CopyFrom(t);
-            Assert.AreEqual(3f, copy.Speed, 1e-4f);
-            t.Clear();
-            Assert.AreEqual(0f, t.Speed);
-        }
-
-        [Test]
-        public void OutmatchedDefendersHoldAtTheMainBase()
-        {
-            Assert.IsTrue(DefenceLogic.ShouldHold(100f, 200f, 300f, 30f, 16f), "a bigger attack still out at an outlying base");
-            Assert.IsFalse(DefenceLogic.ShouldHold(100f, 200f, 300f, 8f, 16f), "at the main base: everyone fights");
-            Assert.IsFalse(DefenceLogic.ShouldHold(100f, 400f, 300f, 30f, 16f), "strong enough to go out");
-            Assert.IsFalse(DefenceLogic.ShouldHold(0f, 200f, 300f, 30f, 16f), "nobody home to hold");
-        }
-}
+    }
 }

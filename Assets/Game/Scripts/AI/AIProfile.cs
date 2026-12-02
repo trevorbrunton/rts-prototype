@@ -105,10 +105,6 @@ namespace RTS
         public float homeGuardShare;               // 0..0.5: share of the army kept home when an attack goes out
         public float mapControl;                   // 0..1: how far toward the map centre the army waits (0: by the base)
 
-        // comebacks and fights (balance round 4; off: today's behaviour)
-        public bool escapeCheck;                   // don't retreat from a lost fight the enemy would run down (RetreatLogic.CanEscape): fight it out
-        public bool holdAtDefences;                // outmatched at home: gather by the main base's defences instead of walking out to the threat one by one
-
         // tech
         public bool armorFirst;                    // research armour before weapons on a tie
 

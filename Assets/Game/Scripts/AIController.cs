@@ -25,9 +25,6 @@ namespace RTS
         /// <summary>A rival's mood at its last launch decision (AIKnobs.MoodName), attacks split across two targets, and mistakes made (mistakeRate).</summary>
         public string mood = "steady";
         public int flanks, slips;
-        /// <summary>Lost fights fought out because a retreat would have been run down (escapeCheck), and seconds spent holding at the main base's defences (holdAtDefences).</summary>
-        public int standsInsteadOfRetreat;
-        public float holdSeconds;
         public float idleArmySeconds, supplyBlockedSeconds;
         /// <summary>Abilities used, by AbilityKind.</summary>
         public readonly int[] abilityUses = new int[System.Enum.GetValues(typeof(AbilityKind)).Length];
@@ -55,7 +52,7 @@ namespace RTS
             " idleArmy=" + idleArmySeconds.ToString("0") + " supplyBlocked=" + supplyBlockedSeconds.ToString("0") +
             " moveOuts=" + moveOuts + " pushes=" + pushes + " research=" + researchStarted +
             " abilities=" + AbilityUsesTotal + " abilityMix=" + AbilityMix() + " relocations=" + relocations + " transits=" + transits + " scoutsLost=" + scoutsLost +
-            " rival=" + rival + " mood=" + mood + " flanks=" + flanks + " slips=" + slips + " stands=" + standsInsteadOfRetreat + " held=" + holdSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " firstAttack=" + (firstAttackAt >= 0f ? firstAttackAt.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : "none");
+            " rival=" + rival + " mood=" + mood + " flanks=" + flanks + " slips=" + slips + " firstAttack=" + (firstAttackAt >= 0f ? firstAttackAt.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : "none");
     }
 
     /// <summary>

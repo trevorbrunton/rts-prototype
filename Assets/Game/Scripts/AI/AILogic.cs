@@ -12,7 +12,6 @@ namespace RTS
         public float power, armoredPower;
         public float bonusVsLightPower, bonusVsArmoredPower;
         float lightArmorSum, armoredArmorSum;
-        float unitPower, speedSum;   // units only (turrets don't move): power-weighted speed
         public int supply, count;
 
         public bool Known => power > 0f;
@@ -22,12 +21,10 @@ namespace RTS
         public float BonusVsArmoredShare => power > 0f ? bonusVsArmoredPower / power : 0f;
         public float LightArmor => power - armoredPower > 0f ? lightArmorSum / (power - armoredPower) : 0f;
         public float ArmoredArmor => armoredPower > 0f ? armoredArmorSum / armoredPower : 0f;
-        /// <summary>The units' speed, weighted by power (0 with no units): how fast the group as a whole can move.</summary>
-        public float Speed => unitPower > 0f ? speedSum / unitPower : 0f;
 
         public void Clear()
         {
-            power = armoredPower = bonusVsLightPower = bonusVsArmoredPower = lightArmorSum = armoredArmorSum = unitPower = speedSum = 0f;
+            power = armoredPower = bonusVsLightPower = bonusVsArmoredPower = lightArmorSum = armoredArmorSum = 0f;
             supply = count = 0;
         }
 
@@ -35,7 +32,6 @@ namespace RTS
         {
             float p = CombatMath.Power(def, hp);
             power += p;
-            unitPower += p; speedSum += p * def.speed;
             supply += def.supply; count++;
             if (def.armorType == ArmorType.Armored) { armoredPower += p; armoredArmorSum += def.armor * p; }
             else lightArmorSum += def.armor * p;
@@ -51,7 +47,6 @@ namespace RTS
         {
             power = o.power; armoredPower = o.armoredPower; bonusVsLightPower = o.bonusVsLightPower; bonusVsArmoredPower = o.bonusVsArmoredPower;
             lightArmorSum = o.lightArmorSum; armoredArmorSum = o.armoredArmorSum; supply = o.supply; count = o.count;
-            unitPower = o.unitPower; speedSum = o.speedSum;
         }
 
         /// <summary>A defensive structure: adds to power, not to the unit mix.</summary>
@@ -129,19 +124,6 @@ namespace RTS
         /// <summary>Retreat when the fight nearby is lost: our power below the enemy's times the ratio.</summary>
         public static bool ShouldRetreat(float mine, float enemy, float ratio) => enemy > 0f && mine < enemy * ratio;
 
-        /// <summary>Enemies this much faster than us run a retreat down (AIProfile.escapeCheck).</summary>
-        public const float OutrunMargin = 1.05f;
-        /// <summary>A retreat this close to home reaches the defences before it is caught.</summary>
-        public const float SafeRetreatDistance = 18f;
-
-        /// <summary>
-        /// Whether pulling back from a lost fight saves the army (AIProfile.escapeCheck): yes when we are about as fast
-        /// as the enemy units in the fight, or home is close. Otherwise the retreat is run down from behind and every
-        /// unit dies without firing, so the army does better to fight it out. Unknown speeds (0) never block a retreat.
-        /// </summary>
-        public static bool CanEscape(float ourSpeed, float enemySpeed, float distanceHome) =>
-            ourSpeed <= 0f || enemySpeed <= 0f || enemySpeed <= ourSpeed * OutrunMargin || distanceHome <= SafeRetreatDistance;
-
         /// <summary>Attack with enough units and, if the enemy army has been seen, a clear edge over it.</summary>
         /// <summary>
         /// Recent enough knowledge to attack on: their army seen within 'freshness' seconds, or their base looked at
@@ -152,18 +134,6 @@ namespace RTS
 
         public static bool ReadyToAttack(float mine, float knownEnemy, int supply, int needSupply, float ratio) =>
             supply >= needSupply && (knownEnemy <= 0f || mine >= knownEnemy * ratio);
-    }
-
-    /// <summary>Defending at home (AIProfile.holdAtDefences).</summary>
-    public static class DefenceLogic
-    {
-        /// <summary>
-        /// Hold at the main base's defences instead of walking out: the attack is outside the main base's reach (beyond
-        /// the threat radius, so it is at an outlying structure or on its way) and stronger than the home army with the
-        /// main base's turrets. Once it comes close, or we are strong enough, everyone fights as usual.
-        /// </summary>
-        public static bool ShouldHold(float homeArmy, float homeWithDefences, float threat, float threatDistanceFromMain, float threatRadius) =>
-            homeArmy > 0f && threat > homeWithDefences && threatDistanceFromMain > threatRadius * 0.75f;
     }
 
     public static class ExpansionPlanner

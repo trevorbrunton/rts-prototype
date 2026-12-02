@@ -1,2 +1,0 @@
-# probe: Normal AIs hold at the main base when outmatched
-ai.normal.holdAtDefences = 1

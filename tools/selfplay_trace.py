@@ -1,4 +1,4 @@
-# usage: python3 -I tracescan.py LOGDIR [EVERY=30]: a compact timeline per match from "RTS aitest trace:" lines
+# usage: python3 -I tools/selfplay_trace.py LOGDIR [EVERY=30]: a compact timeline per match from "RTS aitest trace:" lines (TRACE=10 tools/selfplay.sh)
 import sys, re, glob, os
 d = sys.argv[1]; every = int(sys.argv[2]) if len(sys.argv) > 2 else 30
 kv = re.compile(r'(\w+)=([^\s|]+)')

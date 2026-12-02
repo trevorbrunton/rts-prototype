@@ -1,4 +1,0 @@
-# comeback probe: hold at defences + three turrets
-compact.picket.ore = 45
-ai.normal.turretsPerBase = 3
-ai.normal.holdAtDefences = 1

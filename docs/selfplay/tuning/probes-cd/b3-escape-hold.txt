@@ -1,3 +1,0 @@
-# probe: both
-ai.normal.escapeCheck = 1
-ai.normal.holdAtDefences = 1

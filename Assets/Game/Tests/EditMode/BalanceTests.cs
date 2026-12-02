@@ -78,10 +78,14 @@ namespace RTS.Tests
         [Test]
         public void LightUnitsTradeRoughlyEvenlyForTheirCost()
         {
-            // per unit of cost, hit points times damage per second against each other (armour counted) within a fifth
+            // per unit of cost, hit points times damage per second against each other (armour counted). On paper the Picket
+            // is ahead: since balance round 4 (Picket 45 ore) by about a third. The sum leaves out what the Deckhand has that
+            // the Picket doesn't (Harpoon, salvage, speed), and self-play at 50 ore still lost the Compact 9 fights in 10
+            // (docs/selfplay/round-4.md). So: the Picket ahead, by no more than 40%, and never behind.
             var picket = Compact.Unit("picket"); var deckhand = Drift.Unit("deckhand");
             float a = Value(picket, deckhand), b = Value(deckhand, picket);
-            Assert.Less(UnityEngine.Mathf.Abs(a - b) / UnityEngine.Mathf.Max(a, b), 0.20f, "picket " + a + " vs deckhand " + b);
+            Assert.GreaterOrEqual(a, b, "picket " + a + " vs deckhand " + b);
+            Assert.Less((a - b) / a, 0.40f, "picket " + a + " vs deckhand " + b);
         }
 
         [Test]

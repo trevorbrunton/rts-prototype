@@ -1,2 +1,0 @@
-# probe: Normal AIs fight out retreats they cannot escape
-ai.normal.escapeCheck = 1
