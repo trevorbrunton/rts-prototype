@@ -117,6 +117,9 @@ run_player pacing "RTS pacing test: PASS" -batchmode -nographics -rts-pacingtest
 echo "== opening doctrine (the pick holds the match, applies, survives a load)"
 run_player doctrine "RTS doctrine test: PASS" -batchmode -nographics -rts-doctrinetest
 
+echo "== faction powers (Mandate by defending, Barrage and Hush on a group, rising cost)"
+run_player powers "RTS power test: PASS" -batchmode -nographics -rts-powertest
+
 echo "== keystones (one per tier, the other closes, effects apply, a load keeps them)"
 run_player keystones "RTS keystone test: PASS" -batchmode -nographics -rts-keystonetest
 

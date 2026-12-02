@@ -18,6 +18,9 @@ namespace RTS
         public float gatherMultiplier = 1f;
         /// <summary>How fast this player's buildings train (a Gauntlet boon raises it).</summary>
         public float trainSpeed = 1f;
+        /// <summary>The faction's power currency (FactionPowers) and how often its power has been used this match.</summary>
+        public float power;
+        public int powerUses;
         /// <summary>Keystones dedicated this match (KeystoneDef ids) and tiers being dedicated now.</summary>
         public readonly System.Collections.Generic.List<string> keystones = new System.Collections.Generic.List<string>();
         public readonly System.Collections.Generic.HashSet<int> keystonePending = new System.Collections.Generic.HashSet<int>();
