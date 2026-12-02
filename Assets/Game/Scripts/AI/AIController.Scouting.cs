@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace RTS
 {
-    /// <summary>Scouting: an early worker to the far base sites, later checks with a cheap unit.</summary>
+    /// <summary>Scouting: an early worker to the far base sites, later checks with a fast, cheap unit. A scout killed on the way counts as a failed look.</summary>
     public partial class AIController
     {
         Unit scout;
@@ -16,11 +16,45 @@ namespace RTS
 
         bool LookFailed(Vector3? p) => looks.At(p, now) == LookState.Unreachable;
 
+        /// <summary>
+        /// Whether we have a scout reference at all, alive or not. A destroyed unit compares equal to null in Unity, so a
+        /// plain null check skipped the death check and the lost look was never recorded.
+        /// </summary>
+        bool HasScout => !ReferenceEquals(scout, null);
+        Vector3 scoutLastPos;   // where the scout was at the last think, for how far it got if it dies
+
+        /// <summary>The scout died on its way: record the point it was heading for as a lost look, then let it go.</summary>
+        void ScoutLost()
+        {
+            if (scoutStep < scoutRoute.Count)
+            {
+                var target = scoutRoute[scoutStep];
+                looks.RecordFailed(target, now, ScoutLogic.LostHoldSeconds(Unit.Dist2D(scoutLastPos, homePos), Unit.Dist2D(target, homePos)));
+            }
+            stats.scoutsLost++;
+            scout = null;
+        }
+
+        /// <summary>The scout for a look from home: the cheapest of the fastest units (never a commander).</summary>
+        Unit PickScout()
+        {
+            float maxSpeed = 0f;
+            foreach (var u in home) if (!u.def.isCommander) maxSpeed = Mathf.Max(maxSpeed, u.def.speed);   // a commander costs nothing but never scouts
+            Unit best = null;
+            foreach (var u in home)
+            {
+                if (u.def.isCommander || !ScoutLogic.FastEnough(u.def.speed, maxSpeed)) continue;
+                if (best == null || ScoutLogic.BetterScout(u.def.speed, u.def.ore + u.def.flux, best.def.speed, best.def.ore + best.def.flux)) best = u;
+            }
+            return best;
+        }
+
         void Scouting()
         {
-            if (scout != null)
+            if (HasScout)
             {
-                if (!scout.alive) scout = null;
+                if (scout != null && scout.alive) scoutLastPos = scout.Pos;
+                if (scout == null || !scout.alive) ScoutLost();
                 else if (scoutStep >= scoutRoute.Count) ReleaseScout();
                 else if (ScoutLogic.Check(Unit.Dist2D(scout.Pos, scoutRoute[scoutStep]), scout.IsIdle, 5f) is var progress && progress != ScoutProgress.Travelling)
                 {
@@ -58,7 +92,7 @@ namespace RTS
                 return;
             }
 
-            if (scout == null && profile.rescoutInterval > 0f && now >= nextRescout)
+            if (!HasScout && profile.rescoutInterval > 0f && now >= nextRescout)
             {
                 nextRescout = now + profile.rescoutInterval;
                 var enemy = EnemyHome();
@@ -70,34 +104,31 @@ namespace RTS
                     if (siteSeenAt[i] < oldest) { oldest = siteSeenAt[i]; pick = i; }
                 }
                 if (pick < 0) return;
-                Unit cheapest = null;
-                foreach (var u in home)
-                    if (!u.def.isCommander && (cheapest == null || u.def.ore + u.def.flux < cheapest.def.ore + cheapest.def.flux)) cheapest = u;   // a commander costs nothing but never scouts
-                if (cheapest == null) return;
+                var u = PickScout();
+                if (u == null) return;
                 scoutRoute.Clear();
                 scoutRoute.Add(sites[pick]);
-                StartScout(cheapest, true);
+                StartScout(u, true);
             }
         }
 
-        /// <summary>Sends the cheapest unit at home to look at where the enemy lives, if nobody is scouting already.</summary>
+        /// <summary>Sends a fast, cheap unit at home to look at where the enemy lives, if nobody is scouting already.</summary>
         void RequestLook()
         {
-            if (scout != null) return;
+            if (HasScout) return;
             var target = EnemyHome();
             if (!target.HasValue || looks.At(target, now) != LookState.NotLooked) return;   // looked lately, or can't
-            Unit cheapest = null;
-            foreach (var u in home)
-                if (!u.def.isCommander && (cheapest == null || u.def.ore + u.def.flux < cheapest.def.ore + cheapest.def.flux)) cheapest = u;   // a commander costs nothing but never scouts
-            if (cheapest == null) return;
+            var u = PickScout();
+            if (u == null) return;
             scoutRoute.Clear();
             scoutRoute.Add(target.Value);
-            StartScout(cheapest, true);
+            StartScout(u, true);
         }
 
         void StartScout(Unit u, bool soldier)
         {
             scout = u; scoutIsSoldier = soldier; scoutStep = 0;
+            scoutLastPos = u.Pos;
             workers.Remove(u); army.Remove(u); home.Remove(u);
             u.MoveTo(scoutRoute[0]);
             stats.scoutsSent++;
@@ -106,8 +137,8 @@ namespace RTS
         /// <summary>With no base left: forget a dead scout, and bring a worker scout back so it counts (and can build) as a worker.</summary>
         void ScoutHome()
         {
-            if (scout == null) return;
-            if (!scout.alive) { scout = null; return; }
+            if (!HasScout) return;
+            if (scout == null || !scout.alive) { ScoutLost(); return; }
             if (scoutIsSoldier) { scout = null; return; }   // finishes its look; the all-in picks it up once idle
             var u = scout;
             ReleaseScout();

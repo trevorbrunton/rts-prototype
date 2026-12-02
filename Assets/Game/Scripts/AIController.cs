@@ -8,6 +8,8 @@ namespace RTS
     {
         public string plan = "opening";
         public int attacksLaunched, retreats, expansions, raids, defences, scoutsSent, rebuilds, foundationsCancelled;
+        /// <summary>Scouts killed before they finished their look.</summary>
+        public int scoutsLost;
         /// <summary>Attacks launched because the army idled or grew big (moveOuts) or to press on after a won defence (pushes).</summary>
         public int moveOuts, pushes;
         /// <summary>New bases started while the last one was falling, and research levels started.</summary>
@@ -49,7 +51,7 @@ namespace RTS
             " cancelled=" + foundationsCancelled +
             " idleArmy=" + idleArmySeconds.ToString("0") + " supplyBlocked=" + supplyBlockedSeconds.ToString("0") +
             " moveOuts=" + moveOuts + " pushes=" + pushes + " research=" + researchStarted +
-            " abilities=" + AbilityUsesTotal + " abilityMix=" + AbilityMix() +  " relocations=" + relocations + " transits=" + transits +
+            " abilities=" + AbilityUsesTotal + " abilityMix=" + AbilityMix() + " relocations=" + relocations + " transits=" + transits + " scoutsLost=" + scoutsLost +
             " rival=" + rival + " mood=" + mood + " flanks=" + flanks + " slips=" + slips + " firstAttack=" + (firstAttackAt >= 0f ? firstAttackAt.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : "none");
     }
 
