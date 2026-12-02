@@ -411,7 +411,7 @@ namespace RTS
             heldActions.Clear();
             Time.timeScale = 1f;
             ClearWorld();
-            pendingPowers.Clear();
+            pendingPowers.Clear(); fieldEarnTimer = 1f;   // a new match earns its first Resonance a second in
             ai = null; localAI = null; waves = null; enemy = null; mission = null; tips = null; pacing = null; workers = null; commanders = null; won = false;
             int size = Scenarios.MapSize(scenario, missionIndex);
             var world = World.Create(size, size);
