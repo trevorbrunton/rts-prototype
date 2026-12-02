@@ -56,6 +56,7 @@ namespace RTS
     ///                                   adaptation delay, later scout); off by default
     ///     -rts-tuning FILE              balance and AI overrides for this run (TuningOverrides); a bad key stops the run
     ///   -rts-tuning-catalog FILE      write every tunable key and its value to FILE, then quit
+    ///   -rts-rival-catalog FILE       write every rival's tunable numbers to FILE (set with rival0.*/rival1.*), then quit
     /// </summary>
     public partial class DevHooks : MonoBehaviour
     {
@@ -92,6 +93,7 @@ namespace RTS
             }
             string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
             if (WriteTuningCatalog()) yield break;
+            if (WriteRivalCatalog()) yield break;
             if (Arg("-rts-army") != null) gm.armySize = Arg("-rts-army") == "squad" ? ArmySize.Squad : ArmySize.Full;
             if (Arg("-rts-aitest") != null) { yield return AITest(); yield break; }
             bool abilityTest = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-abilitytest") >= 0;
@@ -312,6 +314,9 @@ namespace RTS
                     m.tuning = TuningOverrides.Parse(System.IO.File.ReadAllText(Arg("-rts-tuning")));
                     TuningOverrides.Validate(m.tuning);
                     tuningUndo = TuningOverrides.ApplyToDefs(m.tuning);
+                    // rival0.* / rival1.* change a copy of that seat's rival, so a rival can play a tuned copy of itself
+                    m.rival0 = TuningOverrides.ApplyToRival(m.rival0, 0, m.tuning);
+                    m.rival1 = TuningOverrides.ApplyToRival(m.rival1, 1, m.tuning);
                     Debug.Log("RTS aitest tuning: " + string.Join("; ", m.tuning));
                 }
             }
@@ -347,6 +352,17 @@ namespace RTS
             if (path == null) return false;
             System.IO.File.WriteAllLines(path, TuningOverrides.Catalog());
             Debug.Log("RTS tuning catalog: wrote " + path);
+            Application.Quit();
+            return true;
+        }
+
+        /// <summary>-rts-rival-catalog FILE: every rival's tunable numbers, one "rival.id.field=value" per line.</summary>
+        static bool WriteRivalCatalog()
+        {
+            var path = Arg("-rts-rival-catalog");
+            if (path == null) return false;
+            System.IO.File.WriteAllLines(path, TuningOverrides.RivalCatalog());
+            Debug.Log("RTS rival catalog: wrote " + path);
             Application.Quit();
             return true;
         }
