@@ -395,12 +395,13 @@ def pct(x):
 def behaviour_worse(new, base):
     """Which behaviour shares moved the wrong way, for a rejected tweak's reasons."""
     words = {"idle": "more idle armies", "scout_normal": "Normal scouts less", "close": "fewer close games", "comeback": "fewer comebacks"}
-    bad = [w for k, w in words.items() if not metrics.behaviour_kept({k: new.get(k)}, {k: base.get(k)})]
+    bad = [w for k, w in words.items()
+           if not metrics.behaviour_kept({k: new.get(k), "n": new.get("n")}, {k: base.get(k), "n": base.get("n")})]
     return "; ".join(bad) or "behaviour worse"
 
 
 def render_behaviour(b):
-    if not b or all(v is None for v in b.values()):
+    if not b or all(b.get(k) is None for k in ("idle", "scout_normal", "close", "comeback")):
         return []
     return ["", "| AI behaviour | Share |", "|---|---|",
             f"| Idle armies (sides idle over half the match) | {pct(b.get('idle'))} |",

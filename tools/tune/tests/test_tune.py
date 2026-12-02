@@ -81,6 +81,8 @@ class MetricsTest(unittest.TestCase):
         worse = dict(base, close=0.18)
         self.assertTrue(metrics.behaviour_kept(noisy, base))
         self.assertFalse(metrics.behaviour_kept(worse, base))
+        self.assertEqual(loop.behaviour_worse(dict(noisy, scout_normal=0.70), base), "Normal scouts less")
+        self.assertEqual(loop.render_behaviour({"idle": None, "scout_normal": None, "close": None, "comeback": None, "n": {}}), [])
 
     def test_t3_unknown_is_not_failed(self):
         c = metrics.t3_check({"idle": 0.1, "scout_normal": 0.95, "close": None, "comeback": None}, {"close": None, "comeback": None})
