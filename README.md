@@ -41,6 +41,13 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
   - The Seamkin: Still Point or Spinning Hall, then Hollow Bell or Swift Thread, with the same four effects.
   - The computer picks by its own random numbers, so self-play samples both. The AI test's result line names each side's keystones.
   - Saved with the match. A keystone still being dedicated is refunded in the save. The rules are in `Keystones.cs`.
+- **Medal drills:** the main menu's **Medal drills** button opens three short challenges on the skirmish map with the opponent switched off. Each is timed for gold, silver and bronze. The objective panel shows progress and the clock against the next medal. Your best medal is kept per drill and faction, and drills always run at full army size with fog on so times compare.
+  - **Twelve Hands:** have 12 workers (gold 1:50, silver 2:20, bronze 3:00).
+  - **First Squad:** have 6 soldiers (2:30, 3:00, 4:00).
+  - **Clear the Camp:** destroy a camp of a barracks, two turrets and six soldiers with the squad you're given (1:30, 2:15, 3:30).
+  - Past bronze the drill ends. Drills aren't saved, and Play again restarts the drill.
+  - Opening milestones and the decisive-moment offer stay out of drills.
+  - The rules are in `Drills.cs`.
 - **Saving:** Save game on the pause screen, Continue saved game on the main menu. Works in every scenario and mission. One save slot.
 - **Three factions from the [story outline](docs/story/outline.md)** (names and clash checks: [docs/story/names.md](docs/story/names.md))
   - **The Compact:** engineers and militia rebuilding the gate ring. Slow, sturdy and pricey, with more armour and tougher structures. Redoubts (turrets) reach 2 further. **Gate Anchors** (the signature): a player may build two (150 ore, 75 flux, needs a Muster Yard). Once both are finished they link: units sent into one (right-click or tap it, or Transit, N) walk to it, step in and come out of the other 2 seconds later, out of reach on the way. Each unit that steps in recharges that anchor for 1.5 s per supply (a Gantry 4.5 s), so an army crosses a few units at a time. Destroying either anchor breaks the link; a unit already on its way comes back out where it went in. Pressing Transit again does nothing to units already inside or on their way. The worker card's build menu has a second page for it (More, B).
