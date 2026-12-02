@@ -1,0 +1,2 @@
+# comeback probe: base (Picket 45)
+compact.picket.ore = 45

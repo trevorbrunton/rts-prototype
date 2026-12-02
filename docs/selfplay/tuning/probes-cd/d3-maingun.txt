@@ -1,0 +1,11 @@
+# comeback probe: main bases carry a gun
+compact.picket.ore = 45
+compact.gatehouse.damage = 12
+compact.gatehouse.range = 7
+compact.gatehouse.cooldown = 0.9
+drift.mooring.damage = 12
+drift.mooring.range = 7
+drift.mooring.cooldown = 0.9
+seamkin.quietfold.damage = 12
+seamkin.quietfold.range = 7
+seamkin.quietfold.cooldown = 0.9

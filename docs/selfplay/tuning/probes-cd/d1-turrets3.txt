@@ -1,0 +1,3 @@
+# comeback probe: three turrets per base
+compact.picket.ore = 45
+ai.normal.turretsPerBase = 3

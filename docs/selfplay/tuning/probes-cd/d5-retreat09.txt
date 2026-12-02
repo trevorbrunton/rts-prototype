@@ -1,0 +1,3 @@
+# comeback probe: retreat earlier
+compact.picket.ore = 45
+ai.normal.retreatRatio = 0.9
