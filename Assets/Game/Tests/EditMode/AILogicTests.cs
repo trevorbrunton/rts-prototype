@@ -109,10 +109,16 @@ namespace RTS.Tests
         // ---------- Counter-picking ----------
 
         [Test]
-        public void BarracksPicksRaidersAgainstLightArmies()
+        public void BarracksPicksTheBetterBuyAgainstLightArmies()
         {
+            // Until balance round 4 the Rimrider (ringrunner; bonus against light) was the best buy against Deckhands. At 45 ore the
+            // Picket edges it per ore (docs/selfplay/round-4.md), so the counter-pick is Pickets; the Rimrider stays a close
+            // second, so it still comes in through the variety picks (bestPickChance) and against armoured mixes.
             var enemy = Tally((Drift.Unit("deckhand"), 10));
-            Assert.AreEqual("ringrunner", CounterPicker.Best(Compact, Compact.Building("muster_yard"), enemy).id);
+            var yard = Compact.Building("muster_yard");
+            Assert.AreEqual("picket", CounterPicker.Best(Compact, yard, enemy).id);
+            float picket = CounterPicker.Value(Compact.Unit("picket"), enemy), ringrunner = CounterPicker.Value(Compact.Unit("ringrunner"), enemy);
+            Assert.Greater(ringrunner, picket * 0.85f, "the Rimrider is a close second against light armies");
         }
 
         [Test]

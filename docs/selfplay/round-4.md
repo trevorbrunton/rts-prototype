@@ -90,6 +90,8 @@ A gun on every main base gave the most comebacks, but matches ran longer and 4 o
 
 ## Not fixed here
 
+- **The Normal and Hard Compact now counter Deckhands with Pickets, not Rimriders.** At 45 ore the Picket is the better buy per ore by the AI's own sum (0.49 against 0.44), so `CounterPicker` picks it. The Rimrider still comes in through the variety picks; the full round measured this behaviour. `AILogicTests.BarracksPicksTheBetterBuyAgainstLightArmies` records it.
+
 - **More sides get supply-blocked** (2 → 16 of 720 sides for over a minute). That's probably cheaper Pickets filling supply faster than the AI adds supply structures. It's small (the Normal average is 4 s a match), but worth a look in the next AI pass.
 
 - **The Easy Seamkin win 90%** of Easy vs Easy, before and after. Easy AIs don't counter-pick and attack late, which suits fields. That needs its own look.
