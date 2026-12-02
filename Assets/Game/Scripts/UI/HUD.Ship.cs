@@ -31,13 +31,42 @@ namespace RTS
             shipDirty = true;
         }
         bool shipDirty;
+        UIKit.Btn keepsakeBtn;
+        readonly UIKit.Btn[] crewBtns = new UIKit.Btn[Crew.All.Length];
+        Text shipScene;
+        int keepsakePick;
+
+        /// <summary>The keepsake the selector shows (cycling through the ones in the hold), or null.</summary>
+        static string PickedKeepsake(ShipLog log, int pick)
+        {
+            var have = System.Array.FindAll(Crew.Keepsakes, k => log.Count(k) > 0);
+            return have.Length == 0 ? null : have[((pick % have.Length) + have.Length) % have.Length];
+        }
+
+        void GiveKeepsake(string crewId)
+        {
+            var gm = GameManager.I;
+            var log = gm.Ship;
+            shipScene.text = "";
+            var k = PickedKeepsake(log, keepsakePick);
+            int before = Crew.LevelFor(Crew.Bond(log, crewId).points);
+            if (k == null) { ShipAction(false, "No keepsakes in the hold. They come home from missions."); return; }
+            bool ok = Crew.Give(log, crewId, k, out var reaction);
+            ShipAction(ok, reaction);
+            if (!ok) return;
+            var b = Crew.Bond(log, crewId);
+            int after = Crew.LevelFor(b.points);
+            // a new level plays its scene once
+            shipScene.text = reaction + (after > before && after > b.sceneSeen ? "\n\n" + Crew.Scene(crewId, after) : "");
+            if (after > b.sceneSeen) { b.sceneSeen = after; gm.SaveShip(); }
+        }
         UIKit.Btn shipContinue;
         int tallyShown = -1;
         float shipShownFor = -1f;
 
         void BuildShip()
         {
-            shipScreen = Backdrop("Ship", 1f, new Vector2(1300, 1700), true, out var p, out var footer);
+            shipScreen = Backdrop("Ship", 1f, new Vector2(1300, 2150), true, out var p, out var footer);
             shipTitle = UIKit.Label(p, "Title", "THE LAMPLIGHTER", 52, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
             shipTitle.rectTransform.TopRow(-24, 66);
             var h1 = UIKit.Label(p, "TallyHeader", "HOMECOMING", 24, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold).Disp();
@@ -80,8 +109,24 @@ namespace RTS
             shipMap.rectTransform.TopRow(-1170, 260);
             shipMap.lineSpacing = 1.15f;
             BestFit(shipMap, 14);
+            // crew bonds: keepsakes as gifts
+            var h6 = UIKit.Label(p, "CrewHeader", "CREW", 24, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold).Disp();
+            h6.rectTransform.TopRow(-1530, 34);
+            keepsakeBtn = UIKit.Button(p, "Keepsake", "", () => { keepsakePick++; shipDirty = true; }, 24);
+            keepsakeBtn.Rt.Place(new Vector2(0, 1), new Vector2(560, UIKit.MinTouch), new Vector2(30, -1572));
+            BestFit(keepsakeBtn.label, 14);
+            for (int i = 0; i < Crew.All.Length; i++)
+            {
+                var c = Crew.All[i];
+                crewBtns[i] = BigChoice(p, "Give to " + c.name, "", new Vector2(30 + i * 420, -1670), 400, 150, () => GiveKeepsake(c.id));
+                BestFit(crewBtns[i].sub, 13);
+            }
+            shipScene = UIKit.Label(p, "Scene", "", 24, UIKit.Text);
+            shipScene.rectTransform.TopRow(-1830, 150);
+            shipScene.lineSpacing = 1.1f;
+            BestFit(shipScene, 14);
             shipNote = UIKit.Label(p, "Note", "", 24, UIKit.Gold);
-            shipNote.rectTransform.TopRow(-1450, 60);
+            shipNote.rectTransform.TopRow(-1970, 60);
             shipContinue = UIKit.Button(footer, "Continue", "Continue", ShipContinue, 32);
             shipContinue.Rt.Place(new Vector2(1, 0.5f), new Vector2(460, 90), new Vector2(-20, 0));
             shipContinue.SetOn(true);
@@ -103,7 +148,7 @@ namespace RTS
             var t = gm.lastTally;
             int lines = t.HasValue ? 1 + t.Value.items.Count + 1 : 0;
             int show = Mathf.Min(lines, Mathf.FloorToInt((Time.unscaledTime - shipOpenedAt) / TallyStep) + 1);
-            if (shipShownFor != shipOpenedAt) { shipShownFor = shipOpenedAt; tallyShown = -1; shipNote.text = ""; }   // opened again: start the tally over
+            if (shipShownFor != shipOpenedAt) { shipShownFor = shipOpenedAt; tallyShown = -1; shipNote.text = ""; shipScene.text = ""; }   // opened again: start the tally over
             if (show == tallyShown && !shipDirty) return;   // nothing changed: no rebuilding text every frame
             shipDirty = false;
             {
@@ -160,6 +205,20 @@ namespace RTS
             map.Append(ShipRules.Relit(log, m) ? "<color=#8cf5a0>" + m.gate + " is lit.</color>" : "<color=#9aa8b4>" + m.gate + " is dark.</color>");
             if (log.seamDamage > 0) map.Append("   <color=#ff8a80>Seam Damage ").Append(log.seamDamage).Append("</color>");
             shipMap.text = map.ToString();
+            var pk = PickedKeepsake(log, keepsakePick);
+            keepsakeBtn.SetText(pk != null ? "Keepsake: " + ShipItems.Name(pk) + " x" + log.Count(pk) + "  (tap to change)" : "No keepsakes in the hold");
+            for (int i = 0; i < Crew.All.Length; i++)
+            {
+                var c = Crew.All[i];
+                var b = Crew.Bond(log, c.id);
+                int lvl = Crew.LevelFor(b.points);
+                crewBtns[i].sub.text = c.role + "   Bond " + lvl + "/" + Crew.MaxLevel + "   Gifts left " + Crew.GiftsLeft(log, c.id) +
+                    "\n" + (lvl >= 2 ? "<color=#8cf5a0>" + c.perk + "</color>" : "<color=#9aa8b4>Bond 2: " + c.perk + "</color>") +
+                    (lvl >= 3 ? "\n<color=#ffd15e>Loyalty mission earned (it comes with a later chapter).</color>" : "");
+                bool canGive = pk != null && Crew.GiftsLeft(log, c.id) > 0;
+                crewBtns[i].SetEnabled(canGive);
+                crewBtns[i].button.interactable = canGive;
+            }
             int si = sectors.FindIndex(x => x.mission == shipNext);
             shipContinue.SetText(shipNext < 0 ? "Mission select" : si >= 0 ? "Attack: " + sectors[si].name : "Next: " + CampaignDefs.Missions[shipNext].title);
         }

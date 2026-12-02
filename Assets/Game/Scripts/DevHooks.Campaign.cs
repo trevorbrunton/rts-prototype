@@ -502,6 +502,17 @@ namespace RTS
                     Check(handed, "the Gate 7 manifest is complete after chapter 1 and hands in: " + why);
                     Check(gm.Ship.seamDamage == 0, "handing in costs no Seam Damage");
                     relayCheck = true;
+                    // crew bonds: chapter 1 brings home keepsakes; Mbeki loves the old photo, and gifts are capped
+                    var log = gm.Ship;
+                    Check(log.Count("old_photo") >= 1, "the old photo came home from Landfall");
+                    string reaction = null;
+                    bool gave = Crew.Give(log, "mbeki", "old_photo", out reaction);
+                    Check(gave && reaction.Contains("loves") && Crew.Bond(log, "mbeki").points == Crew.LovedPoints, "Mbeki loves the old photo: " + reaction);
+                    log.Add("tally_stick", 3);
+                    Check(Crew.Give(log, "mbeki", "tally_stick", out reaction), "a second gift in the stretch: " + reaction);
+                    Check(!Crew.Give(log, "mbeki", "tally_stick", out reaction) && reaction.Contains("missions"), "two gifts per stretch of missions: " + reaction);
+                    Check(Crew.LevelFor(Crew.Bond(log, "mbeki").points) == 1, "level 1 after a loved and a liked gift");
+                    Check(gm.SaveShip(), "the bond is saved");
                 }
                 yield return null;
             }
