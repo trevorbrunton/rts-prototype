@@ -1,0 +1,2 @@
+# probe: Picket 45 ore
+compact.picket.ore = 45

@@ -114,6 +114,9 @@ def fun_row(ms):
         "first_attack": st.median(first) if first else None,
         "never_attacked": sum(1 for _, s, _ in ms for x in ("p0", "p1") if s[x].get("firstAttack") == "none"),
         "first_loss": st.median(losses) if losses else None,
+        # the army lead (FunMeter.SampleArmy); "-" for logs from before it
+        "army_comeback": (sum(1 for f in fun if f.get("armyComeback") == "1") / len(fun)) if all("armyComeback" in f for f in fun) else None,
+        "army_lead_changes": st.mean(num(f.get("armyLeadChanges")) for f in fun) if all("armyLeadChanges" in f for f in fun) else None,
     }
 
 
@@ -139,13 +142,15 @@ def fun_section(matches, w):
         if not rows:
             continue
         wrote = True
-        w(f"| {title.capitalize()} (p0 vs p1) | Matches | p0 wins | Close | Comebacks | Lead changes | Length p10 / median / p90 | "
-          "First attack | Sides never attacking | First loss |")
-        w("|---|---|---|---|---|---|---|---|---|---|")
+        w(f"| {title.capitalize()} (p0 vs p1) | Matches | p0 wins | Close | Comebacks | Lead changes | Army comebacks | Army lead changes | "
+          "Length p10 / median / p90 | First attack | Sides never attacking | First loss |")
+        w("|---|---|---|---|---|---|---|---|---|---|---|---|")
         for k, r in rows:
             fa = f"{r['first_attack']:.0f} s" if r["first_attack"] is not None else "-"
             fl = f"{r['first_loss']:.0f} s" if r["first_loss"] is not None else "-"
-            w(f"| {k} | {r['matches']} | {100 * r['p0_wins']:.0f}% | {100 * r['close']:.0f}% | {100 * r['comeback']:.0f}% | {r['lead_changes']:.1f} | "
+            ac = f"{100 * r['army_comeback']:.0f}%" if r["army_comeback"] is not None else "-"
+            al = f"{r['army_lead_changes']:.1f}" if r["army_lead_changes"] is not None else "-"
+            w(f"| {k} | {r['matches']} | {100 * r['p0_wins']:.0f}% | {100 * r['close']:.0f}% | {100 * r['comeback']:.0f}% | {r['lead_changes']:.1f} | {ac} | {al} | "
               f"{r['len_p10']:.0f} / {r['len_med']:.0f} / {r['len_p90']:.0f} s | {fa} | {r['never_attacked']} | {fl} |")
         w("")
     if not wrote:

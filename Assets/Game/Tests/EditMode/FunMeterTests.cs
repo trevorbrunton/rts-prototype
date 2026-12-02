@@ -103,5 +103,39 @@ namespace RTS.Tests
             foreach (var k in new[] { "leadChanges=1", "close=", "comeback=", "winnerLowest=", "lead75=", "peak0=0.30", "peak1=0.30", "firstLoss=" })
                 StringAssert.Contains(k, line);
         }
-    }
+    
+        static FunMeter PlayedArmy(params float[] armyLeads)
+        {
+            var m = new FunMeter();
+            for (int i = 0; i < armyLeads.Length; i++) m.Sample(FunMeter.Warmup + i * FunMeter.SampleEvery, 0f, 0f, 1f + armyLeads[i], 1f - armyLeads[i]);
+            return m;
+        }
+
+        [Test]
+        public void AnArmyComebackNeedsALastingDeficit()
+        {
+            // slot 0 wins after its army was outgunned for three samples in a row
+            var s = PlayedArmy(0f, -0.5f, -0.6f, -0.45f, 0.2f, 0.7f).Summarise("p0", 200f);
+            Assert.IsTrue(s.army);
+            Assert.IsTrue(s.armyComeback);
+            Assert.AreEqual(-0.45f, s.armyWinnerLowest, 1e-4f, "the best moment of the worst stretch");
+            Assert.AreEqual(1, s.armyLeadChanges);
+            // one bad sample in the middle of a fight is not a comeback
+            var blip = PlayedArmy(0f, -0.8f, 0.1f, -0.8f, 0.6f).Summarise("p0", 200f);
+            Assert.IsFalse(blip.armyComeback);
+            Assert.AreEqual(0f, blip.armyWinnerLowest, 1e-4f);
+            // seen from slot 1 winning: the same army leads, mirrored
+            Assert.IsTrue(PlayedArmy(0f, 0.5f, 0.6f, 0.45f, -0.7f).Summarise("p1", 200f).armyComeback);
+            Assert.IsFalse(PlayedArmy(0f, -0.5f, -0.6f, -0.45f).Summarise("draw", 200f).armyComeback, "a draw is never a comeback");
+        }
+
+        [Test]
+        public void TheArmyLeadIsOnlyReportedWhenSampled()
+        {
+            var s = Played(0.1f, 0.2f).Summarise("p0", 200f);
+            Assert.IsFalse(s.army);
+            StringAssert.DoesNotContain("armyComeback", s.ToString());
+            StringAssert.Contains("armyComeback=1", PlayedArmy(0f, -0.5f, -0.6f, -0.45f, 0.7f).Summarise("p0", 200f).ToString());
+        }
+}
 }

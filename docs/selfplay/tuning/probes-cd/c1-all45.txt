@@ -1,0 +1,4 @@
+# probe: escape + hold + Picket 45 ore
+ai.normal.escapeCheck = 1
+ai.normal.holdAtDefences = 1
+compact.picket.ore = 45
