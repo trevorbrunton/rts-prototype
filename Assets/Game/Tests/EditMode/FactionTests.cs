@@ -45,7 +45,7 @@ namespace RTS.Tests
         static readonly string[] Retired =
         {
             "Directorate", "Thornwild",
-            "Trooper", "Lancer", "Bastion", "Command Hub", "Habitat", "Barracks", "Foundry", "Sentry", "Anchor",
+            "Trooper", "Lancer", "Bastion", "Supply Depot", "Command Hub", "Habitat", "Barracks", "Foundry", "Sentry", "Anchor",
             "Tender", "Spiner", "Ravager", "Behemoth", "Heartmound", "Spore Sac", "Brood Pit", "Sinew Den", "Thornspire",
             "Mend", "Barbed Volley", "Pounce", "Quake Stomp", "Honed Thorns", "Thick Hide",
             "swarm",
