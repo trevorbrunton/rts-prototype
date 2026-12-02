@@ -1,0 +1,50 @@
+using RTS.UI;
+using UnityEngine;
+
+namespace RTS
+{
+    /// <summary>The medal drills page: each drill with its goal, its medal times and your best medal.</summary>
+    public partial class HUD
+    {
+        public static void ShowDrills() => MenuPage = MenuScreen.Drills;
+
+        GameObject drillsScreen;
+        UIKit.Btn[] drillBtns;
+        float drillsRefresh;
+
+        void BuildDrills()
+        {
+            drillsScreen = Backdrop("Drills", 1f, new Vector2(1300, 760), true, out var p, out var footer);
+            var title = UIKit.Label(p, "Title", "MEDAL DRILLS", 52, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
+            title.rectTransform.TopRow(-24, 66);
+            drillBtns = new UIKit.Btn[Drills.All.Length];
+            for (int i = 0; i < Drills.All.Length; i++)
+            {
+                var d = Drills.All[i];
+                drillBtns[i] = BigChoice(p, d.name, "", new Vector2(30, -110 - i * 200), 1240, 180, () => { ShowMainMenu(); GameManager.I.StartDrill(d); });
+                drillBtns[i].Rt.TopRow(-110 - i * 200, 180);
+                BestFit(drillBtns[i].sub, 14);
+            }
+            var back = UIKit.Button(footer, "Back", "Back", ShowMainMenu, 28);
+            back.Rt.Place(new Vector2(0, 0.5f), new Vector2(300, UIKit.MinTouch), new Vector2(20, 0));
+            drillsScreen.SetActive(false);
+        }
+
+        static string Clock2(float s) => Mathf.FloorToInt(s / 60f) + ":" + Mathf.FloorToInt(s % 60f).ToString("00");
+
+        void RefreshDrills()
+        {
+            drillsRefresh -= Time.unscaledDeltaTime;
+            if (drillsRefresh > 0f) return;
+            drillsRefresh = 0.5f;
+            for (int i = 0; i < Drills.All.Length; i++)
+            {
+                var d = Drills.All[i];
+                var best = Drills.Best(Drills.Store, d);
+                drillBtns[i].sub.text = d.goal + "\nGold " + Clock2(d.gold) + "   Silver " + Clock2(d.silver) + "   Bronze " + Clock2(d.bronze) +
+                                        "   <color=#ffd15e>Your best: " + Drills.Name(best) + "</color>";
+                drillBtns[i].SetOn(best == Medal.Gold);
+            }
+        }
+    }
+}

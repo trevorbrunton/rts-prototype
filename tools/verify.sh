@@ -120,6 +120,9 @@ run_player doctrine "RTS doctrine test: PASS" -batchmode -nographics -rts-doctri
 echo "== keystones (one per tier, the other closes, effects apply, a load keeps them)"
 run_player keystones "RTS keystone test: PASS" -batchmode -nographics -rts-keystonetest
 
+echo "== medal drills (each sets up, its goal ends it with a medal, no saves)"
+run_player drills "RTS drill test: PASS" -batchmode -nographics -rts-drilltest
+
 echo "== campaign and save checks"
 RUN_TIMEOUT=360 run_player campaigntest "RTS campaign test: PASS" -batchmode -nographics -rts-campaigntest
 RUN_TIMEOUT=240 run_player savetest "RTS save test: PASS" -batchmode -nographics -rts-savetest
