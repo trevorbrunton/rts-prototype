@@ -126,7 +126,7 @@ namespace RTS
         {
             researchHoldOre = researchHoldFlux = 0f;
             if (profile.researchMaxLevel <= 0 || now < profile.researchAfter || keepRebuildFunds) return;
-            var next = ResearchPlanner.Next(me.WeaponLevel, me.ArmorLevel, me.researching[(int)UpgradeType.Weapons], me.researching[(int)UpgradeType.Armor], profile.researchMaxLevel);
+            var next = ResearchPlanner.Next(me.WeaponLevel, me.ArmorLevel, me.researching[(int)UpgradeType.Weapons], me.researching[(int)UpgradeType.Armor], profile.researchMaxLevel, profile.armorFirst);
             if (next == null) return;
             Building at = null;
             foreach (var b in myBuildings) if (b.complete && b.IsResearchBuilding && !b.Researching) { at = b; break; }
@@ -418,7 +418,7 @@ namespace RTS
             if (foundry == 0 && raxDone && n >= profile.foundryAtWorkers) { TryBuild(f.Building(f.foundry), main); return; }
             if (rax == 1 && n >= profile.secondBarracksAtWorkers && rax < profile.maxBarracks) { TryBuild(f.Building(f.barracks), main); return; }
             if (saving) return;
-            if (foundry > 0 && foundry < CounterPicker.DesiredFoundries(enemyArmy, profile, completeBases) && raxDone && me.flux >= profile.foundryFlux) { TryBuild(f.Building(f.foundry), main); return; }
+            if (foundry > 0 && foundry < CounterPicker.DesiredFoundries(CounterView(), profile, completeBases) && raxDone && me.flux >= profile.foundryFlux) { TryBuild(f.Building(f.foundry), main); return; }
             if (army.Count >= 4 || threat)
             {
                 var turret = f.Building(f.turret);
@@ -524,7 +524,7 @@ namespace RTS
 
         void ManageProduction()
         {
-            float heavyShare = profile.counterPick ? CounterPicker.HeavyShare(enemyArmy) : 0.3f;
+            float heavyShare = profile.counterPick ? CounterPicker.HeavyShare(CounterView()) : 0.3f;
             UnitDef heavy = null;
             int raidersHave = 0;
             foreach (var u in army) if (u.def.role == UnitRole.Raider) raidersHave++;
@@ -551,14 +551,53 @@ namespace RTS
             }
         }
 
+        readonly float[] pickScores = new float[8];
+        readonly ArmyTally lagged = new ArmyTally();
+        float laggedAt = float.NegativeInfinity;
+
+        /// <summary>
+        /// The enemy army as counter-picking sees it: what scouting knows now, or with adaptDelay a copy refreshed only
+        /// that often, so a slow adapter keeps building against an old picture.
+        /// </summary>
+        ArmyTally CounterView()
+        {
+            if (profile.adaptDelay <= 0f) return enemyArmy;
+            if (now - laggedAt >= profile.adaptDelay) { lagged.CopyFrom(enemyArmy); laggedAt = now; }
+            return lagged;
+        }
+
+        /// <summary>
+        /// A rival's unit choice (RivalLogic.UnitScore): its role weights times how well each unit answers the enemy army
+        /// it has seen, picked softly so the mix varies. Without counter-picking (Easy) it knows no counters, only its tastes.
+        /// </summary>
+        UnitDef RivalChoose(BuildingDef b)
+        {
+            int n = Mathf.Min(b.trains.Count, pickScores.Length);
+            float bestValue = 0f;
+            var seen = CounterView();
+            for (int i = 0; i < n; i++)
+            {
+                pickScores[i] = profile.counterPick ? CounterPicker.Value(f.Unit(b.trains[i]), seen) : 1f;
+                bestValue = Mathf.Max(bestValue, pickScores[i]);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                var u = f.Unit(b.trains[i]);
+                pickScores[i] = RivalLogic.UnitScore(rival, u.role, bestValue > 0f ? pickScores[i] / bestValue : 1f, u.id);
+            }
+            int pick = Utility.SoftPick(pickScores, n, profile.counterPick ? rival.pickTemperature : rival.pickTemperature * 2f, rng);
+            return f.Unit(b.trains[pick]);
+        }
+
         UnitDef Choose(BuildingDef b, int raidersHave)
         {
             int n = b.trains.Count;
             if (n == 1) return f.Unit(b.trains[0]);
-            if (profile.harass && raidersHave < 4)
+            if (profile.harass && raidersHave < profile.raidSize)
                 foreach (var id in b.trains) if (f.Unit(id).role == UnitRole.Raider) return f.Unit(id);
+            if (rival != null) return RivalChoose(b);
             bool best = rng.NextDouble() < profile.bestPickChance;
-            if (profile.counterPick) return best ? CounterPicker.Best(f, b, enemyArmy) : f.Unit(b.trains[rng.Next(n)]);
+            if (profile.counterPick) return best ? CounterPicker.Best(f, b, CounterView()) : f.Unit(b.trains[rng.Next(n)]);
             // no counter-picking: mostly the first option, otherwise any of the others
             return f.Unit(b.trains[best ? 0 : 1 + rng.Next(n - 1)]);
         }

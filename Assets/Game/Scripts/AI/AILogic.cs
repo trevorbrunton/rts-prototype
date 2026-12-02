@@ -42,6 +42,13 @@ namespace RTS
             }
         }
 
+        /// <summary>Makes this tally a copy of another.</summary>
+        public void CopyFrom(ArmyTally o)
+        {
+            power = o.power; armoredPower = o.armoredPower; bonusVsLightPower = o.bonusVsLightPower; bonusVsArmoredPower = o.bonusVsArmoredPower;
+            lightArmorSum = o.lightArmorSum; armoredArmorSum = o.armoredArmorSum; supply = o.supply; count = o.count;
+        }
+
         /// <summary>A defensive structure: adds to power, not to the unit mix.</summary>
         public void AddTurret(BuildingDef def, float hp, float rangeBonus) => power += CombatMath.TurretPower(def, hp, rangeBonus);
     }

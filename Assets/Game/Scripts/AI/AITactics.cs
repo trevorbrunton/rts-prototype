@@ -7,6 +7,15 @@ namespace RTS
     /// <summary>Which upgrade the AI researches next, and when it can afford to.</summary>
     public static class ResearchPlanner
     {
+        /// <summary>As below, with armour before weapons when <paramref name="armorFirst"/> (Armour 1, Weapons 1, Armour 2, Weapons 2).</summary>
+        public static UpgradeType? Next(int weaponLevel, int armorLevel, bool weaponBusy, bool armorBusy, int maxLevel, bool armorFirst)
+        {
+            if (!armorFirst) return Next(weaponLevel, armorLevel, weaponBusy, armorBusy, maxLevel);
+            // the same order with the two lines swapped: Armour 1, Weapons 1, Armour 2, Weapons 2
+            var swapped = Next(armorLevel, weaponLevel, armorBusy, weaponBusy, maxLevel);
+            return swapped == null ? (UpgradeType?)null : swapped == UpgradeType.Weapons ? UpgradeType.Armor : UpgradeType.Weapons;
+        }
+
         /// <summary>
         /// The next research to start: the lowest level first, weapons before armour on a tie (Weapons 1, Armour 1,
         /// Weapons 2, Armour 2). Lines already being researched or at <paramref name="maxLevel"/> are skipped. Null: nothing.

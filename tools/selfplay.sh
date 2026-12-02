@@ -15,6 +15,8 @@
 #   NO_BUILD=1                reuse the player already in Builds/selfplay instead of building it again.
 #   PERTURB=eval              self-play perturbations (off, eval, train or a list; see MatchVariation.cs); default off
 #   TUNING=path/to/file       balance and AI overrides for every match (see TuningOverrides.cs and tools/tune)
+#   RIVAL0=unsung RIVAL1=dane rival commanders for slot 0 and slot 1 in every match (Rivals.cs: unsung, dane, rhee;
+#                             default classic). Rivals stay in their slot when factions swap sides.
 set -u
 ROUND=${1:?round name, e.g. round-1}; N=${2:-20}; PAR=${3:-8}
 UNITY=${UNITY:-/Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity}
@@ -33,6 +35,8 @@ PLAYER=$(ls "$ROOT/Builds/selfplay/RTS.app/Contents/MacOS/"* | head -1)
 
 EXTRA=()
 [ -n "${PERTURB:-}" ] && EXTRA+=(-rts-perturb "$PERTURB")
+[ -n "${RIVAL0:-}" ] && EXTRA+=(-rts-rival0 "$RIVAL0")
+[ -n "${RIVAL1:-}" ] && EXTRA+=(-rts-rival1 "$RIVAL1")
 [ -n "${TUNING:-}" ] && EXTRA+=(-rts-tuning "$(cd "$(dirname "$TUNING")" && pwd)/$(basename "$TUNING")")
 FPAIRS=(${=${FACTIONS:-0:1 0:2 1:2}})
 PAIRS=(${=${DIFFS:-easy:easy normal:normal hard:hard hard:normal normal:easy hard:easy}})
