@@ -1,4 +1,5 @@
 """What a round is judged on: faction balance, difficulty order, slot bias and exploits, and the stop criteria."""
+import math
 from dataclasses import dataclass, field
 
 RANK = {"easy": 0, "normal": 1, "hard": 2}
@@ -69,6 +70,64 @@ def balance_loss(rates):
     return sum((r - 0.5) ** 2 for r in rates.values())
 
 
+# ---------- AI behaviour (training round T3) ----------
+
+BEHAVIOUR_TOLERANCE = 0.03   # the smallest drop a behaviour share may take before a tweak is refused
+BEHAVIOUR_Z = 2.0            # ...or this many standard errors of the difference between two runs, if larger
+T3_MAX_IDLE = 0.15           # idle armies under 15% of sides
+T3_MIN_SCOUT = 0.90          # Normal finds the enemy main in 90% of games (counted per Normal side)
+
+
+def behaviour(matches):
+    """Shares a T3 round is judged on, with the counts they are over (in "n"):
+    idle: sides whose army sat idle for more than half the match (as selfplay_report counts it);
+    scout_normal: Normal sides (in any pairing; a Normal mirror counts twice) that found the enemy main base;
+    close, comeback: matches the fun meter marked close / a comeback (None when no match has fun data)."""
+    from .results import selfplay_report
+    num = selfplay_report.num
+    sides = [(m, m.sides.get(x)) for m in matches for x in ("p0", "p1") if m.sides.get(x)]
+    idle = [1.0 if num(s.get("idleArmy")) > 0.5 * m.time else 0.0 for m, s in sides]
+    scout = [0.0 if s.get("scouted", "no") in ("no", None) else 1.0 for _, s in sides if s.get("difficulty") == "normal"]
+    fun = [m.fun for m in matches if getattr(m, "fun", None)]
+    close = [1.0 if f.get("close") == "1" else 0.0 for f in fun]
+    comeback = [1.0 if f.get("comeback") == "1" else 0.0 for f in fun]
+
+    def share(xs):
+        return sum(xs) / len(xs) if xs else None
+    return {"idle": share(idle), "scout_normal": share(scout), "close": share(close), "comeback": share(comeback),
+            "n": {"idle": len(idle), "scout_normal": len(scout), "close": len(close), "comeback": len(comeback)}}
+
+
+def behaviour_kept(new, base, tolerance=BEHAVIOUR_TOLERANCE, z=BEHAVIOUR_Z):
+    """No behaviour share moved the wrong way by more than the larger of the tolerance and z standard errors of
+    the difference (when both runs carry counts); unknown values are not judged."""
+    def allowed(key, p):
+        na, nb = (new.get("n") or {}).get(key), (base.get("n") or {}).get(key)
+        if not na or not nb:
+            return tolerance
+        return max(tolerance, z * math.sqrt(max(p * (1 - p), 0.0) * (1 / na + 1 / nb)))
+
+    def ok(key, higher_is_better):
+        a, b = new.get(key), base.get(key)
+        if a is None or b is None:
+            return True
+        return a >= b - allowed(key, b) if higher_is_better else a <= b + allowed(key, b)
+    return ok("idle", False) and ok("scout_normal", True) and ok("close", True) and ok("comeback", True)
+
+
+def t3_check(b, b0):
+    """The plan's T3 stop rule: idle armies under 15% of sides, Normal finds the enemy main in 90% of games,
+    close games and comebacks up on the B0 baseline. None where a value is unknown."""
+    def known(*vals):
+        return all(v is not None for v in vals)
+    c = {"idle": b["idle"] < T3_MAX_IDLE if known(b.get("idle")) else None,
+         "scout": b["scout_normal"] >= T3_MIN_SCOUT if known(b.get("scout_normal")) else None,
+         "close": b["close"] > b0["close"] if known(b.get("close"), b0.get("close")) else None,
+         "comeback": b["comeback"] > b0["comeback"] if known(b.get("comeback"), b0.get("comeback")) else None}
+    c["done"] = None if any(v is None for v in c.values()) else all(c.values())
+    return c
+
+
 @dataclass
 class Summary:
     faction: dict
@@ -76,11 +135,12 @@ class Summary:
     exploits: dict = field(default_factory=dict)   # exploit id -> its win rate against Normal
     slot1: float = None
     matches: int = 0
+    behaviour: dict = field(default_factory=dict)
 
     @staticmethod
     def of(matches, exploits=None):
         return Summary(faction=faction_rates(matches), order=difficulty_order(matches), exploits=dict(exploits or {}),
-                       slot1=slot_rate(matches), matches=len(matches))
+                       slot1=slot_rate(matches), matches=len(matches), behaviour=behaviour(matches))
 
 
 def stop_check(s):

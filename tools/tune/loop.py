@@ -23,6 +23,7 @@ class RoundConfig:
     out_dir: str = "docs/selfplay/tuning"
     perturb: str = "eval"
     budget: float = 6.0
+    b0: dict = None             # behaviour of the B0 baseline (metrics.behaviour), for the T3 stop rule
 
 
 # ---------- Playing matches ----------
@@ -259,7 +260,8 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
                     checks += [(len(full_new) >= 0.95 * plan.count(plan.full(cfg.confirm_matches)), "full check incomplete"),
                                (metrics.order_kept(s.order, base_sum.order), "difficulty order worse"),
                                (metrics.balance_loss(s.faction) <= metrics.balance_loss(base_sum.faction) + 0.01, "balance worse"),
-                               (exceptions_in(full_new) <= exceptions_in(base_full), "more exceptions in the full check than the baseline")]
+                               (exceptions_in(full_new) <= exceptions_in(base_full), "more exceptions in the full check than the baseline"),
+                               (metrics.behaviour_kept(s.behaviour, base_sum.behaviour), behaviour_worse(s.behaviour, base_sum.behaviour))]
         why = [reason for passed, reason in checks if not passed]
         j["passes"], j["why"] = not why, why
         confirms[p["id"]] = j
@@ -283,7 +285,8 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
             s = metrics.Summary.of(new)
             best = confirms[accepted[0]["id"]]
             better = bool(new) and exceptions_in(new) <= exceptions_in(base_full) and metrics.order_kept(s.order, base_sum.order) and \
-                metrics.balance_loss(s.faction) <= metrics.balance_loss(best.get("faction", base_sum.faction))
+                metrics.balance_loss(s.faction) <= metrics.balance_loss(best.get("faction", base_sum.faction)) and \
+                metrics.behaviour_kept(s.behaviour, base_sum.behaviour)
             combined = {"faction": s.faction, "order": s.order, "kept": better, "error": run_error,
                         "together": [p["id"] for p in accepted]}
             if not better:
@@ -389,6 +392,24 @@ def pct(x):
     return "-" if x is None else f"{x * 100:.0f}%"
 
 
+def behaviour_worse(new, base):
+    """Which behaviour shares moved the wrong way, for a rejected tweak's reasons."""
+    words = {"idle": "more idle armies", "scout_normal": "Normal scouts less", "close": "fewer close games", "comeback": "fewer comebacks"}
+    bad = [w for k, w in words.items()
+           if not metrics.behaviour_kept({k: new.get(k), "n": new.get("n")}, {k: base.get(k), "n": base.get("n")})]
+    return "; ".join(bad) or "behaviour worse"
+
+
+def render_behaviour(b):
+    if not b or all(b.get(k) is None for k in ("idle", "scout_normal", "close", "comeback")):
+        return []
+    return ["", "| AI behaviour | Share |", "|---|---|",
+            f"| Idle armies (sides idle over half the match) | {pct(b.get('idle'))} |",
+            f"| Normal found the enemy main | {pct(b.get('scout_normal'))} |",
+            f"| Close games | {pct(b.get('close'))} |",
+            f"| Comebacks | {pct(b.get('comeback'))} |"]
+
+
 def render_summary(s):
     w = [f"Matches: {s.matches}. Slot 1 share in mirror-difficulty matches: {pct(s.slot1)}.", "",
          "| Faction | Win rate vs other factions, same difficulty |", "|---|---|"]
@@ -398,12 +419,13 @@ def render_summary(s):
     if s.exploits:
         w += ["", "| Exploit build found so far | Win rate vs Normal |", "|---|---|"]
         w += [f"| {k} | {pct(v)} |" for k, v in sorted(s.exploits.items(), key=lambda kv: -kv[1])]
+    w += render_behaviour(s.behaviour)
     return "\n".join(w)
 
 
 def render_round(r):
     cfg = r["config"]
-    s = metrics.Summary(**{k: r["baseline"][k] for k in ("faction", "order", "exploits", "slot1", "matches")})
+    s = metrics.Summary(**{k: r["baseline"][k] for k in ("faction", "order", "exploits", "slot1", "matches", "behaviour") if k in r["baseline"]})
     stop = r["stop"]
     mark = {True: "met", False: "not met", None: "not measured yet"}
     w = [f"# Tuning round {cfg['round']}: {cfg['phase']}", "",
@@ -417,6 +439,14 @@ def render_round(r):
           f"- No faction above 55% in mirror-difficulty matches: **{mark[stop['balance']]}**",
           f"- Difficulty order holds (each higher difficulty wins at least 60%): **{mark[stop['order']]}**",
           f"- No exploit beats Normal more than 70%: **{mark[stop['exploits']]}**", ""]
+    if cfg.get("b0") and s.behaviour:
+        t3 = metrics.t3_check(s.behaviour, cfg["b0"])
+        w += ["T3 stop rule, this round's baseline against B0 "
+              f"(idle {pct(cfg['b0'].get('idle'))}, scouting {pct(cfg['b0'].get('scout_normal'))}, close {pct(cfg['b0'].get('close'))}, comebacks {pct(cfg['b0'].get('comeback'))}):", "",
+              f"- Idle armies under 15% of sides: **{mark[t3['idle']]}**",
+              f"- Normal finds the enemy main in 90% of games (per Normal side): **{mark[t3['scout']]}**",
+              f"- Close games up on B0: **{mark[t3['close']]}**",
+              f"- Comebacks up on B0: **{mark[t3['comeback']]}**", ""]
     if r.get("remeasured"):
         w += ["Known exploits replayed against this round's game: " + "; ".join(f"{k} {pct(v) if isinstance(v, float) else v}" for k, v in sorted(r["remeasured"].items())) + ".", ""]
     if r.get("target"):

@@ -1,0 +1,563 @@
+{
+ "accepted": [],
+ "baseline": {
+  "exploits": {},
+  "faction": {
+   "compact": 0.425,
+   "drift": 0.575,
+   "seamkin": 0.5
+  },
+  "matches": 360,
+  "order": {
+   "hard>easy": 1.0,
+   "hard>normal": 0.8833333333333333,
+   "normal>easy": 0.95
+  },
+  "slot1": 0.4111111111111111
+ },
+ "combined": null,
+ "config": {
+  "budget": 6.0,
+  "confirm": 2,
+  "confirm_matches": 20,
+  "out_dir": "/Users/trevorbrunton/projects/rts-prototype/.claude/worktrees/selfplay-llm-tuning/docs/selfplay/tuning",
+  "perturb": "eval",
+  "phase": "balance",
+  "proposals": 20,
+  "round": 1,
+  "screen_matches": 40
+ },
+ "confirms": {
+  "bunkhouse-cheaper": {
+   "faction": {
+    "compact": 0.44166666666666665,
+    "drift": 0.5583333333333333,
+    "seamkin": 0.5
+   },
+   "gain": 0.0044444444444444375,
+   "order": {
+    "hard>easy": 1.0,
+    "hard>normal": 0.9,
+    "normal>easy": 0.9833333333333333
+   },
+   "p": 0.8388197422027588,
+   "pairs": 120,
+   "passes": false,
+   "target": "compact",
+   "toward_half": 0.016666666666666663,
+   "why": [
+    "p = 0.839"
+   ]
+  },
+  "scrapjack-speed-trim": {
+   "faction": {
+    "compact": 0.4708333333333333,
+    "drift": 0.5208333333333334,
+    "seamkin": 0.5083333333333333
+   },
+   "gain": 0.009895833333333328,
+   "order": {
+    "hard>easy": 1.0,
+    "hard>normal": 0.8833333333333333,
+    "normal>easy": 0.9666666666666667
+   },
+   "p": 0.210113525390625,
+   "pairs": 120,
+   "passes": false,
+   "target": "compact",
+   "toward_half": 0.04583333333333334,
+   "why": [
+    "p = 0.210"
+   ]
+  }
+ },
+ "error": null,
+ "exploits": {},
+ "failed": [],
+ "incomplete": [],
+ "llm_calls": 1,
+ "llm_cost": 0.5087,
+ "minutes": 280.7,
+ "proposals": [
+  {
+   "changes": [
+    {
+     "key": "compact.picket.buildTime",
+     "value": 13.0
+    }
+   ],
+   "id": "picket-faster-build",
+   "rationale": "The Compact are at 42%. A shorter Picket build time gives them more early army, and the light-unit cost test doesn't count build time."
+  },
+  {
+   "changes": [
+    {
+     "key": "compact.picket.speed",
+     "value": 3.5
+    }
+   ],
+   "id": "picket-speed-scout",
+   "rationale": "Pickets are slower than every Drift unit, so as scouts and attackers they die before reaching the Mooring. Faster Pickets should help the Compact find and reach the Drift main."
+  },
+  {
+   "changes": [
+    {
+     "key": "drift.diver.speed",
+     "value": 3.6
+    }
+   ],
+   "id": "diver-speed-trim",
+   "rationale": "Diver speed 3.6 was one of the stronger single probes on Normal (85% vs 92.5%). Slower Divers trim the Drift's ability to run down scouts."
+  },
+  {
+   "changes": [
+    {
+     "key": "drift.deckhand.range",
+     "value": 5.0
+    }
+   ],
+   "id": "deckhand-range-trim",
+   "rationale": "Drift are at 57%. Shorter Deckhand range trims them without touching the HP and damage that the cost test pins."
+  },
+  {
+   "changes": [
+    {
+     "key": "drift.salvageShare",
+     "value": 0.07
+    }
+   ],
+   "id": "salvage-further-trim",
+   "rationale": "Salvage 15% to 10% evened Easy. A further small trim should pull the Drift's overall share toward 50%."
+  },
+  {
+   "changes": [
+    {
+     "key": "compact.gantry.buildTime",
+     "value": 24.0
+    }
+   ],
+   "id": "gantry-build-time",
+   "rationale": "The Compact are behind, and Hard AIs are limited by production time. A faster Gantry helps the Compact on Hard and in the late game."
+  },
+  {
+   "changes": [
+    {
+     "key": "compact.gantry.ore",
+     "value": 130.0
+    }
+   ],
+   "id": "gantry-cheaper",
+   "rationale": "Cheaper Gantries help the Compact on Normal, where the AIs are short of ore rather than time."
+  },
+  {
+   "changes": [
+    {
+     "key": "compact.redoubt.damage",
+     "value": 12.0
+    }
+   ],
+   "id": "redoubt-damage",
+   "rationale": "Stronger Compact turrets help against fast Drift raiders and buy time for the Compact's slower economy."
+  },
+  {
+   "changes": [
+    {
+     "key": "compact.turretRangeBonus",
+     "value": 2.5
+    }
+   ],
+   "id": "compact-turret-range",
+   "rationale": "This raises the Compact's faction-wide turret trait to strengthen their defence against the Drift's mobile units."
+  },
+  {
+   "changes": [
+    {
+     "key": "drift.mooring.hp",
+     "value": 1150.0
+    }
+   ],
+   "id": "mooring-hp-trim",
+   "rationale": "Normal attackers rarely finish off the Drift main. A softer Mooring lets the attacks that do arrive end the match."
+  },
+  {
+   "changes": [
+    {
+     "key": "drift.slipway.buildTime",
+     "value": 36.0
+    }
+   ],
+   "id": "slipway-slower",
+   "rationale": "Production time limits the Drift on Hard. A slower Slipway trims Drift output modestly without hitting Deckhand stats."
+  },
+  {
+   "changes": [
+    {
+     "key": "drift.scrapjack.speed",
+     "value": 5.2
+    }
+   ],
+   "id": "scrapjack-speed-trim",
+   "rationale": "Scrapjacks outrun everything sent at the Drift. Slowing them should reduce scout-killing and raiding."
+  },
+  {
+   "changes": [
+    {
+     "key": "drift.rambarge.damage",
+     "value": 21.0
+    }
+   ],
+   "id": "rambarge-damage-trim",
+   "rationale": "This trims the Drift's heavy unit instead of the Deckhand, to test whether the Drift's lead comes from their late-game army."
+  },
+  {
+   "changes": [
+    {
+     "key": "compact.ringrunner.ore",
+     "value": 70.0
+    },
+    {
+     "key": "compact.ringrunner.buildTime",
+     "value": 15.0
+    }
+   ],
+   "id": "ringrunner-cheaper",
+   "rationale": "A fast Compact unit that is cheaper and quicker to build gives the Compact a mobile answer to Drift raiders and a better scout."
+  },
+  {
+   "changes": [
+    {
+     "key": "compact.muster_yard.buildTime",
+     "value": 34.0
+    }
+   ],
+   "id": "muster-yard-faster",
+   "rationale": "A faster production building lets the Compact field their first army sooner, which helps their early game."
+  },
+  {
+   "changes": [
+    {
+     "key": "compact.bunkhouse.ore",
+     "value": 90.0
+    }
+   ],
+   "id": "bunkhouse-cheaper",
+   "rationale": "Cheaper supply eases the Compact economy on Normal, where the AIs are short of ore."
+  },
+  {
+   "changes": [
+    {
+     "key": "drift.deckhand.ability.amount",
+     "value": 18.0
+    }
+   ],
+   "id": "deckhand-ability-trim",
+   "rationale": "This weakens the Deckhand's ability rather than its base stats, which the cost test pins."
+  },
+  {
+   "changes": [
+    {
+     "key": "compact.rigger.buildTime",
+     "value": 9.0
+    }
+   ],
+   "id": "rigger-faster",
+   "rationale": "Faster Compact worker production speeds up their economy and helps them catch up with the Drift."
+  },
+  {
+   "changes": [
+    {
+     "key": "compact.gantry.hp",
+     "value": 290.0
+    },
+    {
+     "key": "compact.gantry.bonusDamage",
+     "value": 15.0
+    }
+   ],
+   "id": "gantry-bold-buff",
+   "rationale": "Bold option: make the Compact's heavy unit clearly stronger, so the Compact get a decisive late-game answer that lifts their 42%."
+  },
+  {
+   "changes": [
+    {
+     "key": "drift.gun_mast.range",
+     "value": 6.0
+    }
+   ],
+   "id": "gun-mast-range-trim",
+   "rationale": "Shorter Drift turret range lets the Compact and Seamkin attackers that do find the Drift base push in more easily."
+  }
+ ],
+ "provider": "claude-cli",
+ "rejected": [],
+ "remeasured": {},
+ "screens": {
+  "bunkhouse-cheaper": {
+   "faction": {
+    "compact": 0.4107142857142857,
+    "drift": 0.6785714285714286,
+    "seamkin": 0.4107142857142857
+   },
+   "gain": 0.1230867346938775,
+   "order": {},
+   "p": 0.1796875,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.1607142857142857
+  },
+  "compact-turret-range": {
+   "faction": {
+    "compact": 0.2857142857142857,
+    "drift": 0.7857142857142857,
+    "seamkin": 0.42857142857142855
+   },
+   "gain": 0.03826530612244894,
+   "order": {},
+   "p": 1.0,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.0357142857142857
+  },
+  "deckhand-ability-trim": {
+   "faction": {
+    "compact": 0.2857142857142857,
+    "drift": 0.6785714285714286,
+    "seamkin": 0.5357142857142857
+   },
+   "gain": 0.0918367346938775,
+   "order": {},
+   "p": 1.0,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.0357142857142857
+  },
+  "deckhand-range-trim": {
+   "faction": {
+    "compact": 0.2857142857142857,
+    "drift": 0.6785714285714286,
+    "seamkin": 0.5357142857142857
+   },
+   "gain": 0.0918367346938775,
+   "order": {},
+   "p": 1.0,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.0357142857142857
+  },
+  "diver-speed-trim": {
+   "faction": {
+    "compact": 0.2857142857142857,
+    "drift": 0.5357142857142857,
+    "seamkin": 0.6785714285714286
+   },
+   "gain": 0.0918367346938775,
+   "order": {},
+   "p": 1.0,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.0357142857142857
+  },
+  "gantry-bold-buff": {
+   "faction": {
+    "compact": 0.39285714285714285,
+    "drift": 0.8214285714285714,
+    "seamkin": 0.2857142857142857
+   },
+   "gain": 0.010204081632653045,
+   "order": {},
+   "p": 0.21875,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.14285714285714285
+  },
+  "gantry-build-time": {
+   "faction": {
+    "compact": 0.2857142857142857,
+    "drift": 0.8214285714285714,
+    "seamkin": 0.39285714285714285
+   },
+   "gain": 0.010204081632653045,
+   "order": {},
+   "p": 1.0,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.0357142857142857
+  },
+  "gantry-cheaper": {
+   "faction": {
+    "compact": 0.35714285714285715,
+    "drift": 0.8214285714285714,
+    "seamkin": 0.32142857142857145
+   },
+   "gain": 0.015306122448979581,
+   "order": {},
+   "p": 0.375,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.10714285714285715
+  },
+  "gun-mast-range-trim": {
+   "faction": {
+    "compact": 0.2857142857142857,
+    "drift": 0.7857142857142857,
+    "seamkin": 0.42857142857142855
+   },
+   "gain": 0.03826530612244894,
+   "order": {},
+   "p": 1.0,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.0357142857142857
+  },
+  "mooring-hp-trim": {
+   "faction": {
+    "compact": 0.2857142857142857,
+    "drift": 0.7857142857142857,
+    "seamkin": 0.42857142857142855
+   },
+   "gain": 0.03826530612244894,
+   "order": {},
+   "p": 1.0,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.0357142857142857
+  },
+  "muster-yard-faster": {
+   "faction": {
+    "compact": 0.21428571428571427,
+    "drift": 0.8928571428571429,
+    "seamkin": 0.39285714285714285
+   },
+   "gain": -0.07653061224489804,
+   "order": {},
+   "p": 1.0,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.0
+  },
+  "picket-faster-build": {
+   "faction": {
+    "compact": 0.32142857142857145,
+    "drift": 0.8928571428571429,
+    "seamkin": 0.2857142857142857
+   },
+   "gain": -0.06122448979591846,
+   "order": {},
+   "p": 0.7265625,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.07142857142857145
+  },
+  "picket-speed-scout": {
+   "faction": {
+    "compact": 0.39285714285714285,
+    "drift": 0.7857142857142857,
+    "seamkin": 0.32142857142857145
+   },
+   "gain": 0.04591836734693876,
+   "order": {},
+   "p": 0.2890625,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.14285714285714285
+  },
+  "rambarge-damage-trim": {
+   "faction": {
+    "compact": 0.2857142857142857,
+    "drift": 0.75,
+    "seamkin": 0.4642857142857143
+   },
+   "gain": 0.061224489795918324,
+   "order": {},
+   "p": 1.0,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.0357142857142857
+  },
+  "redoubt-damage": {
+   "faction": {
+    "compact": 0.35714285714285715,
+    "drift": 0.7857142857142857,
+    "seamkin": 0.35714285714285715
+   },
+   "gain": 0.04846938775510201,
+   "order": {},
+   "p": 0.25,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.10714285714285715
+  },
+  "rigger-faster": {
+   "faction": {
+    "compact": 0.375,
+    "drift": 0.7678571428571429,
+    "seamkin": 0.35714285714285715
+   },
+   "gain": 0.06313775510204077,
+   "order": {},
+   "p": 0.125,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.125
+  },
+  "ringrunner-cheaper": {
+   "faction": {
+    "compact": 0.6071428571428571,
+    "drift": 0.6428571428571429,
+    "seamkin": 0.25
+   },
+   "gain": 0.07653061224489792,
+   "order": {},
+   "p": 0.00634765625,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.3571428571428571
+  },
+  "salvage-further-trim": {
+   "faction": {
+    "compact": 0.25,
+    "drift": 0.7857142857142857,
+    "seamkin": 0.4642857142857143
+   },
+   "gain": 0.025510204081632626,
+   "order": {},
+   "p": 1.0,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.0
+  },
+  "scrapjack-speed-trim": {
+   "faction": {
+    "compact": 0.32142857142857145,
+    "drift": 0.6428571428571429,
+    "seamkin": 0.5357142857142857
+   },
+   "gain": 0.11734693877551017,
+   "order": {},
+   "p": 0.5,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.07142857142857145
+  },
+  "slipway-slower": {
+   "faction": {
+    "compact": 0.2857142857142857,
+    "drift": 0.6428571428571429,
+    "seamkin": 0.5714285714285714
+   },
+   "gain": 0.09948979591836729,
+   "order": {},
+   "p": 1.0,
+   "pairs": 28,
+   "target": "compact",
+   "toward_half": 0.0357142857142857
+  }
+ },
+ "stop": {
+  "balance": false,
+  "done": false,
+  "exploits": null,
+  "order": true
+ },
+ "target": "compact"
+}

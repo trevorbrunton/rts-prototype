@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-from . import league, llm, loop
+from . import league, llm, loop, results, metrics
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 UNITY = os.environ.get("UNITY", "/Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity")
@@ -56,6 +56,7 @@ def main(argv=None):
             r.add_argument("--app", default=DEFAULT_PLAYER_APP)
             r.add_argument("--out", default=os.path.join(ROOT, "docs", "selfplay", "tuning"))
             r.add_argument("--report", default=None, help="extra markdown for the model, e.g. the last selfplay data report")
+            r.add_argument("--b0-logs", default=None, help="log folder of the B0 baseline run, for the T3 stop rule in the report")
     lg = sub.add_parser("league", help="ML phase 3: overnight league search over one rival's numbers (fun, not strength)")
     lg.add_argument("--rival", choices=league.RIVALS, required=True)
     lg.add_argument("--hours", type=float, default=8.0, help="stop starting generations after this long")
@@ -75,7 +76,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "league" and not a.out:
         a.out = os.path.join(ROOT, "docs", "selfplay", "league", a.rival)
-    for name in ("out", "app", "report"):
+    for name in ("out", "app", "report", "b0_logs"):
         if getattr(a, name, None):
             setattr(a, name, os.path.abspath(getattr(a, name)))
 
@@ -92,6 +93,11 @@ def main(argv=None):
         return
     cfg = loop.RoundConfig(round=a.round, phase=a.phase, proposals=a.proposals, screen_matches=a.screen_matches, confirm=a.confirm,
                            confirm_matches=a.confirm_matches, perturb=a.perturb, out_dir=getattr(a, "out", ""), budget=getattr(a, "budget", 0.0))
+    if getattr(a, "b0_logs", None):
+        b0 = results.read_dir(a.b0_logs)
+        if not b0:
+            sys.exit(f"no result lines in {a.b0_logs}")
+        cfg.b0 = metrics.behaviour(b0)
     est = loop.estimate(cfg, parallel=a.par)
     print(f"round plan: up to {est['matches']} matches, about {est['hours']} h of Mac time at {a.par} at once")
     if a.cmd == "estimate":
