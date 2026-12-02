@@ -36,6 +36,8 @@ namespace RTS
 
             // reactionDelay: an attack at home goes unanswered for a moment (with no delay this is just 'threat')
             bool respond = AIKnobs.Responds(threat, threatSince, now, profile.reactionDelay);
+            if (brain.Enabled && respond && !plans.Defending)
+                brain.Record(now, "defend", "defend home", 0f, "enemy supply " + threatSupply + ", power " + N(threatPower) + (profile.reactionDelay > 0f ? ", after " + N(now - threatSince) + "s" : ""));
             plans.SetThreat(respond, now, threatSupply);
             // the attack force fights (or retreats from) its own battle wherever it is, even while home is under attack
             if (plans.Plan == ArmyPlan.Attack) AttackTick();
@@ -69,6 +71,7 @@ namespace RTS
                      : rival == null ? MoveOutLogic.Launch(plans.Locked(now), ready, now >= plans.NextAttackAllowed, moveOut, push, needLook)
                      : RivalLaunch(tallyB.power, enemyKnown, supply, idleFor, maxed, push, needLook);
             if (slip == Slip.Launch) kind = LaunchKind.None;   // mistakeRate: the moment passes unnoticed
+            if (brain.Enabled) BoardLaunch(kind, tallyB.power, enemyKnown, supply, idleFor, ready, moveOut, push, needLook);
             if (kind == LaunchKind.HoldForLook) RequestLook();
             else if (kind != LaunchKind.None && plans.TryLaunch(now, true, profile.attackCooldown, kind != LaunchKind.Attack))
             {
@@ -82,6 +85,7 @@ namespace RTS
                 foreach (var u in home) if (k++ >= home.Count - going) tallyA.Add(u.def, u.hp);   // the units that leave (the guard stays)
                 attackAim = PickAttackTarget(Centroid(home), tallyA.power);
                 attackTarget = noise.Misclick(noiseRng, attackAim);
+                if (brain.Enabled) RecordLaunch(kind, tallyB.power, enemyKnown, supply, idleFor, ready, moveOut, push);
                 // homeGuardShare stays home; flankShare goes at a second target (both 0 by default: everyone goes)
                 int guard = AIKnobs.ShareOf(home.Count, profile.homeGuardShare);
                 int flank = AIKnobs.ShareOf(home.Count - guard, profile.flankShare);
@@ -151,7 +155,7 @@ namespace RTS
                 if (k.def.dropOff) { float d = Unit.Dist2D(k.pos, homePos); if (d > farthest) { farthest = d; theirMain = k.pos; } }
             // ours: the power of the group going (the units leaving home at launch, the attack force once out)
             bool attacking = plans.Plan == ArmyPlan.Attack && attackers.Count > 0;
-            int best = -1; float bestScore = float.MinValue;
+            int best = -1, second = -1; float bestScore = float.MinValue, secondScore = float.MinValue;
             for (int i = 0; i < knownStructures.Count; i++)
             {
                 var k = knownStructures[i];
@@ -160,8 +164,12 @@ namespace RTS
                 float score = RivalLogic.TargetScore(rival, k.def.dropOff, outlying, k.def.IsTurret, Unit.Dist2D(from, k.pos), guard, ours,
                                                      attacking && Unit.Dist2D(k.pos, attackAim) < 3f)
                               * AIKnobs.GrudgeFactor(profile.grudge, Unit.Dist2D(k.pos, hurtAt), now - hurtTime);
-                if (score > bestScore) { bestScore = score; best = i; }
+                if (score > bestScore) { second = best; secondScore = bestScore; bestScore = score; best = i; }
+                else if (score > secondScore) { secondScore = score; second = i; }
             }
+            if (brain.Enabled)
+                brain.Board("target", knownStructures[best].def.name + " " + bestScore.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) +
+                                      (second >= 0 ? " over " + knownStructures[second].def.name + " " + secondScore.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : ""));
             return knownStructures[best].pos;
         }
 
@@ -239,6 +247,7 @@ namespace RTS
             // call the attack home if the base can't hold on its own
             if (plans.ShouldRecall(attackers.Count, threatPower, tallyB.power))
             {
+                if (brain.Enabled) brain.Record(now, "defend", "recall the attack", 0f, "home " + N(tallyB.power) + " vs threat " + N(threatPower));
                 foreach (var u in attackers) { u.AttackMoveTo(threatAt); home.Add(u); }
                 ClearAttackers();
                 plans.Recall();
@@ -289,6 +298,9 @@ namespace RTS
             float retreatRatio = AIKnobs.RetreatRatio(profile.retreatRatio, profile.salvageTrades, f.salvageShare);
             if (RetreatLogic.ShouldRetreat(ourPower, tallyB.power, retreatRatio) && plans.StartRetreat(now, profile.reattackLock))
             {
+                if (brain.Enabled)
+                    brain.Record(now, "retreat", "pull back", 0f, "power " + N(ourPower) + " < enemy " + N(tallyB.power) + " x " + N(retreatRatio),
+                                 new[] { new BrainOption("fight on", ourPower / Mathf.Max(0.01f, tallyB.power), "needs power ratio " + N(retreatRatio)) });
                 hurtAt = attackAim; hurtTime = now;   // grudge: remember where it went wrong
                 foreach (var u in attackers) u.MoveTo(rally);
                 return;
@@ -329,6 +341,43 @@ namespace RTS
             foreach (var b in seenBuildings) if (b.def.IsTurret && b.complete && Unit.Dist2D(b.Center, c) < radius) t.AddTurret(b.def, b.hp, b.Range - b.def.range);   // the faction's reach plus a fortress keystone
         }
 
+        // ---------- Brain log (H1) ----------
+
+        /// <summary>Why the home army is or isn't going out right now: the live board's "launch" line.</summary>
+        void BoardLaunch(LaunchKind kind, float power, float enemyKnown, int supply, float idleFor, bool ready, bool moveOut, bool push, bool needLook)
+        {
+            string why = kind == LaunchKind.HoldForLook ? "looking first" : plans.Locked(now) ? LockReason() : LaunchWhy(power, enemyKnown, supply, idleFor);
+            brain.Board("launch", (kind == LaunchKind.None ? "hold" : kind.ToString().ToLowerInvariant()) + ": " + why);
+        }
+
+        string LockReason() =>
+            plans.Defending ? "defending" : plans.Plan != ArmyPlan.Build ? plans.Plan.ToString().ToLowerInvariant() + " under way"
+            : now < plans.FirstAttackTime ? "first attack at " + BrainDecision.Clock(plans.FirstAttackTime)
+            : "regrouping until " + BrainDecision.Clock(plans.RetreatLockUntil);
+
+        string LaunchWhy(float power, float enemyKnown, int supply, float idleFor) =>
+            "power " + N(power) + " vs known " + N(enemyKnown) + ", supply " + supply + "/" + attackSupply + ", idle " + N(idleFor) + "/" + N(profile.idleMoveOut) + "s";
+
+        /// <summary>A launch, with the launch kinds that didn't apply and why (the rival's scores when a rival decided).</summary>
+        void RecordLaunch(LaunchKind kind, float power, float enemyKnown, int supply, float idleFor, bool ready, bool moveOut, bool push)
+        {
+            var others = new List<BrainOption>(3);
+            float need = enemyKnown * profile.attackPowerRatio;
+            if (kind != LaunchKind.Attack) others.Add(new BrainOption("attack", ready ? 1f : 0f, ready ? "ready" : supply < attackSupply ? "supply " + supply + "/" + attackSupply : "power " + N(power) + " < " + N(need)));
+            if (kind != LaunchKind.MoveOut) others.Add(new BrainOption("move out", moveOut ? 1f : 0f, moveOut ? "due" : "idle " + N(idleFor) + "/" + N(profile.idleMoveOut) + "s"));
+            if (kind != LaunchKind.Push) others.Add(new BrainOption("push", push ? 1f : 0f, push ? "open" : "no won defence lately"));
+            string why = rival != null && pendingLaunch != null ? pendingLaunch : LaunchWhy(power, enemyKnown, supply, idleFor);
+            brain.Record(now, "launch", kind.ToString().ToLowerInvariant() + " at " + TargetName(attackAim), 0f, why, others.ToArray());
+        }
+
+        /// <summary>A known enemy structure at a point, by name ("their Hub"), or the grid cell searched.</summary>
+        string TargetName(Vector3 p)
+        {
+            intel.CopyStructures(knownStructures);
+            foreach (var k in knownStructures) if (Unit.Dist2D(k.pos, p) < 1f) return k.def.name;
+            return "(" + Mathf.RoundToInt(p.x) + "," + Mathf.RoundToInt(p.z) + ")";
+        }
+
         // ---------- Raids ----------
 
         void ManageRaid()
@@ -342,6 +391,7 @@ namespace RTS
                 var node = w.FindNearestResource(enemyBase, ResourceType.Ore, 14f);
                 raidPoint = node != null ? node.Pos : enemyBase;
                 foreach (var u in raiders) u.AttackMoveTo(raidPoint);
+                if (brain.Enabled) brain.Record(now, "raid", "raid with " + raiders.Count, 0f, node != null ? "their ore line" : "their base");
                 stats.raids++;
                 raidStarted = now;
                 nextRaid = now + profile.harassInterval;
@@ -353,6 +403,8 @@ namespace RTS
             AddSeenEnemies(tallyB, c, profile.raidRadius);
             if (raiders.Count < 2 || now - raidStarted > profile.raidTimeLimit || RetreatLogic.ShouldRetreat(tallyA.power, tallyB.power, 1f))
             {
+                if (brain.Enabled)
+                    brain.Record(now, "raid", "raiders home", 0f, raiders.Count < 2 ? "too few left" : now - raidStarted > profile.raidTimeLimit ? "time up" : "power " + N(tallyA.power) + " < " + N(tallyB.power));
                 foreach (var u in raiders) u.MoveTo(rally);
                 ClearRaiders();
                 return;
