@@ -1,10 +1,12 @@
 """tools/tune.sh: the LLM tuning loop's command line. See docs/selfplay/tuning/README.md."""
 import argparse
+import json
 import os
 import subprocess
 import sys
+import time
 
-from . import llm, loop
+from . import league, llm, loop
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 UNITY = os.environ.get("UNITY", "/Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity")
@@ -54,7 +56,25 @@ def main(argv=None):
             r.add_argument("--app", default=DEFAULT_PLAYER_APP)
             r.add_argument("--out", default=os.path.join(ROOT, "docs", "selfplay", "tuning"))
             r.add_argument("--report", default=None, help="extra markdown for the model, e.g. the last selfplay data report")
+    lg = sub.add_parser("league", help="ML phase 3: overnight league search over one rival's numbers (fun, not strength)")
+    lg.add_argument("--rival", choices=league.RIVALS, required=True)
+    lg.add_argument("--hours", type=float, default=8.0, help="stop starting generations after this long")
+    lg.add_argument("--generations", type=int, default=30)
+    lg.add_argument("--population", type=int, default=6, help="candidates a generation (plus the champion)")
+    lg.add_argument("--per-pairing", type=int, default=2, help="matches per opponent per faction pairing (even)")
+    lg.add_argument("--span", type=float, default=0.25, help="how far a number may move, as a share of its full range")
+    lg.add_argument("--only", default="", help="comma list of numbers to search (default: all), e.g. holdBar,edge.from")
+    lg.add_argument("--no-other-rivals", action="store_true", help="leave the other rivals out of the league")
+    lg.add_argument("--exploits", default=os.path.join(ROOT, "docs", "selfplay", "tuning", "exploits.json"))
+    lg.add_argument("--perturb", default="eval")
+    lg.add_argument("--par", type=int, default=6)
+    lg.add_argument("--seed", type=int, default=1)
+    lg.add_argument("--estimate", action="store_true", help="only print matches and hours")
+    lg.add_argument("--app", default=DEFAULT_PLAYER_APP)
+    lg.add_argument("--out", default=None, help="default docs/selfplay/league/<rival>")
     a = ap.parse_args(argv)
+    if a.cmd == "league" and not a.out:
+        a.out = os.path.join(ROOT, "docs", "selfplay", "league", a.rival)
     for name in ("out", "app", "report"):
         if getattr(a, name, None):
             setattr(a, name, os.path.abspath(getattr(a, name)))
@@ -66,6 +86,9 @@ def main(argv=None):
         os.makedirs(os.path.dirname(a.out), exist_ok=True)
         loop.catalog(player_path(a.app), a.out)
         print("wrote", a.out)
+        return
+    if a.cmd == "league":
+        run_league(a)
         return
     cfg = loop.RoundConfig(round=a.round, phase=a.phase, proposals=a.proposals, screen_matches=a.screen_matches, confirm=a.confirm,
                            confirm_matches=a.confirm_matches, perturb=a.perturb, out_dir=getattr(a, "out", ""), budget=getattr(a, "budget", 0.0))
@@ -83,6 +106,34 @@ def main(argv=None):
     runner = loop.GameRunner(player, os.path.join(ROOT, "Logs", "tune", f"round-{a.round}"), parallel=a.par)
     out = loop.run_round(cfg, llm.make(a.provider, a.model), runner, catalog_text, accepted, loop.history_from(a.out), extra_report=extra)
     print(f"done: {len(out['accepted'])} accepted, model cost ${out['llm_cost']:.2f}; report {os.path.join(a.out, f'round-{a.round}.md')}")
+
+
+def run_league(a):
+    if a.per_pairing % 2:
+        sys.exit("--per-pairing must be even so both seats play both factions")
+    cfg = league.SearchConfig(rival=a.rival, out_dir=a.out, population=a.population, per_pairing=a.per_pairing,
+                              span=a.span, generations=a.generations, hours=a.hours, seed=a.seed,
+                              only=[x.strip() for x in a.only.split(",") if x.strip()], others=not a.no_other_rivals)
+    exploits = {}
+    if os.path.exists(a.exploits):
+        with open(a.exploits) as f:
+            exploits = json.load(f)
+    else:
+        print(f"no exploit builds at {a.exploits}: the league plays without exploiters")
+    st = league.load_state(os.path.join(a.out, "state.json"))
+    ops = len(league.league(a.rival, {}, (st or {}).get("hall", []), exploits, cfg.others))
+    est = league.estimate(cfg, ops, parallel=a.par)
+    print(f"league: {ops} opponents, {est['per_generation']} matches a generation (+{est['confirm']} for a confirm), "
+          f"about {est['hours_per_generation']} h each at {a.par} at once: {est['generations']} generations")
+    if a.estimate:
+        return
+    player = player_path(a.app)
+    os.makedirs(a.out, exist_ok=True)
+    cat = league.rival_catalog(player, os.path.join(a.out, "rival-catalog.txt"))
+    runner = league.LeagueRunner(player, os.path.join(ROOT, "Logs", "league", a.rival, time.strftime("%Y%m%d-%H%M%S")),
+                                 parallel=a.par, perturb=a.perturb)
+    st = league.run(cfg, runner, cat, exploits)
+    print(f"done: generation {st['gen']}, {runner.played} matches; report {os.path.join(a.out, 'report.md')}")
 
 
 if __name__ == "__main__":

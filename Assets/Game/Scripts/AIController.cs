@@ -79,6 +79,8 @@ namespace RTS
         float threatSince;   // when the current attack at home began (reactionDelay)
         public readonly EnemyIntel intel = new EnemyIntel();
         public readonly AIStats stats = new AIStats();
+        /// <summary>What this AI decided and why (H1: dev overlay, "RTS aitest brain:"). Off by default; recording changes nothing.</summary>
+        public readonly BrainLog brain = new BrainLog();
         public Player Owner => me;
         readonly System.Random rng, keystoneRng;
         float timer = 1f, sinceThink, now;
@@ -203,6 +205,7 @@ namespace RTS
             if (slip != Slip.None) stats.slips++;
             FindThreat();
             Bookkeep(step);
+            if (profile.strategyLayer) Strategize();   // H2: off by default
             // judged at the main base itself: a fight at an outlying turret or a raid elsewhere is not the main base falling
             overrun = BaseRecovery.Overrun(completeBases, threat, main.hp / Mathf.Max(1f, main.maxHp), mainThreatPower, mainThreatSupply, DefenceNear(main.Center, profile.threatRadius + 6f));
             // Moorings: an overrun base that can cast off flies away now if it can; only then is there no new base to save
@@ -404,5 +407,8 @@ namespace RTS
         }
 
         Vector3 MapCenter() => new Vector3(w.width * 0.5f, 0, w.height * 0.5f);
+
+        /// <summary>A number for the brain log: no decimals at 10 or more, else one.</summary>
+        static string N(float v) => v.ToString(Mathf.Abs(v) >= 10f ? "0" : "0.#", System.Globalization.CultureInfo.InvariantCulture);
     }
 }
