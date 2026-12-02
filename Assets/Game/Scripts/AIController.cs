@@ -56,12 +56,14 @@ namespace RTS
     {
         readonly World w;
         readonly Player me;
+        /// <summary>The opponent, for its keystones (a fortress keystone reaches further than its faction trait).</summary>
+        readonly Player foePlayer;
         readonly FactionDef f;
         public readonly AIProfile profile;
         public readonly EnemyIntel intel = new EnemyIntel();
         public readonly AIStats stats = new AIStats();
         public Player Owner => me;
-        readonly System.Random rng;
+        readonly System.Random rng, keystoneRng;
         float timer = 1f, sinceThink, now;
 
         // refreshed every think
@@ -104,11 +106,13 @@ namespace RTS
             this.w = w; this.me = me;
             f = me.faction;
             foeTurretBonus = foe != null ? foe.faction.turretRangeBonus : 0f;
+            foePlayer = foe;
             this.profile = profile;
             this.noise = noise;
             noiseRng = new System.Random(seed * 131 + me.id * 17 + 5);
             me.gatherMultiplier = profile.gatherMultiplier;
             rng = new System.Random(seed * 31 + me.id * 7919 + 17);
+            keystoneRng = new System.Random(seed * 53 + me.id * 4099 + 29);   // its own stream, so other random choices are as before
             plans = new ArmyPlanMachine(profile.firstAttackTime);
             attackSupply = profile.firstAttackSupply;
             nextRaid = profile.harassTime;
@@ -245,7 +249,7 @@ namespace RTS
             enemyArmy.Clear();
             intel.TallyArmy(enemyArmy);
             enemyDefences.Clear();
-            intel.TallyDefences(enemyDefences, foeTurretBonus);
+            intel.TallyDefences(enemyDefences, foeTurretBonus + (foePlayer != null ? foePlayer.KeystoneTurretRange : 0f));
             for (int i = 0; i < sites.Count; i++)
                 if (vision.IsVisible(sites[i]))
                 {

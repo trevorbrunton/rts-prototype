@@ -138,6 +138,28 @@ namespace RTS
                     if (buildings.Exists(b => b.Researching))
                         list.Add(new CommandButton { label = "Stop research", sub = "full refund", key = ParseKey(AbilityTuning.StopResearchHotkey), tooltip = "Cancel the research in progress", action = () => { var b = InputController.OwnSelectedBuildings().Find(x => x.Researching); b?.CancelResearch(); } });
                 }
+                // keystones (one of two per tier, a match): offered until one is chosen, shown while it is being dedicated
+                var choices = first.KeystoneChoices;
+                if (choices.Length > 0 && Keystones.ChosenAt(me, choices[0].tier) == null)
+                {
+                    var dedicating = buildings.Find(b => b.keystone != null && b.def.id == first.def.id);
+                    if (dedicating != null)
+                        list.Add(new CommandButton { label = dedicating.keystone.name, sub = Mathf.FloorToInt(100f * dedicating.keystoneTimer / dedicating.keystone.time) + "%", tooltip = dedicating.keystone.description, enabled = false, disabledReason = "Being dedicated" });
+                    else
+                        foreach (var k in choices)
+                        {
+                            var kk = k;
+                            var btn = new CommandButton { label = k.name, sub = "keystone " + Cost(k.ore, k.flux), key = ParseKey(k.hotkey), tooltip = k.description + " Choosing it closes the other tier " + k.tier + " keystone this match." };
+                            if (!first.Working) { btn.enabled = false; btn.disabledReason = first.complete ? "Not while adrift or settling" : "Still under construction"; }
+                            else if (!Keystones.CanChoose(me, k, out var kwhy)) { btn.enabled = false; btn.disabledReason = kwhy; }
+                            btn.action = () =>
+                            {
+                                var b = InputController.OwnSelectedBuildings().Find(x => System.Array.IndexOf(x.KeystoneChoices, kk) >= 0 && x.Working);
+                                if (b == null || !b.TryKeystone(kk, out var why2)) HUD.Message(kk.name + ": " + (b == null ? "select its structure" : why2));
+                            };
+                            list.Add(btn);
+                        }
+                }
                 bool anyQueue = buildings.Exists(b => b.queue.Count > 0);
                 if (anyQueue)
                     list.Add(new CommandButton { label = "Cancel", sub = "last in queue", key = KeyCode.C, tooltip = "Cancel the last unit in the queue", action = () => { var b = InputController.OwnSelectedBuildings().Find(x => x.queue.Count > 0); b?.CancelLast(); } });

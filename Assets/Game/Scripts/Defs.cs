@@ -175,6 +175,8 @@ namespace RTS
         public Dictionary<string, UnitDef> units = new Dictionary<string, UnitDef>();
         /// <summary>Leads this side in squad games (CommanderRules). Kept out of 'units': it is never trained.</summary>
         public UnitDef commander;
+        /// <summary>Tier 2 then tier 3, two choices each (Keystones).</summary>
+        public KeystoneDef[] keystones = new KeystoneDef[0];
         /// <summary>The unit type with this id, the commander included, or null.</summary>
         public UnitDef FindUnit(string id) => id != null && units.TryGetValue(id, out var u) ? u : commander != null && commander.id == id ? commander : null;
         public Dictionary<string, BuildingDef> buildings = new Dictionary<string, BuildingDef>();
@@ -251,6 +253,11 @@ namespace RTS
             f.researchAt = "machine_works";
             f.weapons = new UpgradeDef { type = UpgradeType.Weapons, name = "Kinetic Rounds", hotkey = "Z", ore = new[] { 100, 175 }, flux = new[] { 100, 175 }, time = new[] { 40f, 55f }, description = "+1 damage per level (+3 for Gantries) for all combat units." };
             f.armor = new UpgradeDef { type = UpgradeType.Armor, name = "Composite Plating", hotkey = "X", ore = new[] { 100, 175 }, flux = new[] { 100, 175 }, time = new[] { 40f, 55f }, perLevel = 1f, description = "+1 armour per level for all combat units." };
+            f.keystones = Keystones.For("compact", new[] {
+                ("bastion", "Bastion", "Fortress: your Redoubts reach 1.5 further."),
+                ("supply_depot", "Supply Depot", "Logistics: workers bring back 10% more."),
+                ("proving_ground", "Proving Ground", "Arsenal: your units deal 8% more damage."),
+                ("relay_mast", "Relay Mast", "Mobility: your units move 8% faster.") });
             return f;
         }
 
@@ -299,6 +306,11 @@ namespace RTS
             f.researchAt = "wreckyard";
             f.weapons = new UpgradeDef { type = UpgradeType.Weapons, name = "Bored Barrels", hotkey = "Z", ore = new[] { 100, 175 }, flux = new[] { 100, 175 }, time = new[] { 40f, 55f }, description = "+1 damage per level (+3 for Rambarges) for all combat craft and crew." };
             f.armor = new UpgradeDef { type = UpgradeType.Armor, name = "Welded Plate", hotkey = "X", ore = new[] { 100, 175 }, flux = new[] { 100, 175 }, time = new[] { 40f, 55f }, perLevel = 1f, description = "+1 armour per level for all combat craft and crew." };
+            f.keystones = Keystones.For("drift", new[] {
+                ("gun_deck", "Gun Deck", "Fortress: your Gun Masts reach 1.5 further."),
+                ("haul_yard", "Haul Yard", "Logistics: workers bring back 10% more."),
+                ("ram_forge", "Ram Forge", "Arsenal: your craft deal 8% more damage."),
+                ("sail_loft", "Sail Loft", "Mobility: your craft move 8% faster.") });
             return f;
         }
 
@@ -341,6 +353,11 @@ namespace RTS
             f.researchAt = "belfry";
             f.weapons = new UpgradeDef { type = UpgradeType.Weapons, name = "Keener Pitch", hotkey = "Z", ore = new[] { 100, 175 }, flux = new[] { 100, 175 }, time = new[] { 40f, 55f }, description = "+1 damage per level (+3 for Bourdons) for all combat units." };
             f.armor = new UpgradeDef { type = UpgradeType.Armor, name = "Close Weave", hotkey = "X", ore = new[] { 100, 175 }, flux = new[] { 100, 175 }, time = new[] { 40f, 55f }, perLevel = 1f, description = "+1 armour per level for all combat units." };
+            f.keystones = Keystones.For("seamkin", new[] {
+                ("still_point", "Still Point", "Fortress: your Knells reach 1.5 further."),
+                ("spinning_hall", "Spinning Hall", "Logistics: Carders bring back 10% more."),
+                ("hollow_bell", "Hollow Bell", "Arsenal: your units deal 8% more damage."),
+                ("swift_thread", "Swift Thread", "Mobility: your units move 8% faster.") });
             return f;
         }
     }
