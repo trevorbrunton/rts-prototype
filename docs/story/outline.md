@@ -4,7 +4,7 @@ Condensed from Trevor's story outline. This is the source of truth for factions,
 
 ## Setting
 
-- **The Halcyon Reach**: 14 stars around a dim star, **the Lantern**.
+- **The Lantern Shoals** (renamed from the Halcyon Reach, 2 Dec 2026, to avoid a name clash): 14 stars around a dim star, **the Lantern**.
 - **The Meridian**: a ring of 24 jump-gates plus a hub station, **the Spindle**. Gates run on **lattice**, a crystalline energy medium.
 - **Quiet Hour**: eleven years ago every gate failed over 41 minutes and broke into lattice-rich debris.
 - Each map is a **shard** (one gate system). Lattice debris around the broken gate is the contested resource.
@@ -15,10 +15,10 @@ Condensed from Trevor's story outline. This is the source of truth for factions,
 | | The Compact | The Drift | The Seamkin |
 |---|---|---|---|
 | Who | Successor to the Meridian Authority: engineers, militia, core worlds | Stranded colonists turned nomad fleets | A non-human species living inside **the Seam**, the folded space the gates pass through |
-| Wants | Restore the ring | The Reach open and lawless | All gate travel stopped |
+| Wants | Restore the ring | The Shoals open and lawless | All gate travel stopped |
 | Plays | Slow, sturdy builders; fortified bases; late-game strength | Fast, fragile raiders; mobile bases; hit-and-run | Spreading territory control |
 | Economy | Mines lattice, refines it at fixed refineries; bonuses from repaired gates | Strips wrecks and enemy structures for salvage; no fixed mining | Grows resonance fields that slowly turn lattice debris into energy |
-| Signature | **Gate Anchors**: a mini-gate linking two bases to move units between them | **Moorings**: the whole base can lift off and resettle anywhere | **Phasing**: units vanish into the Seam (untargetable, can't attack) and re-emerge elsewhere |
+| Signature | **Gate Anchors**: a mini-gate linking two bases to move units between them | **Moorings**: the main base (the Mooring) can lift off and resettle anywhere; no other Drift structure can | **Phasing**: units vanish into the Seam (untargetable, can't attack) and re-emerge elsewhere |
 | Weakness | Expensive, slow to expand; supply lines can be cut | Weak in long fights; stalls when salvage runs out | Weak outside their fields; lit gates damage them |
 | Characters | Commander **Ilse Varga** (player's first commander); Gatewright **Oren Mbeki** (mentor); Chancellor **Aurel Dane** (secretly ex-Director **Halvard Senn**) | Captain **Rhee Aldana** (fleet "the Long Tally"); **the Ledger** (old ship AI, dry and funny); **Pike Sorensen** (young salvage diver) | **the Cantor of Nine Silences** (elder); **Vey** (young, learns human speech); **the Unsung** (extremist splinter) |
 

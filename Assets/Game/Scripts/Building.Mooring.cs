@@ -3,7 +3,7 @@ using UnityEngine;
 namespace RTS
 {
     /// <summary>
-    /// Moorings, the Drift's signature: a finished structure whose def has a liftSpeed can cast off. It frees its cells and
+    /// Moorings, the Drift's signature: a finished structure whose def has a liftSpeed (only the Mooring) can cast off. It frees its cells and
     /// becomes a slow hulk that floats straight over anything (no path needed) toward a point. While adrift it trains
     /// nothing (its queue and research pause), gives no supply, takes no cargo and its gun holds fire, but it can still be
     /// seen and shot. Moored again on open ground it claims the new cells and settles for MooringTuning.SettleTime before

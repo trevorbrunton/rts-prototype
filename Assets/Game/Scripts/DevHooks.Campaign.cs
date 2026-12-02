@@ -248,24 +248,27 @@ namespace RTS
         }
 
         /// <summary>
-        /// Cold Salvage (the Drift): the Slipway at home and a Berth built by the wrecks don't count; the Slipway cast off and
+        /// Cold Salvage (the Drift): the Mooring at home and a Berth built by the wrecks don't count; the Mooring cast off and
         /// moored by the wrecks does. Then a Drift raider breaks the camp and the salvage it pays completes the objective.
         /// </summary>
         IEnumerator DriveColdSalvage()
         {
             var gm = GameManager.I; var w = World.I; var me = w.local; var f = me.faction;
             var t = gm.mission.tracker;
-            Check(t.StateOf("moor") == ObjectiveState.Active, "Cold Salvage: the Slipway at home isn't moored by the wrecks (" + t.StateOf("moor") + ")");
+            Check(t.StateOf("moor") == ObjectiveState.Active, "Cold Salvage: the Mooring at home isn't moored by the wrecks (" + t.StateOf("moor") + ")");
             // a Berth built by the wrecks never cast off: it doesn't count
             var berth = PlaceNear(f.Building(f.supply), me, Scenarios.WreckMoorSite + new Vector3(3, 0, -4));
             yield return new WaitForSecondsRealtime(0.5f);
             Check(berth != null && t.StateOf("moor") == ObjectiveState.Active, "Cold Salvage: a Berth built by the wrecks isn't a mooring (" + t.StateOf("moor") + ")");
             if (berth != null) berth.Die();
+            // only the Mooring casts off now: the Slipway is refused
             var slip = w.buildings.Find(b => b.alive && b.owner == me && b.def.id == f.barracks);
-            var site = slip != null ? FreeCellNear(slip.def, Scenarios.WreckMoorSite - new Vector3(1.5f, 0, 1.5f)) : null;
-            string why = "no Slipway or no room";
-            Check(slip != null && site.HasValue && slip.MoorAt(site.Value, out why), "Cold Salvage: the Slipway casts off for the wrecks (" + why + ")");
-            float until = Time.realtimeSinceStartup + 40f;
+            Check(slip != null && !slip.CastOff(out _) && !slip.Adrift, "Cold Salvage: the Slipway can't cast off");
+            var hq = w.buildings.Find(b => b.alive && b.owner == me && b.def.id == f.hq);
+            var site = hq != null ? FreeCellNear(hq.def, Scenarios.WreckMoorSite - new Vector3(2f, 0, 2f)) : null;
+            string why = "no Mooring or no room";
+            Check(hq != null && site.HasValue && hq.MoorAt(site.Value, out why), "Cold Salvage: the Mooring casts off for the wrecks (" + why + ")");
+            float until = Time.realtimeSinceStartup + 60f;
             while (t.StateOf("moor") != ObjectiveState.Done && Time.realtimeSinceStartup < until) yield return null;
             Check(t.StateOf("moor") == ObjectiveState.Done, "Cold Salvage: mooring by the wrecks completes the Moorings objective (" + t.StateOf("moor") + ")");
             Check(t.StateOf("salvage") == ObjectiveState.Active, "Cold Salvage: salvage is next (" + t.StateOf("salvage") + ")");
@@ -793,10 +796,10 @@ namespace RTS
             });
             yield return SaveRoundTrip("Cold Salvage", () => gm.StartMission(CampaignDefs.IndexOf("cold_salvage")), () =>
             {
-                // a structure adrift so Moorings state is in the round trip
+                // the Mooring adrift so Moorings state is in the round trip
                 var w = World.I; var f = w.local.faction;
-                var slip = w.buildings.Find(b => b.owner == w.local && b.def.id == f.barracks);
-                if (slip != null) slip.CastOff(out _);
+                var hq = w.buildings.Find(b => b.owner == w.local && b.def.id == f.hq);
+                if (hq != null) hq.CastOff(out _);
             });
             yield return SaveRoundTrip("Under Gate 3", () => gm.StartMission(CampaignDefs.IndexOf("under_gate_3")), () => gm.mission.tracker.Complete("field"));
             yield return OldChapterOneSave();

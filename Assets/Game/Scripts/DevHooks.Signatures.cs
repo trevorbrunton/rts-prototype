@@ -34,7 +34,7 @@ namespace RTS
             if (f.gate != null) yield return TestGateAnchors(p, c);
             foreach (var def in f.buildings.Values)
             {
-                if (def.liftSpeed <= 0f || def.id != f.supply) continue;
+                if (def.liftSpeed <= 0f || def.id != f.hq) continue;
                 yield return TestMooring(def, p, c);
             }
             w.RefreshVisionNow();

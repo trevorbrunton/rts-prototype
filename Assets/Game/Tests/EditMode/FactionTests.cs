@@ -48,6 +48,8 @@ namespace RTS.Tests
             "Trooper", "Lancer", "Bastion", "Supply Depot", "Command Hub", "Habitat", "Barracks", "Foundry", "Sentry", "Anchor",
             "Tender", "Spiner", "Ravager", "Behemoth", "Heartmound", "Spore Sac", "Brood Pit", "Sinew Den", "Thornspire",
             "Mend", "Barbed Volley", "Pounce", "Quake Stomp", "Honed Thorns", "Thick Hide",
+            // name-clash renames (Trevor, 2 Dec 2026): Ringrunner is now the Rimrider, the Halcyon Reach the Lantern Shoals
+            "Ringrunner", "Halcyon",
             "swarm",
         };
 
@@ -99,7 +101,7 @@ namespace RTS.Tests
         [Test]
         public void EachUnitInAFactionHasItsOwnModel()
         {
-            // review of story-3a: the Ringrunner reused the Rigger's rover, so the raider and the worker looked the same
+            // review of story-3a: the Ringrunner (now the Rimrider) reused the Rigger's rover, so the raider and the worker looked the same
             foreach (var f in Factions.All)
             {
                 var seen = new System.Collections.Generic.Dictionary<string, string>();

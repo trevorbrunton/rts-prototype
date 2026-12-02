@@ -212,7 +212,7 @@ namespace RTS
                     id = "cold_salvage", chapter = 2, playerFaction = DriftId, enemyFaction = CompactId,
                     title = "Cold Salvage", subtitle = "The Graveyard Belt, Gate 12", mapSize = 96, build = Scenarios.BuildColdSalvage,
                     story =
-                        "Gate 12 died at Quiet Hour with ships still in it. Eleven years on, the Graveyard Belt is the best scrap in the Reach.\n\n" +
+                        "Gate 12 died at Quiet Hour with ships still in it. Eleven years on, the Graveyard Belt is the best scrap in the Shoals.\n\n" +
                         "Captain Rhee Aldana's fleet, the Long Tally, lives off it. Lately so does the Compact. " +
                         "They have put a salvage camp on the richest wrecks and a Redoubt in front of it.\n\n" +
                         "The Ledger, the Long Tally's old ship AI, has run the numbers. \"We can starve politely, Captain, or we can take their scrap. " +
@@ -223,9 +223,9 @@ namespace RTS
                     defeat = "The Long Tally has nothing left moored in the Belt. The fleet pulls out, hungrier.",
                     objectives =
                     {
-                        new ObjectiveDef { id = "moor", text = "Cast off the Slipway and moor it by the wrecks",
-                            hintMouse = "Click the Slipway, press L (Cast Off), then M (Moor) and click open ground inside the marker. Pike's Diver is out there, so you can see the ground. It settles for 5 seconds, then works again.",
-                            hintTouch = "Tap the Slipway, tap Cast Off, then Moor, and drag it into the marker. Pike's Diver is out there, so you can see the ground. It settles for 5 seconds, then works again." },
+                        new ObjectiveDef { id = "moor", text = "Cast off the Mooring and moor it by the wrecks",
+                            hintMouse = "Click the Mooring, press L (Cast Off), then M (Moor) and click open ground inside the marker. Pike's Diver is out there, so you can see the ground. It settles for 5 seconds, then works again, and your Divers can mine the wrecks beside it.",
+                            hintTouch = "Tap the Mooring, tap Cast Off, then Moor, and drag it into the marker. Pike's Diver is out there, so you can see the ground. It settles for 5 seconds, then works again, and your Divers can mine the wrecks beside it." },
                         new ObjectiveDef { id = "salvage", text = "Strip 40 ore of salvage from Compact wrecks", target = 40,
                             hintMouse = "Destroy Compact units and structures. Each one you break gives back part of its cost as ore. Attack-move: press A, then left-click.",
                             hintTouch = "Destroy Compact units and structures. Each one you break gives back part of its cost as ore. Long-press the ground to attack-move." },

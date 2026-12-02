@@ -2,7 +2,7 @@
 
 ## Fantasy
 
-Colonists stranded by the Quiet Hour who became nomad fleets. They want the Reach open and lawless, because a broken ring is the only world where a fleet like theirs is free. Fast, fragile raiders in scrap-built craft who live on salvage. Captain Rhee Aldana runs the fleet called the Long Tally, with the Ledger, an old ship AI that is dry and funny, and Pike Sorensen, a young salvage diver.
+Colonists stranded by the Quiet Hour who became nomad fleets. They want the Shoals open and lawless, because a broken ring is the only world where a fleet like theirs is free. Fast, fragile raiders in scrap-built craft who live on salvage. Captain Rhee Aldana runs the fleet called the Long Tally, with the Ledger, an old ship AI that is dry and funny, and Pike Sorensen, a young salvage diver.
 
 Tone: loose, funny, a little desperate. Everything is second-hand and has a story.
 
@@ -16,7 +16,7 @@ Tone: loose, funny, a little desperate. Everything is second-hand and has a stor
 ## Kit as built
 
 - **Units:** Diver (worker, Patch Up), Deckhand (light, Harpoon), Scrapjack (raider, Ram), Rambarge (heavy, Hull Slam).
-- **Buildings:** Mooring, Berth, Slipway, Wreckyard, Gun Mast. The signature is **Moorings**: every building can Cast Off and Moor again elsewhere.
+- **Buildings:** Mooring, Berth, Slipway, Wreckyard, Gun Mast. The signature is **Moorings**: the Mooring (the main base) can Cast Off and Moor again elsewhere. Only the Mooring does it (decided 2 Dec 2026: simpler on a phone and easier to balance).
 - **Commander:** Captain Rhee Aldana, Hold Fast.
 - **Upgrades:** Bored Barrels, Welded Plate.
 - **Weakness:** weak in long fights, and it stalls when salvage runs out.

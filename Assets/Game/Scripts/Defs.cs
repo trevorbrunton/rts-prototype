@@ -134,7 +134,7 @@ namespace RTS
         public float fieldRadius;
         /// <summary>Ore per second this turns out of lattice debris once complete (the Seamkin's Sounding Posts).</summary>
         public float resonanceOre;
-        /// <summary>Moorings (the Drift): speed while cast off and drifting; 0 means it can't cast off. Rules in Building.Mooring.cs.</summary>
+        /// <summary>Moorings (the Drift): speed while cast off and drifting; 0 means it can't cast off. Only the Mooring has one. Rules in Building.Mooring.cs.</summary>
         public float liftSpeed;
         /// <summary>Gate Anchor (the Compact): links with its owner's other finished anchor. Rules in Building.Gate.cs.</summary>
         public bool gateLink;
@@ -228,12 +228,12 @@ namespace RTS
             };
             Add(f, new UnitDef { id = "rigger", model = "Models/Directorate/Rover_Round", name = "Rigger", role = UnitRole.Worker, ore = 50, buildTime = 10, hp = 45, speed = 3.4f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Capsule, scale = new Vector3(0.6f, 0.45f, 0.6f), hotkey = "Q", description = "Engineer rover. Mines ore and flux, builds structures." });
             Add(f, new UnitDef { id = "picket", model = "Models/Directorate/Astronaut_FinnTheFrog", name = "Picket", role = UnitRole.Light, ore = 50, buildTime = 15, hp = 58, armor = 1, speed = 3.0f, damage = 6, range = 5.5f, cooldown = 0.8f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.7f, 0.55f, 0.7f), hotkey = "Q", description = "Armoured militia rifle. Slow, but holds a line." });
-            Add(f, new UnitDef { id = "ringrunner", model = "Models/Kenney/craft_speederA", name = "Ringrunner", role = UnitRole.Raider, ore = 80, buildTime = 17, hp = 78, armor = 1, speed = 4.4f, damage = 7, range = 3f, cooldown = 0.9f, hasBonus = true, bonusDamage = 6, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Cube, scale = new Vector3(1.0f, 0.6f, 1.1f), hotkey = "W", description = "Armoured patrol rover. Bonus damage against light targets." });
+            Add(f, new UnitDef { id = "ringrunner", model = "Models/Kenney/craft_speederA", name = "Rimrider", role = UnitRole.Raider, ore = 80, buildTime = 17, hp = 78, armor = 1, speed = 4.4f, damage = 7, range = 3f, cooldown = 0.9f, hasBonus = true, bonusDamage = 6, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Cube, scale = new Vector3(1.0f, 0.6f, 1.1f), hotkey = "W", description = "Armoured patrol rover. Bonus damage against light targets." });
             Add(f, new UnitDef { id = "gantry", model = "Models/Directorate/Mech_FinnTheFrog", name = "Gantry", role = UnitRole.Heavy, ore = 150, flux = 75, supply = 3, buildTime = 28, hp = 260, armor = 3, armorType = ArmorType.Armored, speed = 2.2f, damage = 18, range = 6.5f, cooldown = 1.8f, hasBonus = true, bonusDamage = 12, bonusVs = ArmorType.Armored, radius = 0.8f, vision = 10, shape = Shape.Cube, scale = new Vector3(1.5f, 1.1f, 1.5f), hotkey = "Q", description = "Heavy engineering walker. Bonus damage against armored targets." });
 
             Add(f, new BuildingDef { id = "gatehouse", model = "Models/Kenney/hangar_largeA", name = "Gatehouse", ore = 400, buildTime = 60, hp = 1700, armor = 2, size = 4, supplyProvided = 12, dropOff = true, trains = { "rigger" }, height = 2.4f, hotkey = "Q", description = "Main base and refinery. Trains Riggers and receives resources." });
             Add(f, new BuildingDef { id = "bunkhouse", model = "Models/Kenney/hangar_roundGlass", name = "Bunkhouse", ore = 100, buildTime = 20, hp = 460, armor = 2, size = 2, supplyProvided = 8, height = 1.2f, hotkey = "W", description = "Crew quarters. Adds 8 supply." });
-            Add(f, new BuildingDef { id = "muster_yard", model = "Models/Kenney/hangar_smallA", name = "Muster Yard", ore = 150, buildTime = 40, hp = 1150, armor = 2, size = 3, trains = { "picket", "ringrunner" }, height = 1.8f, hotkey = "E", description = "Trains Pickets and Ringrunners." });
+            Add(f, new BuildingDef { id = "muster_yard", model = "Models/Kenney/hangar_smallA", name = "Muster Yard", ore = 150, buildTime = 40, hp = 1150, armor = 2, size = 3, trains = { "picket", "ringrunner" }, height = 1.8f, hotkey = "E", description = "Trains Pickets and Rimriders." });
             Add(f, new BuildingDef { id = "machine_works", model = "Models/Kenney/machine_generatorLarge", name = "Machine Works", ore = 150, flux = 100, buildTime = 45, hp = 1250, armor = 2, size = 3, trains = { "gantry" }, requires = "muster_yard", height = 2.2f, hotkey = "R", description = "Builds Gantries and researches upgrades. Needs a Muster Yard." });
             Add(f, new BuildingDef { id = "redoubt", model = "Models/Kenney/turret_double", name = "Redoubt", ore = 100, buildTime = 25, hp = 420, armor = 2, size = 2, damage = 10, range = 7f, cooldown = 0.9f, height = 2f, shape = Shape.Cylinder, hotkey = "T", description = "Fortified gun emplacement." });
             // the signature (story step 3c): a pair of mini-gates; the worker card pages its build menu to fit it
@@ -261,9 +261,8 @@ namespace RTS
             return f;
         }
 
-        // Model gap: the project only holds the space models the Compact already uses, so both raiders share the one spare
-        // craft (craft_speederA, trimmed in the owner's colour) and the Drift's other units and structures keep the old
-        // organic stand-ins until scrap-built craft are imported (docs/story/names.md lists candidates).
+        // Models: scrap-built Kenney Space Kit craft and structures in a rust shade (DriftShade), trimmed in the owner's
+        // colour; the Scrapjack has its own speeder, apart from the Compact Rimrider's (docs/story/names.md).
         static FactionDef BuildDrift()
         {
             var f = new FactionDef
@@ -274,26 +273,25 @@ namespace RTS
                 salvageShare = 0.10f,   // 0.15 until balance round 3 (docs/selfplay/round-3.md)
                 worker = "diver", hq = "mooring", supply = "berth", barracks = "slipway", foundry = "wreckyard", turret = "gun_mast",
             };
-            Add(f, new UnitDef { id = "diver", model = "Models/Thornwild/GreenBlob", name = "Diver", role = UnitRole.Worker, ore = 50, buildTime = 9, hp = 36, speed = 4.0f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Sphere, scale = new Vector3(0.6f, 0.5f, 0.6f), hotkey = "Q", description = "Salvage diver. Gathers ore and flux, puts up structures." });
+            // Scrap-built Space Kit craft and structures (Trevor, 2 Dec 2026), weathered to rust so they read apart from the Compact's
+            // clean white metal of the same kit. The owner colour still trims each one. See docs/story/names.md.
+            Add(f, new UnitDef { id = "diver", model = "Models/Kenney/craft_miner", modelTint = DriftShade, name = "Diver", role = UnitRole.Worker, ore = 50, buildTime = 9, hp = 36, speed = 4.0f, damage = 4, range = 1.2f, cooldown = 1.2f, shape = Shape.Sphere, scale = new Vector3(0.6f, 0.5f, 0.6f), hotkey = "Q", description = "Salvage diver. Gathers ore and flux, puts up structures." });
             // Deckhand build time 13 -> 15 s (balance round 3), then 14 s (round 3c: 15 s overshot on Hard). Its hit points, damage and cost stay: BalanceTests' light-unit trade
             // test already sits at 19% of its 20% limit, so any cut there fails it. See docs/selfplay/round-3.md.
-            Add(f, new UnitDef { id = "deckhand", model = "Models/Thornwild/Cactoro", name = "Deckhand", role = UnitRole.Light, ore = 40, buildTime = 14, hp = 32, speed = 3.9f, damage = 7, range = 5.5f, cooldown = 0.85f, vision = 9, shape = Shape.Sphere, scale = new Vector3(0.65f, 0.65f, 0.65f), hotkey = "Q", description = "Cheap crew gunner. Quick on its feet, light on armour." });
-            Add(f, new UnitDef { id = "scrapjack", model = "Models/Kenney/craft_speederA", name = "Scrapjack", role = UnitRole.Raider, ore = 65, buildTime = 12, hp = 46, speed = 5.8f, damage = 8, range = 1.3f, cooldown = 0.8f, hasBonus = true, bonusDamage = 3, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Cube, scale = new Vector3(0.9f, 0.45f, 1.2f), hotkey = "W", description = "Fast scrap skiff with a ram prow. Bonus damage against light targets." });
-            Add(f, new UnitDef { id = "rambarge", model = "Models/Thornwild/GreenSpikyBlob", name = "Rambarge", role = UnitRole.Heavy, ore = 140, flux = 70, supply = 3, buildTime = 24, hp = 250, armor = 1, armorType = ArmorType.Armored, speed = 3.1f, damage = 24, range = 1.8f, cooldown = 1.4f, hasBonus = true, bonusDamage = 10, bonusVs = ArmorType.Armored, radius = 0.9f, vision = 9, shape = Shape.Sphere, scale = new Vector3(1.8f, 1.3f, 1.8f), hotkey = "Q", description = "Heavy hulk welded from wrecks. Bonus damage against armored targets." });
+            Add(f, new UnitDef { id = "deckhand", model = "Models/Kenney/craft_racer", modelTint = DriftShade, name = "Deckhand", role = UnitRole.Light, ore = 40, buildTime = 14, hp = 32, speed = 3.9f, damage = 7, range = 5.5f, cooldown = 0.85f, vision = 9, shape = Shape.Sphere, scale = new Vector3(0.65f, 0.65f, 0.65f), hotkey = "Q", description = "Cheap crew gunner. Quick on its feet, light on armour." });
+            Add(f, new UnitDef { id = "scrapjack", model = "Models/Kenney/craft_speederD", modelTint = DriftShade, name = "Scrapjack", role = UnitRole.Raider, ore = 65, buildTime = 12, hp = 46, speed = 5.8f, damage = 8, range = 1.3f, cooldown = 0.8f, hasBonus = true, bonusDamage = 3, bonusVs = ArmorType.Light, radius = 0.5f, vision = 10, shape = Shape.Cube, scale = new Vector3(0.9f, 0.45f, 1.2f), hotkey = "W", description = "Fast scrap skiff with a ram prow. Bonus damage against light targets." });
+            Add(f, new UnitDef { id = "rambarge", model = "Models/Kenney/craft_cargoA", modelTint = DriftShade, name = "Rambarge", role = UnitRole.Heavy, ore = 140, flux = 70, supply = 3, buildTime = 24, hp = 250, armor = 1, armorType = ArmorType.Armored, speed = 3.1f, damage = 24, range = 1.8f, cooldown = 1.4f, hasBonus = true, bonusDamage = 10, bonusVs = ArmorType.Armored, radius = 0.9f, vision = 9, shape = Shape.Sphere, scale = new Vector3(1.8f, 1.3f, 1.8f), hotkey = "Q", description = "Heavy hulk welded from wrecks. Bonus damage against armored targets." });
 
-            Add(f, new BuildingDef { id = "mooring", model = "Models/Kenney/mushroom_redGroup", name = "Mooring", ore = 400, buildTime = 48, hp = 1300, size = 4, supplyProvided = 12, dropOff = true, trains = { "diver" }, height = 2.2f, shape = Shape.Sphere, hotkey = "Q", description = "Main base: the hulk the fleet moors to. Trains Divers and receives resources." });
-            Add(f, new BuildingDef { id = "berth", model = "Models/Kenney/mushroom_tanTall", name = "Berth", ore = 100, buildTime = 16, hp = 330, size = 2, supplyProvided = 8, height = 1.4f, shape = Shape.Sphere, hotkey = "W", description = "Crew bunks. Adds 8 supply." });
-            Add(f, new BuildingDef { id = "slipway", model = "Models/Kenney/stump_squareDetailedWide", name = "Slipway", ore = 150, buildTime = 32, hp = 880, size = 3, trains = { "deckhand", "scrapjack" }, height = 1.5f, shape = Shape.Cylinder, hotkey = "E", description = "Turns out Deckhands and Scrapjacks." });
-            Add(f, new BuildingDef { id = "wreckyard", model = "Models/Kenney/stump_oldTall", name = "Wreckyard", ore = 150, flux = 100, buildTime = 36, hp = 950, size = 3, trains = { "rambarge" }, requires = "slipway", height = 2f, shape = Shape.Cylinder, hotkey = "R", description = "Welds Rambarges and researches upgrades. Needs a Slipway." });
-            Add(f, new BuildingDef { id = "gun_mast", model = "Models/Kenney/cactus_tall", name = "Gun Mast", ore = 100, buildTime = 20, hp = 330, size = 2, damage = 10, range = 6.5f, cooldown = 0.9f, height = 2.4f, shape = Shape.Cylinder, hotkey = "T", description = "A salvaged gun on a mast." });
+            Add(f, new BuildingDef { id = "mooring", model = "Models/Kenney/hangar_largeB", modelTint = DriftShade, name = "Mooring", ore = 400, buildTime = 48, hp = 1300, size = 4, supplyProvided = 12, dropOff = true, trains = { "diver" }, height = 2.2f, shape = Shape.Sphere, hotkey = "Q", description = "Main base: the hulk the fleet moors to. Trains Divers and receives resources." });
+            Add(f, new BuildingDef { id = "berth", model = "Models/Kenney/structure", modelTint = DriftShade, name = "Berth", ore = 100, buildTime = 16, hp = 330, size = 2, supplyProvided = 8, height = 1.4f, shape = Shape.Sphere, hotkey = "W", description = "Crew bunks. Adds 8 supply." });
+            Add(f, new BuildingDef { id = "slipway", model = "Models/Kenney/hangar_roundB", modelTint = DriftShade, name = "Slipway", ore = 150, buildTime = 32, hp = 880, size = 3, trains = { "deckhand", "scrapjack" }, height = 1.5f, shape = Shape.Cylinder, hotkey = "E", description = "Turns out Deckhands and Scrapjacks." });
+            Add(f, new BuildingDef { id = "wreckyard", model = "Models/Kenney/barrels", modelTint = DriftShade, name = "Wreckyard", ore = 150, flux = 100, buildTime = 36, hp = 950, size = 3, trains = { "rambarge" }, requires = "slipway", height = 2f, shape = Shape.Cylinder, hotkey = "R", description = "Welds Rambarges and researches upgrades. Needs a Slipway." });
+            Add(f, new BuildingDef { id = "gun_mast", model = "Models/Kenney/turret_single", modelTint = DriftShade, name = "Gun Mast", ore = 100, buildTime = 20, hp = 330, size = 2, damage = 10, range = 6.5f, cooldown = 0.9f, height = 2.4f, shape = Shape.Cylinder, hotkey = "T", description = "A salvaged gun on a mast." });
             f.buildMenu.AddRange(new[] { "mooring", "berth", "slipway", "wreckyard", "gun_mast" });
-            // the signature (story step 3c), Moorings: every finished structure can cast off and moor elsewhere; the big ones drift slower
+            // the signature (story step 3c), Moorings: the finished Mooring (the main base) can cast off and moor elsewhere.
+            // Only the Mooring (Trevor, 2 Dec 2026): simpler on a phone and easier to balance than every structure lifting.
             f.Building("mooring").liftSpeed = 1.6f;
-            f.Building("berth").liftSpeed = 2.4f;
-            f.Building("slipway").liftSpeed = 2f;
-            f.Building("wreckyard").liftSpeed = 1.8f;
-            f.Building("gun_mast").liftSpeed = 2.4f;
-            f.Building("mooring").description += " Like every Drift structure it can cast off (" + MooringTuning.CastOffHotkey + ") and moor elsewhere (" + MooringTuning.MoorHotkey + ").";
+            f.Building("mooring").description += " It can cast off (" + MooringTuning.CastOffHotkey + ") and moor elsewhere (" + MooringTuning.MoorHotkey + "); no other Drift structure can.";
 
             f.Unit("diver").ability = new AbilityDef { kind = AbilityKind.Mend, name = "Patch Up", hotkey = "D", targeting = AbilityTargeting.Friendly, cooldown = 18f, flux = 25, range = 4f, amount = 80f, duration = 6f, description = "Welds 80 health back onto a friendly unit or structure over 6 seconds." };
             f.commander = new UnitDef { id = "aldana", isCommander = true, model = "Models/Thornwild/Cactoro", name = "Captain Rhee Aldana", role = UnitRole.Heavy, supply = 0, hp = 400, armor = 1, armorType = ArmorType.Armored, speed = 3.6f, damage = 12, range = 5.5f, cooldown = 0.9f, radius = 0.6f, vision = 11, shape = Shape.Capsule, scale = new Vector3(0.95f, 0.75f, 0.95f), description = "Leads the squad. Your army follows; the captain comes back to the Mooring after falling.",
@@ -313,6 +311,9 @@ namespace RTS
                 ("sail_loft", "Sail Loft", "Mobility: your craft move 8% faster.") });
             return f;
         }
+
+        /// <summary>Weathered rust over every Drift model, so Space Kit craft and structures read apart from the Compact's.</summary>
+        public static readonly Color DriftShade = new Color(0.68f, 0.47f, 0.34f);
 
         /// <summary>Pale lilac the Seamkin shade every model with, so borrowed models read as theirs.</summary>
         public static readonly Color SeamkinShade = new Color(0.78f, 0.7f, 1f);
