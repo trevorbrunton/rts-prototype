@@ -118,7 +118,7 @@ namespace RTS
             var k = ShipRules.PerksFor(Ship, Progress);
             shipPerks = k;
             me.gatherMultiplier *= k.gather;
-            me.ore = Mathf.Round(me.ore * k.oreShare); me.flux = Mathf.Round(me.flux * k.fluxShare * Crew.PerksFor(Ship).fluxShare);
+            me.ore = Mathf.Round(me.ore * k.oreShare); me.flux = Mathf.Round(me.flux * ShipRules.StartingFlux(k, Crew.PerksFor(Ship)));   // stacked, still 10% at most
             foreach (var u in world.units)
                 if (u.owner == me) { u.maxHp *= k.health; u.hp *= k.health; u.vision *= k.sight; u.shipBoosted = true; }
             var hq = world.MainBase(me);

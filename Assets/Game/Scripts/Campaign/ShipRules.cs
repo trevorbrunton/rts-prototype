@@ -22,6 +22,21 @@ namespace RTS
         public const int HangarExtraSoldiers = 1;
         public const float RelayGather = 1.05f;
         public const int AuthorityPrice = 300;
+        /// <summary>The most any one percentage edge may reach, with every ship and crew perk on it stacked (ship design rules).</summary>
+        public const float MaxPerk = 1.1f;
+
+        /// <summary>Starting flux share with the sector and the Ledger's bond stacked, held to <see cref="MaxPerk"/>.</summary>
+        public static float StartingFlux(Perks ship, Crew.Perks crew) => Mathf.Min(MaxPerk, ship.fluxShare * crew.fluxShare);
+
+        /// <summary>
+        /// The chapter's loop on the ring map is done: every sector claimed. The ship page says so, a clear point to stop
+        /// (ship design rules: each loop ends at a clear stopping point).
+        /// </summary>
+        public static bool LoopComplete(CampaignProgress p, int chapter)
+        {
+            var s = SectorsFor(chapter);
+            return s.Count > 0 && s.TrueForAll(x => Claimed(p, x));
+        }
 
         public static readonly Bay[] Bays =
         {
