@@ -297,10 +297,13 @@ namespace RTS
             y -= 84f;
 
             var start = UIKit.Button(col, "Start", "START", gm.StartGame, 40);
-            start.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(0, y));
+            float third3 = (2 * half + 10 - 20) / 3f;   // Start, How to play, Drills
+            start.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(0, y));
             start.SetOn(true);
             var how = UIKit.Button(col, "HowTo", "How to play", () => help.SetActive(!help.activeSelf), 28);
-            how.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(half + 10, y));
+            how.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(third3 + 10, y));
+            var drillsBtn = UIKit.Button(col, "Drills", "Medal drills", ShowDrills, 28);
+            drillsBtn.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(2 * (third3 + 10), y));
             BuildMenuCampaignRow(col, y - 106f, half);
         }
 
@@ -1015,7 +1018,7 @@ namespace RTS
                                  Gap + "<color=#9aa8b4>" + mins + ":" + secs.ToString("00") + "</color>";
 
             if (gm.mission == null) SetActive(missionHint.gameObject, false);
-            objectiveText.text = gm.mission != null ? MissionObjectiveText(gm) : gm.scenario == ScenarioId.Holdout && gm.waves != null
+            objectiveText.text = gm.mission != null ? MissionObjectiveText(gm) : gm.drill != null ? DrillObjectiveText(gm, w) : gm.scenario == ScenarioId.Holdout && gm.waves != null
                 ? (gm.mutation != null ? "<color=#ffd15e><b>" + gm.mutation.name + "</b></color>  " : "") + "<color=#e6eef5><b>Wave " + gm.waves.wave + " / " + gm.waves.totalWaves + "</b></color>\n" + (gm.waves.wave < gm.waves.totalWaves ? "Next wave in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s" : "Final wave") + ". Raiders left: " + gm.waves.Remaining
                 : "<color=#e6eef5><b>Objective</b></color>\nDestroy every enemy structure.";
 
@@ -1437,7 +1440,7 @@ namespace RTS
             endNext.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(840, 100), new Vector2(0, -340));
             endNext.lineSpacing = 1.1f;
             BestFit(endNext, 14);
-            var again = UIKit.Button(p, "Again", "Play again", () => { if (gm.mutation != null) gm.StartMutation(gm.mutation, gm.mutationWeek); else gm.StartGame(); }, 30);
+            var again = UIKit.Button(p, "Again", "Play again", () => { if (gm.drill != null) gm.StartDrill(gm.drill); else if (gm.mutation != null) gm.StartMutation(gm.mutation, gm.mutationWeek); else gm.StartGame(); }, 30);
             again.Rt.Place(new Vector2(0.5f, 0), new Vector2(270, 90), new Vector2(-280, 40)); again.SetOn(true);
             endCheckpoint = UIKit.Button(p, "Checkpoint", "From checkpoint", () => gm.RetryFromCheckpoint(), 28);
             endCheckpoint.Rt.Place(new Vector2(0.5f, 0), new Vector2(270, 90), new Vector2(0, 40));
