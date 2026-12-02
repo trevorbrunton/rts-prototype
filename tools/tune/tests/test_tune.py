@@ -515,6 +515,12 @@ class LeagueTest(unittest.TestCase):
         v = league.decode(params, x)
         self.assertGreaterEqual(v["edge.to"], v["edge.from"] + league.CURVE_GAP - 1e-6)
         self.assertEqual([p.key for p in league.space(d, only=["holdBar"])], ["holdBar"])
+        # one curve end searched alone stays on its side of the other end
+        only_from = league.space(d, only=["edge.from"])[0]
+        self.assertLessEqual(only_from.hi, 1.3 - league.CURVE_GAP + 1e-9)
+        self.assertLessEqual(league.decode([only_from], [1.0])["edge.from"], 1.3 - league.CURVE_GAP + 1e-9)
+        only_to = league.space(d, only=["edge.to"])[0]
+        self.assertGreaterEqual(only_to.lo, 0.8 + league.CURVE_GAP - 1e-9)
         with self.assertRaises(ValueError):
             league.space(d, only=["nonsense"])
         self.assertIn("rival1.holdBar = 0.45", league.lines(d, 1))
@@ -552,6 +558,11 @@ class LeagueTest(unittest.TestCase):
         self.assertEqual(league.score(broken)["fitness"], -1.0)
         self.assertEqual(league.score(played("classic", 5), planned=12)["fitness"], -1.0, "games that never finished")
         self.assertAlmostEqual(league.score(played("classic", 5), planned=10)["fitness"], 0.4)
+        # a match that crashed before its result line still disqualifies the version
+        crashed = played("classic", 5)[:9] + [(league.Opponent("classic", "classic"), league.Unfinished(9))]
+        self.assertFalse(league.score(crashed, planned=10)["ok"])
+        self.assertTrue(league.EXCEPTION_LINE.search("x\nNullReferenceException: Object reference not set\n  at RTS.AI"))
+        self.assertIsNone(league.EXCEPTION_LINE.search("RTS aitest result: seed=1 exceptions=0"))
         # a disqualified version never beats a champion, even one whose fitness is below -1
         low = league.score(played("classic", 0, close=0) + played("past", 0, close=0))
         self.assertTrue(low["ok"])

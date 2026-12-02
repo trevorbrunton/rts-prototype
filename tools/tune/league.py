@@ -12,6 +12,7 @@ import json
 import math
 import os
 import random
+import re
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -78,6 +79,14 @@ def space(defaults, span=0.25, only=None):
         d = min(max(defaults[key], lo), hi)
         w = span * (hi - lo)
         out.append(Param(key, defaults[key], max(lo, d - w), min(hi, d + w)))
+    # a curve end searched without its partner stays on the right side of the fixed one (decode only moves "to"
+    # when both are searched)
+    keys = {p.key for p in out}
+    for p in out:
+        if p.key.endswith(".from") and p.key[:-5] + ".to" in defaults and p.key[:-5] + ".to" not in keys:
+            p.hi = max(p.lo, min(p.hi, defaults[p.key[:-5] + ".to"] - CURVE_GAP))
+        if p.key.endswith(".to") and p.key[:-3] + ".from" in defaults and p.key[:-3] + ".from" not in keys:
+            p.lo = min(p.hi, max(p.lo, defaults[p.key[:-3] + ".from"] + CURVE_GAP))
     if only:
         missing = set(only) - {p.key for p in out}
         if missing:
@@ -144,6 +153,19 @@ def league(rival, champion, hall, exploits, others=True):
 # ---------- Playing ----------
 
 @dataclass
+class Unfinished:
+    """Stands for the planned matches of a game whose log shows an exception but no result for them: the exception
+    count is only written on a finished match's result line, so without this a crash before the end would go unseen."""
+    seed: int
+    exceptions: int = 1
+    winner: str = "draw"
+    fun: dict = field(default_factory=dict)
+
+
+EXCEPTION_LINE = re.compile(r"^[\w.]*Exception\b.*:", re.M)
+
+
+@dataclass
 class Game:
     """One job of the league: a version of the rival (slot 0) against one opponent on one faction pairing."""
     tag: str              # who is being scored, e.g. "g3c2" or "champ"
@@ -200,7 +222,10 @@ class LeagueRunner:
                 text = f.read()
             if "RTS aitest error:" in text:
                 raise RuntimeError(text.split("RTS aitest error:", 1)[1].splitlines()[0].strip())
-            return g, results.read_lines(text.splitlines())
+            got = results.read_lines(text.splitlines())
+            if len(got) < g.job.count and EXCEPTION_LINE.search(text):
+                got.append(Unfinished(g.job.seed))
+            return g, got
 
         out = {}
         with ThreadPoolExecutor(self.parallel) as pool:
