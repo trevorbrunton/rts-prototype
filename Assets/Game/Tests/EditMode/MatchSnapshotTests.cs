@@ -436,6 +436,26 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void AnOlderSavesStrandedStructureLooksFurtherThanItsNeighbourhoodBeforeItIsLost()
+        {
+            // CodeRabbit on PR #43: with no open ground within 24 cells of where it hovered, it used to be left out
+            var w = DriftWorld();
+            var me = w.players[0]; var f = me.faction;
+            w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(30, 4), true);
+            var save = RoundTrip(w);
+            var bs = save.buildings.Find(b => b.def == f.supply);
+            bs.adrift = true; bs.x = 6f; bs.z = 6f; bs.driftX = 6f; bs.driftZ = 6f;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(save), out var old, out var error), error);
+
+            var w2 = DriftWorld();
+            w2.grid.SetRect(0, 0, 33, 33, 1);   // rock everywhere within 24 cells of where it hovered
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, old), "nothing is left out");
+            var berth = w2.buildings.Find(b => b.def.id == f.supply);
+            Assert.IsNotNull(berth, "the Berth is kept");
+            Assert.IsTrue(berth.cell.x >= 33 || berth.cell.y >= 33, "on open ground beyond the rock, at " + berth.cell);
+        }
+
+        [Test]
         public void TheComputersLastRelocationSurvivesALoad()
         {
             var w = DriftWorld();

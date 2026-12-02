@@ -174,7 +174,9 @@ namespace RTS
                     // where it was told to moor, if that is still good ground, else the nearest good ground to where it hovered
                     var moor = new Vector2Int(bs.moorX, bs.moorY);
                     var site = bs.moorX >= 0 && bs.moorY >= 0 && OpenSite(w, def.size, moor, reserved) ? moor
-                        : NearestOpenSite(w, def.size, new Vector3(bs.x, 0f, bs.z), reserved);
+                        : NearestOpenSite(w, def.size, new Vector3(bs.x, 0f, bs.z), reserved)
+                          // a crowded spot: look across the whole map rather than lose the structure
+                          ?? NearestOpenSite(w, def.size, new Vector3(bs.x, 0f, bs.z), reserved, Mathf.Max(w.width, w.height));
                     if (site == null) { noRoom++; continue; }
                     cell = site.Value;
                 }
@@ -307,7 +309,7 @@ namespace RTS
             var hq = w.MainBase(w.local);
             if (hq != null && CameraRig.I != null) CameraRig.I.JumpTo(hq.Center);
             if (skipped > 0) warning = (warning == null ? "" : warning + " ") + skipped + " saved item(s) were not recognised and were left out.";
-            if (noRoom > 0) warning = (warning == null ? "" : warning + " ") + noRoom + " saved structure(s) adrift that can no longer cast off found no open ground to moor on and were left out.";
+            if (noRoom > 0) warning = (warning == null ? "" : warning + " ") + noRoom + " saved structure(s) adrift that can no longer cast off (a Berth, Slipway, Wreckyard or Gun Mast) found no open ground anywhere on the map to moor on and were left out.";
             return warning;
         }
 
@@ -336,12 +338,12 @@ namespace RTS
 
         /// <summary>
         /// The corner cell of the OpenSite footprint nearest a hulk centred at <paramref name="center"/>, searched in rings
-        /// up to 24 cells out; null if there is none.
+        /// up to <paramref name="maxR"/> cells out; null if there is none.
         /// </summary>
-        internal static Vector2Int? NearestOpenSite(World w, int size, Vector3 center, List<RectInt> reserved = null)
+        internal static Vector2Int? NearestOpenSite(World w, int size, Vector3 center, List<RectInt> reserved = null, int maxR = 24)
         {
             var c0 = new Vector2Int(Mathf.RoundToInt(center.x - size * 0.5f), Mathf.RoundToInt(center.z - size * 0.5f));
-            for (int r = 0; r <= 24; r++)
+            for (int r = 0; r <= maxR; r++)
                 for (int dy = -r; dy <= r; dy++)
                     for (int dx = -r; dx <= r; dx++)
                     {
