@@ -285,7 +285,8 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
             s = metrics.Summary.of(new)
             best = confirms[accepted[0]["id"]]
             better = bool(new) and exceptions_in(new) <= exceptions_in(base_full) and metrics.order_kept(s.order, base_sum.order) and \
-                metrics.balance_loss(s.faction) <= metrics.balance_loss(best.get("faction", base_sum.faction))
+                metrics.balance_loss(s.faction) <= metrics.balance_loss(best.get("faction", base_sum.faction)) and \
+                metrics.behaviour_kept(s.behaviour, base_sum.behaviour)
             combined = {"faction": s.faction, "order": s.order, "kept": better, "error": run_error,
                         "together": [p["id"] for p in accepted]}
             if not better:
@@ -442,7 +443,7 @@ def render_round(r):
         w += ["T3 stop rule, this round's baseline against B0 "
               f"(idle {pct(cfg['b0'].get('idle'))}, scouting {pct(cfg['b0'].get('scout_normal'))}, close {pct(cfg['b0'].get('close'))}, comebacks {pct(cfg['b0'].get('comeback'))}):", "",
               f"- Idle armies under 15% of sides: **{mark[t3['idle']]}**",
-              f"- Normal finds the enemy main in 90% of games: **{mark[t3['scout']]}**",
+              f"- Normal finds the enemy main in 90% of games (per Normal side): **{mark[t3['scout']]}**",
               f"- Close games up on B0: **{mark[t3['close']]}**",
               f"- Comebacks up on B0: **{mark[t3['comeback']]}**", ""]
     if r.get("remeasured"):

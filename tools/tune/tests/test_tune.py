@@ -74,6 +74,23 @@ class MetricsTest(unittest.TestCase):
         self.assertFalse(metrics.behaviour_kept({"idle": 0.20, "scout_normal": 0.80, "close": 0.30, "comeback": 0.20}, base))
         self.assertTrue(metrics.behaviour_kept({"idle": 0.2, "scout_normal": 0.8, "close": None, "comeback": None}, base))
 
+    def test_behaviour_gate_scales_with_sample_size(self):
+        # 360 matches a run: a 4-point drop in close games is within noise, a 12-point one is not
+        base = {"idle": 0.2, "scout_normal": 0.85, "close": 0.30, "comeback": 0.12, "n": {"idle": 720, "scout_normal": 240, "close": 360, "comeback": 360}}
+        noisy = dict(base, close=0.26)
+        worse = dict(base, close=0.18)
+        self.assertTrue(metrics.behaviour_kept(noisy, base))
+        self.assertFalse(metrics.behaviour_kept(worse, base))
+
+    def test_t3_unknown_is_not_failed(self):
+        c = metrics.t3_check({"idle": 0.1, "scout_normal": 0.95, "close": None, "comeback": None}, {"close": None, "comeback": None})
+        self.assertIsNone(c["close"]); self.assertIsNone(c["done"])
+
+    def test_bad_idle_token_does_not_crash(self):
+        m = self.behaving(9)
+        m.sides["p0"]["idleArmy"] = "-"
+        self.assertIsNotNone(metrics.behaviour([m])["idle"])
+
     def test_t3_stop_rule(self):
         b0 = {"idle": 0.19, "scout_normal": 0.85, "close": 0.30, "comeback": 0.12}
         self.assertTrue(metrics.t3_check({"idle": 0.14, "scout_normal": 0.91, "close": 0.33, "comeback": 0.15}, b0)["done"])
