@@ -43,7 +43,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
   - The computer uses its power on the densest group of four or more enemy units it can see. Saved with the match.
   - The rules are in `FactionPowers.cs`.
 - **Keystones (one choice at each tier):** at tier 2 (the barracks) and tier 3 (the heavy production structure), dedicate one of two faction keystones from that structure's card (K or I). Dedicating takes 30 or 40 seconds and is paid up front. The other keystone at that tier closes for the match. A structure lost while dedicating refunds the cost and reopens the tier (unlike research, because a keystone can't be stopped once started).
-  - The Compact: Bastion (Redoubts reach 1.5 further) or Supply Depot (workers bring back 10% more), then Proving Ground (units' normal damage is 8% higher, bonus damage unchanged) or Relay Mast (units move 8% faster).
+  - The Compact: Earthworks (Redoubts reach 1.5 further) or Freight Hoist (workers bring back 10% more), then Proving Ground (units' normal damage is 8% higher, bonus damage unchanged) or Relay Mast (units move 8% faster).
   - The Drift: Gun Deck or Haul Yard, then Ram Forge or Sail Loft, with the same four effects.
   - The Seamkin: Still Point or Spinning Hall, then Hollow Bell or Swift Thread, with the same four effects.
   - The computer picks by its own random numbers, so self-play samples both. The AI test's result line names each side's keystones.

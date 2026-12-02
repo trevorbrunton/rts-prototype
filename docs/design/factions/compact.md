@@ -11,7 +11,7 @@ Tone: practical, tired, proud of repairs. Things are patched, numbered and signe
 - **Economy.** Riggers gather ore and flux from nodes like every faction's workers. The Compact's edge is holding what it has rather than taking more.
 - **Trait.** Redoubts reach 2 further.
 - **Power: Mandate.** Earned by holding the line: 6 per kill near its own structures (within 12), 2 per kill elsewhere. Spent on **Barrage**, 70 damage in a 4.5 radius after a 1.5 s delay, so it rewards a planned defence more than a reaction.
-- **Keystones.** Tier 2: Bastion (Redoubts reach 1.5 further) or Supply Depot (workers bring back 10% more). Tier 3: Proving Ground (8% more damage) or Relay Mast (8% faster).
+- **Keystones.** Tier 2: Earthworks (Redoubts reach 1.5 further) or Freight Hoist (workers bring back 10% more). Tier 3: Proving Ground (8% more damage) or Relay Mast (8% faster).
 
 ## Kit as built
 
@@ -37,5 +37,5 @@ From the story outline: refining lattice at fixed refineries, and match bonuses 
 
 - Plain engineering and militia English: trades, tools, parts of a fort or a dock (Rigger, Gantry, Gatehouse, Redoubt, Machine Works).
 - Abilities sound like orders or procedures: Brace, Overclock, Field Repair, Steady On.
-- Keystones and upgrades read as works or materials: Supply Depot, Proving Ground, Composite Plating.
+- Keystones and upgrades read as works or materials: Earthworks, Freight Hoist, Proving Ground, Composite Plating.
 - No sci-fi tech jargon (no "plasma", "quantum", "nano") and no names from the checked games. "Anchor" only ever appears as "Gate Anchor".

@@ -45,7 +45,7 @@ namespace RTS.Tests
         static readonly string[] Retired =
         {
             "Directorate", "Thornwild",
-            "Trooper", "Lancer", "Bastion", "Command Hub", "Habitat", "Barracks", "Foundry", "Sentry", "Anchor",
+            "Trooper", "Lancer", "Bastion", "Supply Depot", "Command Hub", "Habitat", "Barracks", "Foundry", "Sentry", "Anchor",
             "Tender", "Spiner", "Ravager", "Behemoth", "Heartmound", "Spore Sac", "Brood Pit", "Sinew Den", "Thornspire",
             "Mend", "Barbed Volley", "Pounce", "Quake Stomp", "Honed Thorns", "Thick Hide",
             "swarm",
@@ -73,6 +73,12 @@ namespace RTS.Tests
                     AssertNoRetiredName(u.name + " | " + u.description + " | " + u.ability.name + " | " + u.ability.description, u.id);
                 foreach (var b in f.buildings.Values)
                     AssertNoRetiredName(b.name + " | " + b.description, b.id);
+                foreach (var k in f.keystones)
+                    AssertNoRetiredName(k.name + " | " + k.description, f.id + " keystone " + k.id);
+                if (f.commander != null)
+                    AssertNoRetiredName(f.commander.name + " | " + f.commander.description + " | " + f.commander.ability.name + " | " + f.commander.ability.description, f.id + " commander");
+                var power = FactionPowers.For(f);
+                AssertNoRetiredName(power.currency + " | " + power.name + " | " + power.description, f.id + " power");
             }
         }
 

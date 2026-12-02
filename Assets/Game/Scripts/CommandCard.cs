@@ -121,7 +121,7 @@ namespace RTS
                     if (first.Adrift)
                         list.Add(new CommandButton { label = "Moor", sub = "pick ground", key = ParseKey(MooringTuning.MoorHotkey), tooltip = "Choose open ground to moor on. It settles for " + MooringTuning.SettleTime + "s before it works again. Right-click moves it.", active = input.mode == InputController.Mode.Placing && input.mooring == first, action = () => input.BeginMooring(first) });
                     else
-                        list.Add(new CommandButton { label = "Cast Off", sub = first.Settling ? "settling" : "lift off", key = ParseKey(MooringTuning.CastOffHotkey), tooltip = "Lift off and drift: no training, supply, cargo or fire until it moors again. Queues pause.", action = CastOffSelected });
+                        list.Add(new CommandButton { label = "Cast Off", sub = first.Settling ? "settling" : "unmoor", key = ParseKey(MooringTuning.CastOffHotkey), tooltip = "Cast off and drift: no training, supply, cargo or fire until it moors again. Queues pause.", action = CastOffSelected });
                 }
                 foreach (var tid in first.def.trains)
                 {

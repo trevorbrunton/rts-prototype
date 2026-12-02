@@ -254,8 +254,8 @@ namespace RTS
             f.weapons = new UpgradeDef { type = UpgradeType.Weapons, name = "Kinetic Rounds", hotkey = "Z", ore = new[] { 100, 175 }, flux = new[] { 100, 175 }, time = new[] { 40f, 55f }, description = "+1 damage per level (+3 for Gantries) for all combat units." };
             f.armor = new UpgradeDef { type = UpgradeType.Armor, name = "Composite Plating", hotkey = "X", ore = new[] { 100, 175 }, flux = new[] { 100, 175 }, time = new[] { 40f, 55f }, perLevel = 1f, description = "+1 armour per level for all combat units." };
             f.keystones = Keystones.For("compact", new[] {
-                ("bastion", "Bastion", "Fortress: your Redoubts reach 1.5 further."),
-                ("supply_depot", "Supply Depot", "Logistics: workers bring back 10% more."),
+                ("bastion", "Earthworks", "Fortress: your Redoubts reach 1.5 further."),   // the id stays: saves store it; the name was an Overwatch hero
+                ("supply_depot", "Freight Hoist", "Logistics: workers bring back 10% more."),   // the id stays: saves store it; the name was a StarCraft building
                 ("proving_ground", "Proving Ground", "Arsenal: your units deal 8% more damage."),
                 ("relay_mast", "Relay Mast", "Mobility: your units move 8% faster.") });
             return f;
