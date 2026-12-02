@@ -32,14 +32,26 @@ namespace RTS
                 {
                     gauntletLoaded = true;
                     gauntletRun = SaveStore.LoadGauntlet(out var error);
-                    if (gauntletRun == null && error != null) gauntletNotice = "Your Gauntlet run couldn't be read (" + error + "), so a new one starts.";
+                    if (gauntletRun == null && error != null)
+                        gauntletNotice = SaveStore.GauntletUnwritable
+                            ? "Your Gauntlet run couldn't be opened (" + error + "). It isn't written over this session."
+                            : "Your Gauntlet run couldn't be read (" + error + "), so it was set aside and a new one can start.";
+                    if (gauntletRun != null && gauntletRun.fighting >= 0 && !gauntletRun.Finished)
+                    {
+                        // the game closed during a fight: that fight is lost, as leaving it would be
+                        Gauntlet.FightOver(gauntletRun, gauntletRun.fighting, false);
+                        SaveGauntletRun();
+                        gauntletNotice = "Your last Gauntlet fight was left before it ended, so it counts as lost.";
+                    }
                 }
                 return gauntletRun;
             }
         }
 
         /// <summary>The node of the fight in play (only while <see cref="InGauntletFight"/>).</summary>
-        public GauntletNode GauntletFightNode => gauntletRun.Node(gauntletRun.step, gauntletLane);
+        public GauntletNode GauntletFightNode => gauntletNode;
+        /// <summary>The step (from 1) of the fight in play.</summary>
+        public int GauntletFightStep => gauntletStep + 1;
 
         /// <summary>Starts a new run with the menu's faction and opponent, replacing any run on disk.</summary>
         public void NewGauntletRun(int? seed = null)
@@ -82,12 +94,14 @@ namespace RTS
             if (!node.IsFight) { SaveGauntletRun(); return true; }
             RememberMenuChoice();
             scenario = node.kind == GauntletNodeKind.Holdout ? ScenarioId.Holdout : ScenarioId.Skirmish;
-            factionIndex = run.playerFaction; enemyFactionIndex = run.enemyFaction;
+            factionIndex = SelfPlaySetup.ClampFaction(run.playerFaction); enemyFactionIndex = SelfPlaySetup.ClampFaction(run.enemyFaction);
             difficulty = node.difficulty;
             armySize = ArmySize.Squad;   // small armies keep the fights short
             fogEnabled = true;
             mutation = null; drill = null;
-            gauntletLane = lane; gauntletResolved = false;
+            gauntletLane = lane; gauntletResolved = false; gauntletNode = node; gauntletStep = run.step;
+            run.fighting = lane;   // on disk before the fight starts: closing the game mid-fight can't undo it
+            SaveGauntletRun();
             BeginMatch(null);
             ApplyGauntlet(World.I, run, node);
             HUD.Message("Gauntlet " + (run.step + 1) + "/" + GauntletRun.Steps + ": " + Gauntlet.NodeLine(node));
@@ -105,6 +119,7 @@ namespace RTS
                 var m = new[] { node.Twist };
                 if (waves != null) { waves.sizeScale *= Mutators.WaveSizeScale(m); waves.interval *= Mutators.WaveIntervalScale(m); }
                 me.gatherMultiplier *= Mutators.GatherScale(m);
+                if (enemy != null) enemy.gatherMultiplier *= Mutators.GatherScale(m);   // both sides mine richer
                 float thp = Mutators.HealthScale(m), tsight = Mutators.VisionScale(m);
                 if (thp != 1f || tsight != 1f)
                 {
@@ -131,7 +146,7 @@ namespace RTS
                 var def = me.faction.Unit(me.faction.Building(me.faction.barracks).trains[0]);
                 for (int i = 0; i < extra; i++)
                 {
-                    var u = world.SpawnUnit(def, me, hq.Center + new Vector3(3 + i, 0, -3));
+                    var u = world.SpawnUnit(def, me, world.FreeSpotNear(hq, hq.Center + new Vector3(3 + i, 0, -3)));
                     if (commanders != null) u.followsCommander = true;
                 }
             }
@@ -145,7 +160,7 @@ namespace RTS
             gauntletResolved = true;
             var run = gauntletRun;
             if (run == null) return "";
-            int at = run.step + 1;
+            int at = gauntletStep + 1;
             Gauntlet.FightOver(run, gauntletLane, victory);
             bool saved = SaveGauntletRun();
             string line = run.won ? "\n<color=#ffd15e>The Gauntlet is yours: all " + GauntletRun.Steps + " steps cleared.</color>"

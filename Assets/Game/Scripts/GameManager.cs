@@ -539,7 +539,6 @@ namespace RTS
         {
             System.Enum.TryParse(save.scenario, out ScenarioId sc);
             drill = null;   // drills are never saved
-            EndGauntletContext();   // nor Gauntlet fights
             int mi = sc == ScenarioId.Campaign ? CampaignDefs.IndexOf(save.missionId) : 0;
             if (sc == ScenarioId.Campaign && !Progress.IsUnlocked(mi))
             {
@@ -556,6 +555,7 @@ namespace RTS
                 message = Entitlements.LockedReason(CampaignDefs.Missions[mi]);
                 return false;
             }
+            EndGauntletContext();   // Gauntlet fights are never saved; loading over one loses it
             RememberMenuChoice();
             var prev = (scenario, missionIndex, factionIndex, enemyFactionIndex, difficulty, fogEnabled, armySize);
             scenario = sc; missionIndex = mi; factionIndex = save.factionIndex; enemyFactionIndex = save.enemyFactionIndex;

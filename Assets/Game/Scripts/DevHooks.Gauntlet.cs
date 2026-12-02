@@ -28,6 +28,15 @@ namespace RTS
             Expect(gm.StartGauntletNode(0, out var why), "start the first fight: " + why);
             yield return null;
             var w = World.I;
+            gm.ReloadGauntletForTests();
+            Expect(gm.GauntletNow.fighting == 0, "the fight is marked on disk before it starts");
+            gm.ReloadGauntletForTests();   // (reading it back resolves the mark; restore the live run below)
+            run = gm.GauntletNow;
+            Expect(run.over && !run.won && run.fighting < 0, "a run read back mid-fight has lost that fight");
+            run.over = false; run.step = 0; run.path.Clear(); run.fighting = 0;   // undo for the rest of the test
+            var baseSoldier = w.local.faction.Unit(w.local.faction.Building(w.local.faction.barracks).trains[0]);
+            int baseSoldiers = w.units.FindAll(u => u.owner == w.local && u.def == baseSoldier).Count;
+            float baseOre = w.local.ore;
             Expect(gm.InGauntletFight && gm.state == GameState.Playing && gm.scenario == ScenarioId.Skirmish && gm.armySize == ArmySize.Squad, "a small skirmish is running");
             Expect(!gm.SaveCurrentGame(out _), "Gauntlet fights aren't saved");
             foreach (var b in w.buildings.ToArray()) if (b.owner == gm.enemy) b.Die();
@@ -52,13 +61,13 @@ namespace RTS
             yield return null;
             w = World.I;
             var me = w.local;
-            Expect(me.ore >= Gauntlet.ExtraOre(run), "War Chest ore (" + me.ore + ")");
+            Expect(Mathf.Approximately(me.ore, baseOre + Gauntlet.ExtraOre(run)), "War Chest ore (" + me.ore + " against " + baseOre + ")");
             Expect(Mathf.Approximately(me.trainSpeed, 1.1f), "Quick Hands (" + me.trainSpeed + ")");
             var foe = w.units.Find(u => u.owner == gm.enemy);
             Expect(foe != null && Mathf.Approximately(foe.maxHp, foe.def.hp * 0.7f), "Glass Hulls on the other side too");
             var soldier = me.faction.Unit(me.faction.Building(me.faction.barracks).trains[0]);
             int soldiers = w.units.FindAll(u => u.owner == me && u.def == soldier).Count;
-            Expect(soldiers >= Gauntlet.ExtraSoldiers(run), "Muster soldiers (" + soldiers + ")");
+            Expect(soldiers == baseSoldiers + Gauntlet.ExtraSoldiers(run), "Muster soldiers (" + soldiers + " against " + baseSoldiers + ")");
 
             // 3. leaving the fight loses the run
             gm.QuitToMenu();
@@ -87,6 +96,22 @@ namespace RTS
             run.step = 1;
             run.nodes[2] = new GauntletNode { kind = GauntletNodeKind.Rest, twist = -1 };
             Expect(gm.StartGauntletNode(0, out why) && gm.state == GameState.Menu && run.step == 2 && run.offer.Count == 3, "a rest offers boons without a fight");
+
+            // 6. the elite: winning it wins the run, and the end screen still knows the fight
+            gm.NewGauntletRun(77);
+            run = gm.GauntletNow;
+            run.step = GauntletRun.Steps - 1;
+            for (int i = 0; i < run.step; i++) run.path.Add(0);
+            Expect(gm.StartGauntletNode(0, out why), "start the elite: " + why);
+            yield return null;
+            foreach (var b in World.I.buildings.ToArray()) if (b.owner == gm.enemy) b.Die();
+            until = Time.realtimeSinceStartup + 4f;
+            while (gm.state != GameState.Ended && Time.realtimeSinceStartup < until) yield return null;
+            yield return null;   // a frame of the end screen
+            Expect(run.won && gm.endDetail.Contains("The Gauntlet is yours") && gm.GauntletFightStep == GauntletRun.Steps, "the elite win wins the run (" + gm.endDetail + ")");
+            Expect(GameManager.GauntletBest == GauntletRun.Steps, "the best is a won run");
+            gm.QuitToMenu();
+            yield return null;
 
             gm.AbandonGauntlet();
             Expect(gm.GauntletNow == null, "abandoned");

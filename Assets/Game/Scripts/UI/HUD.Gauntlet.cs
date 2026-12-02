@@ -178,8 +178,7 @@ namespace RTS
         string GauntletObjectiveText(GameManager gm)
         {
             var n = gm.GauntletFightNode;
-            var run = gm.GauntletNow;
-            string head = "<color=#ffd15e><b>Gauntlet " + (run.step + 1) + "/" + GauntletRun.Steps + "</b></color>  " + Gauntlet.NodeName(n) + (n.HasTwist ? ", " + Mutators.Name(n.Twist) : "");
+            string head = "<color=#ffd15e><b>Gauntlet " + gm.GauntletFightStep + "/" + GauntletRun.Steps + "</b></color>  " + Gauntlet.NodeName(n) + (n.HasTwist ? ", " + Mutators.Name(n.Twist) : "");
             if (gm.scenario == ScenarioId.Holdout && gm.waves != null)
                 return head + "\nWave " + gm.waves.wave + " / " + gm.waves.totalWaves + ". Raiders left: " + gm.waves.Remaining;
             return head + "\nDestroy every enemy structure, or claim victory when it's offered.";

@@ -455,12 +455,16 @@ namespace RTS
         /// The Gauntlet run on disk, or null when there is none. An unreadable file is copied aside
         /// (gauntlet.bad-&lt;time&gt;.json) and treated as no run, so a new one can start.
         /// </summary>
+        /// <summary>Set when the run on disk couldn't be opened at all: it isn't written over this session.</summary>
+        public static bool GauntletUnwritable { get; private set; }
+
         public static GauntletRun LoadGauntlet(out string error)
         {
             error = null;
+            GauntletUnwritable = false;
             string text;
             try { text = ReadRecovering(GauntletPath, IsCompleteGauntlet); }
-            catch (Exception e) { error = e.Message; return null; }
+            catch (Exception e) { error = e.Message; GauntletUnwritable = true; return null; }
             if (text == null) return null;
             var run = Gauntlet.FromJson(text, out error);
             if (run != null) return run;
@@ -472,10 +476,15 @@ namespace RTS
             return null;
         }
 
-        public static bool SaveGauntlet(GauntletRun run, out string error) => WriteAtomically(GauntletPath, Gauntlet.ToJson(run), out error);
+        public static bool SaveGauntlet(GauntletRun run, out string error)
+        {
+            if (GauntletUnwritable) { error = "the run on disk couldn't be opened, so it isn't written over"; return false; }
+            return WriteAtomically(GauntletPath, Gauntlet.ToJson(run), out error);
+        }
 
         public static void DeleteGauntlet()
         {
+            if (GauntletUnwritable) return;
             try { if (File.Exists(GauntletPath)) File.Delete(GauntletPath); }
             catch (Exception e) { Debug.LogWarning("RTS: could not remove the Gauntlet run: " + e.Message); }
         }

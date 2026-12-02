@@ -135,5 +135,37 @@ namespace RTS.Tests
             var newer = Gauntlet.ToJson(r).Replace("\"version\":1", "\"version\":2");
             Assert.IsNull(Gauntlet.FromJson(newer, out err)); Assert.IsNotNull(err);
         }
+
+        [Test]
+        public void ADamagedRunIsTidiedOrRefused()
+        {
+            var r = Gauntlet.NewRun(9, 0, 1);
+            r.step = 2;
+            r.boons.AddRange(new[] { Boon.Plating, Boon.Plating, Boon.Muster, Boon.WarChest, Boon.KeenEyes });
+            r.offer.AddRange(new[] { Boon.Muster, Boon.DeepSeams });
+            r.path.AddRange(new[] { 0, 1, 1, 0 });
+            var back = Gauntlet.FromJson(Gauntlet.ToJson(r), out var err);
+            Assert.IsNull(err);
+            CollectionAssert.AreEqual(new[] { Boon.Plating, Boon.Muster, Boon.WarChest }, back.boons, "no doubles, three at most");
+            CollectionAssert.AreEqual(new[] { Boon.DeepSeams }, back.offer, "a held boon isn't on offer");
+            Assert.AreEqual(2, back.path.Count, "one pick per cleared step");
+
+            r = Gauntlet.NewRun(9, 0, 1);
+            r.playerFaction = 99;
+            Assert.IsNull(Gauntlet.FromJson(Gauntlet.ToJson(r), out err), "unknown faction");
+            Assert.IsNotNull(err);
+        }
+
+        [Test]
+        public void AFightMarkIsClearedWhenItEnds()
+        {
+            var r = Gauntlet.NewRun(4, 0, 1);
+            Gauntlet.Choose(r, 0, out _);
+            r.fighting = 0;
+            var back = Gauntlet.FromJson(Gauntlet.ToJson(r), out _);
+            Assert.AreEqual(0, back.fighting, "kept on disk while the fight runs");
+            Gauntlet.FightOver(r, 0, true);
+            Assert.AreEqual(-1, r.fighting);
+        }
     }
 }

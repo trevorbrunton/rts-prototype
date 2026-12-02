@@ -1351,7 +1351,7 @@ namespace RTS
 
         // ---------- Pause ----------
 
-        UIKit.Btn pauseTouchBtn, pauseGfxBtn;
+        UIKit.Btn pauseTouchBtn, pauseGfxBtn, pauseRestart;
         Text pauseHelp;
 
         void BuildPause()
@@ -1369,7 +1369,8 @@ namespace RTS
             float y = -120f, w = 560f;
             var resume = UIKit.Button(p, "Resume", "Resume", gm.Resume, 30);
             resume.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); resume.SetOn(true); y -= 100;
-            var restart = UIKit.Button(p, "Restart", "Restart scenario", gm.StartGame, 30);
+            pauseRestart = UIKit.Button(p, "Restart", "Restart scenario", () => { if (gm.InGauntletFight) gm.QuitToMenu(); else gm.StartGame(); }, 30);
+            var restart = pauseRestart;
             restart.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); y -= 100;
             pauseTouchBtn = UIKit.Button(p, "Touch", "Touch controls", () => { gm.touchMode = !gm.touchMode; InputController.I.CancelMode(); }, 30);
             pauseTouchBtn.Rt.Place(new Vector2(0, 1), new Vector2(w * 0.5f - 5, 90), new Vector2(40, y));
@@ -1395,6 +1396,7 @@ namespace RTS
         void RefreshPause(GameManager gm)
         {
             pauseTouchBtn.SetText("Touch controls: " + (gm.touchMode ? "on" : "off"));
+            pauseRestart.SetText(gm.InGauntletFight ? "Give up the fight (ends the run)" : "Restart scenario");
             pauseTouchBtn.SetOn(gm.touchMode);
             pauseGfxBtn.SetText(GraphicsLabel());
             var ht = HelpText(gm.touchMode);

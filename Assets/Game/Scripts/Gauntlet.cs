@@ -48,6 +48,9 @@ namespace RTS
         /// <summary>Boons on offer right now (after a won fight or at a rest), empty when none are.</summary>
         public List<Boon> offer = new List<Boon>();
         public bool over, won;
+        /// <summary>The lane of a fight started but not yet over (saved before it starts), or -1. A run read back with one
+        /// set was left mid-fight (the app closed or crashed): that fight counts as lost.</summary>
+        public int fighting = -1;
 
         public GauntletNode Node(int column, int lane) => nodes[column * 2 + Mathf.Clamp(lane, 0, 1)];
         public bool Finished => over || step >= Steps;
@@ -128,6 +131,7 @@ namespace RTS
         public static void FightOver(GauntletRun run, int lane, bool victory)
         {
             if (run.Finished) return;
+            run.fighting = -1;
             if (!victory) { run.over = true; run.offer.Clear(); return; }
             run.path.Add(lane);
             run.step++;
@@ -197,8 +201,34 @@ namespace RTS
             if (r == null || r.nodes == null || r.nodes.Count != GauntletRun.Steps * 2) { error = "not a run"; return null; }
             if (r.version > 1) { error = "made by a newer version"; return null; }
             r.path ??= new List<int>(); r.boons ??= new List<Boon>(); r.offer ??= new List<Boon>();
+            // a hand-edited or damaged file: keep what makes sense, drop the rest
+            int factions = Factions.All.Length;
+            if (r.playerFaction < 0 || r.playerFaction >= factions || r.enemyFaction < 0 || r.enemyFaction >= factions) { error = "unknown faction"; return null; }
+            for (int i = 0; i < r.nodes.Count; i++)
+            {
+                var n = r.nodes[i];
+                if (!Enum.IsDefined(typeof(GauntletNodeKind), n.kind) || !Enum.IsDefined(typeof(Difficulty), n.difficulty)) { error = "unknown node"; return null; }
+                if (n.twist >= 0 && !Enum.IsDefined(typeof(Mutator), n.twist)) n.twist = -1;
+                if (n.kind == GauntletNodeKind.Holdout) n.waves = Mathf.Clamp(n.waves, 1, 10);
+                r.nodes[i] = n;
+            }
             r.step = Mathf.Clamp(r.step, 0, GauntletRun.Steps);
+            r.boons = Distinct(r.boons, null);
+            if (r.boons.Count > GauntletRun.MaxBoons) r.boons.RemoveRange(GauntletRun.MaxBoons, r.boons.Count - GauntletRun.MaxBoons);
+            r.offer = Distinct(r.offer, r.boons);
+            if (r.offer.Count > 3) r.offer.RemoveRange(3, r.offer.Count - 3);
+            r.path.RemoveAll(l => l < 0 || l > 1);
+            if (r.path.Count > r.step) r.path.RemoveRange(r.step, r.path.Count - r.step);
+            while (r.path.Count < r.step) r.path.Add(0);
+            if (r.fighting > 1) r.fighting = -1;
             return r;
+        }
+
+        static List<Boon> Distinct(List<Boon> list, List<Boon> except)
+        {
+            var o = new List<Boon>();
+            foreach (var b in list) if (Enum.IsDefined(typeof(Boon), b) && !o.Contains(b) && (except == null || !except.Contains(b))) o.Add(b);
+            return o;
         }
     }
 }
