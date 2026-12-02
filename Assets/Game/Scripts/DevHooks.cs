@@ -52,6 +52,8 @@ namespace RTS
     ///     -rts-personality0 A,R,P       slot 0's aggression, risk and patience (-1..1), instead of a sampled one
     ///     -rts-personality1 A,R,P       the same for slot 1
     ///     -rts-rival0 ID, -rts-rival1 ID  a rival commander for that slot (Rivals: unsung, dane, rhee; classic: none)
+    ///     -rts-feel                     both sides play their difficulty's feel (DifficultyFeel: reaction delay, mistakes,
+    ///                                   adaptation delay, later scout); off by default
     ///     -rts-tuning FILE              balance and AI overrides for this run (TuningOverrides); a bad key stops the run
     ///   -rts-tuning-catalog FILE      write every tunable key and its value to FILE, then quit
     /// </summary>
@@ -271,6 +273,7 @@ namespace RTS
             public List<MatchEvent> events;          // forced events (mutators), or null
             public Personality? personality0, personality1;
             public RivalDef rival0, rival1;   // rival commanders (null: the classic AI)
+            public bool feel;                 // apply DifficultyFeel to both sides (ML phase 4)
             public List<TuningOverrides.Override> tuning;
         }
 
@@ -303,6 +306,8 @@ namespace RTS
                 if (Arg("-rts-personality1") != null) m.personality1 = Personality.TryParse(Arg("-rts-personality1"), out var q1) ? q1 : throw new System.ArgumentException("bad -rts-personality1");
                 m.rival0 = Rivals.ById(Arg("-rts-rival0"));
                 m.rival1 = Rivals.ById(Arg("-rts-rival1"));
+                m.feel = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-feel") >= 0;
+                if (m.feel) Debug.Log("RTS aitest feel: p0 " + DifficultyFeel.For(m.p0) + " | p1 " + DifficultyFeel.For(m.p1));
                 if (Arg("-rts-tuning") != null)
                 {
                     m.tuning = TuningOverrides.Parse(System.IO.File.ReadAllText(Arg("-rts-tuning")));
@@ -435,7 +440,7 @@ namespace RTS
         }
 
         /// <summary>
-        /// One slot's profile for a self-play match: difficulty, the rival (if any), shared tuning (ai.*), the opening and
+        /// One slot's profile for a self-play match: difficulty, its feel (with -rts-feel), the rival (if any), shared tuning (ai.*), the opening and
         /// the personality, then this slot's own lines (slotN.*) last, so an exploit build or a head-to-head tweak plays as
         /// written. The rival goes first so tuned values win over its settings. A tuned greed applies to the classic AI at
         /// the end (a rival's greed is its own dial, set in Rivals.cs).
@@ -443,6 +448,7 @@ namespace RTS
         static AIProfile MatchProfile(Difficulty d, int slot, AIMatch m, MatchVariation v)
         {
             var p = AIProfile.For(d);
+            if (m.feel) DifficultyFeel.For(d).Apply(p);
             (slot == 0 ? m.rival0 : m.rival1)?.Apply(p);
             if (m.tuning != null) TuningOverrides.ApplyToProfile(p, slot, m.tuning, TuningScope.Shared);
             BuildOrderPool.Apply(p, v.buildOrder[slot]);
