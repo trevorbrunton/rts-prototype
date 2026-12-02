@@ -24,7 +24,59 @@ RTS aitest brain: seed=3 p0 decisions=14 defend:2 expand:2 launch:4 research:4 r
 
 Matches are deterministic by seed, so the log is also the replay: rerun the seed with `-rts-brain -rts-trace 10` to step through any moment of a match.
 
+## H2: utility strategy layer
+
+`strategyLayer` (an `AIProfile` switch, off by default) makes the AI pick one of six stances each think and act on it (`AI/StrategyLayer.cs`, `AI/AIController.Brain.cs`):
+
+| Stance | Ruled out when | Scored on | What it does |
+| --- | --- | --- | --- |
+| Defend | no attack at home | how big the attack is | Always wins while attacked at home; attack, expand and raid are ruled out |
+| Attack | locked (first attack time, retreat lock, cooldown), or under `moveOutMinSupply` | odds (power edge, or the fight predictor's chance) x army size (or boredom after idling) | Launches the attack (looking first on old news, as before) |
+| Expand | a base on the way, at the base cap, too early, no free site, main base adrift | saturation or ore bank x safety | Starts the next base (replaces `ExpansionPlanner.ShouldExpand`) |
+| Tech | nothing left, no free research structure, too early | bank x safety | Holds production back for research (as `prioritiseResearch`) |
+| Raid | doesn't raid, a raid is out, too early, too few raiders, enemy base unknown | time since the last raid | Sends the raid (replaces the raid timer) |
+| Build up | never | stronger when behind | Nothing leaves; the army gathers |
+
+How it is built, after aava's carer matcher:
+
+- **Filters before scores.** A stance that can't happen scores 0 and carries the reason, which the brain log shows.
+- **Weight presets.** Every AI uses the same considerations; a rival differs only by six weights (`StrategyPreset`: classic even, Unsung attack-heavy, Dane tech and build-up, Rhee raids and expands). Self-play search can tune six numbers per rival.
+- **No dithering.** `StanceKeeper` keeps the held stance unless a new one beats it by `stanceSwitchMargin` (0.1) and the held one has lasted `stanceCommitSeconds` (15 s). A stance that becomes impossible is left at once, and defending is never delayed.
+- **Confidence.** High when the top score is over 0.75 and leads the second by over 0.10, low under 0.5, else medium. Logged with every stance change; H6 will use it for telegraphing.
+
+The classic launch rules, ratio tests and raid timer are bypassed while the layer is on. The army's fight and retreat logic, micro, production and scouting are unchanged.
+
+## H5: fight predictor
+
+`fightPredictor` (off by default) replaces power ratios with odds (`AI/FightPredictor.cs`). A unit's power is already sqrt(hp x dps), so a side's summed power squared is its strength under Lanchester's square law. The chance of winning is a logistic curve over the log of the power ratio: 50% when even, 67% at 1.2x, 83% at 1.5x, 94% at 2x. Stale news of the enemy army (older than the profile's intel freshness) counts their side up to 30% stronger.
+
+| Where | Classic | With the predictor |
+| --- | --- | --- |
+| Ready to attack | power >= known enemy x `attackPowerRatio` | chance >= `predictCommit` (0.6) |
+| Attack force retreats | power < enemy x `retreatRatio` | chance < `predictRetreat` (0.25; lower for the Drift's salvage) |
+| Between the two | keeps pushing to the next target | **holds**: fights where it stands, picks no new target, reinforcements still join |
+| Flank group | ratio test | same retreat bar |
+| Strategy layer's attack odds | power edge curve | the chance |
+
+The overlay's `fight` line shows the call, the chance and the share of the army expected to survive a win (sqrt(1 - (theirs/ours)^2)).
+
+## Turning them on
+
+```
+# tuning file (tools/tune, -rts-tuning, TUNING=...)
+ai.strategyLayer = 1
+ai.fightPredictor = 1
+slot0.predictCommit = 0.65
+```
+
+```sh
+TUNING=brain.txt BRAIN=1 RIVAL0=dane tools/selfplay.sh brain-dane 10
+```
+
+Both are tuned in training round T3 (plan v2.2). Until then nothing ships with them on.
+
 ## Not yet
 
-- H2 utility strategy layer and H5 fight predictor (next two PRs).
-- H3 squads, H4 signature plans, H6 telegraphing, H7 league search follow the plan.
+- H3 squads with jobs (the regret-ordered job allocator from aava's roster builder goes here), H4 signature plans, H6 telegraphing, H7 league search follow the plan.
+- A "contest objective" stance waits for skirmish objectives.
+- Shared flow fields for squads (sql-graph's bounded search) are queued with H3.

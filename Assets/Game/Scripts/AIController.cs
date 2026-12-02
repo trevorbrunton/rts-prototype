@@ -205,6 +205,7 @@ namespace RTS
             if (slip != Slip.None) stats.slips++;
             FindThreat();
             Bookkeep(step);
+            if (profile.strategyLayer) Strategize();   // H2: off by default
             // judged at the main base itself: a fight at an outlying turret or a raid elsewhere is not the main base falling
             overrun = BaseRecovery.Overrun(completeBases, threat, main.hp / Mathf.Max(1f, main.maxHp), mainThreatPower, mainThreatSupply, DefenceNear(main.Center, profile.threatRadius + 6f));
             // Moorings: an overrun base that can cast off flies away now if it can; only then is there no new base to save

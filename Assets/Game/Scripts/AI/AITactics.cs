@@ -145,5 +145,8 @@ namespace RTS
         }
 
         public void Reset() => since = -1f;
+
+        /// <summary>Seconds idle as of the last Update, without changing anything (0 when not idle).</summary>
+        public float Peek(float now) => since < 0f ? 0f : now - since;
     }
 }

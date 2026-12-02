@@ -143,7 +143,7 @@ namespace RTS
                 }
                 return;
             }
-            if (profile.prioritiseResearch && !saving && !threat) { researchHoldOre = ore + reserve; researchHoldFlux = flux + reserve; }
+            if ((profile.prioritiseResearch || Holds(Stance.Tech)) && !saving && !threat) { researchHoldOre = ore + reserve; researchHoldFlux = flux + reserve; }
         }
 
         // ---------- Workers ----------
@@ -276,7 +276,8 @@ namespace RTS
                 int pick = PickRebuildSite(false);
                 if (pick >= 0 && StartExpansion(pick, SafestWorker(main.Center))) { rebuildTrip = true; stats.evacuations++; }
             }
-            else if (ExpansionPlanner.ShouldExpand(workers.Count, completeBases, pendingBases, profile, now, me.ore, threat))
+            else if (profile.strategyLayer ? Holds(Stance.Expand) && !threat   // H2: the expand stance decides
+                                           : ExpansionPlanner.ShouldExpand(workers.Count, completeBases, pendingBases, profile, now, me.ore, threat))
             {
                 MarkFreeSites();
                 int pick = ExpansionPlanner.ChooseSite(sites, siteFree, homePos, EnemyHome());
