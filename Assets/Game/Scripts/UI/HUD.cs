@@ -1000,7 +1000,7 @@ namespace RTS
                                  Gap + "<color=#9aa8b4>" + mins + ":" + secs.ToString("00") + "</color>";
 
             if (gm.mission == null) SetActive(missionHint.gameObject, false);
-            objectiveText.text = gm.mission != null ? MissionObjectiveText(gm) : gm.scenario == ScenarioId.Holdout && gm.waves != null
+            objectiveText.text = gm.mission != null ? MissionObjectiveText(gm) : gm.drill != null ? DrillObjectiveText(gm, w) : gm.scenario == ScenarioId.Holdout && gm.waves != null
                 ? (gm.mutation != null ? "<color=#ffd15e><b>" + gm.mutation.name + "</b></color>  " : "") + "<color=#e6eef5><b>Wave " + gm.waves.wave + " / " + gm.waves.totalWaves + "</b></color>\n" + (gm.waves.wave < gm.waves.totalWaves ? "Next wave in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s" : "Final wave") + ". Raiders left: " + gm.waves.Remaining
                 : "<color=#e6eef5><b>Objective</b></color>\nDestroy every enemy structure.";
 

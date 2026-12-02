@@ -41,7 +41,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
   - The Seamkin: Still Point or Spinning Hall, then Hollow Bell or Swift Thread, with the same four effects.
   - The computer picks by its own random numbers, so self-play samples both. The AI test's result line names each side's keystones.
   - Saved with the match. A keystone still being dedicated is refunded in the save. The rules are in `Keystones.cs`.
-- **Medal drills:** the main menu's **Medal drills** button opens three short challenges on the skirmish map with the opponent switched off. Each is timed for gold, silver and bronze, and your best medal is kept.
+- **Medal drills:** the main menu's **Medal drills** button opens three short challenges on the skirmish map with the opponent switched off. Each is timed for gold, silver and bronze. The objective panel shows progress and the clock against the next medal. Your best medal is kept per drill and faction, and drills always run at full army size with fog on so times compare.
   - **Twelve Hands:** have 12 workers (gold 1:50, silver 2:20, bronze 3:00).
   - **First Squad:** have 6 soldiers (2:30, 3:00, 4:00).
   - **Clear the Camp:** destroy a camp of a barracks, two turrets and six soldiers with the squad you're given (1:30, 2:15, 3:30).

@@ -30,13 +30,21 @@ namespace RTS.Tests
         [Test]
         public void TheBestMedalIsKeptNotTheLatest()
         {
-            var store = new System.Collections.Generic.Dictionary<string, int>();
+            var store = new Drills.DictionaryStore();
             var d = Drills.All[1];
-            Assert.IsTrue(Drills.Record(store, d, Medal.Silver));
-            Assert.IsFalse(Drills.Record(store, d, Medal.Bronze), "a worse run doesn't replace it");
-            Assert.AreEqual(Medal.Silver, Drills.Best(store, d));
-            Assert.IsTrue(Drills.Record(store, d, Medal.Gold));
-            Assert.AreEqual(Medal.Gold, Drills.Best(store, d));
+            Assert.IsTrue(Drills.Record(store, d, Medal.Silver, "compact"));
+            Assert.IsFalse(Drills.Record(store, d, Medal.Bronze, "compact"), "a worse run doesn't replace it");
+            Assert.AreEqual(Medal.Silver, Drills.Best(store, d, "compact"));
+            Assert.AreEqual(Medal.None, Drills.Best(store, d, "drift"), "kept per faction");
+            Assert.IsTrue(Drills.Record(store, d, Medal.Gold, "compact"));
+            Assert.AreEqual(Medal.Gold, Drills.Best(store, d, "compact"));
+        }
+
+        [Test]
+        public void TheMedalMatchesTheTimeShown()
+        {
+            var d = Drills.All[0];
+            Assert.AreEqual(Medal.Gold, Drills.MedalFor(d, d.gold + 0.4f), "1:50.4 reads 1:50, which is gold");
         }
     }
 }

@@ -62,6 +62,11 @@ namespace RTS
         /// <summary>The medal drill being played (a skirmish map with the opponent off), or null.</summary>
         public DrillDef drill;
         float drillStart;
+        /// <summary>Seconds on the drill's clock.</summary>
+        /// <summary>Automated checks only: put the drill's clock at this many seconds.</summary>
+        public void ForceDrillClock(float seconds) { if (World.I != null) drillStart = World.I.elapsed - seconds; }
+
+        public float DrillTime => World.I != null ? World.I.elapsed - drillStart : 0f;
         /// <summary>The opening doctrine card the player picked for this match (Doctrine.None until picked, or when skipped).</summary>
         public Doctrine doctrine;
         /// <summary>Waiting for the player to pick a doctrine: the match is held until then.</summary>
@@ -183,7 +188,7 @@ namespace RTS
         /// <summary>What the playtest log records about the running match.</summary>
         (string, string)[] MatchFields() => new[]
         {
-            ("scenario", scenario.ToString()), ("mission", mission != null ? mission.def.id : ""), ("index", mission != null ? mission.index.ToString() : ""),
+            ("scenario", scenario.ToString()), ("mission", mission != null ? mission.def.id : ""), ("drill", drill != null ? drill.id : ""), ("index", mission != null ? mission.index.ToString() : ""),
             ("difficulty", difficulty.ToString()), ("army", armySize.ToString()), ("faction", PlayerFaction != null ? PlayerFaction.id : ""),
             ("seconds", World.I != null ? Mathf.RoundToInt(World.I.elapsed).ToString() : "0"),
             ("objective", mission != null && mission.tracker.Current != null ? mission.tracker.Current.id : ""),
@@ -231,6 +236,7 @@ namespace RTS
             RememberMenuChoice();
             scenario = ScenarioId.Skirmish;
             mutation = null; drill = d;
+            armySize = ArmySize.Full; fogEnabled = true;   // medal times compare like for like (the menu's choice comes back on quit)
             BeginMatch(null);
             SetupDrill(World.I);
         }
@@ -238,8 +244,11 @@ namespace RTS
         void SetupDrill(World w)
         {
             ai = null;   // nobody plays the other side; the drill decides what stands there
-            foreach (var u in w.units.ToArray()) if (u.owner == enemy) u.Die();
-            foreach (var b in w.buildings.ToArray()) if (b.owner == enemy) b.Die();
+            // cleared quietly: no explosions, no losses counted
+            foreach (var u in w.units.ToArray()) if (u.owner == enemy) { w.Remove(u); Destroy(u.gameObject); }
+            foreach (var b in w.buildings.ToArray())
+                if (b.owner == enemy) { if (!b.Adrift) w.grid.SetRect(b.cell.x, b.cell.y, b.def.size, b.def.size, 0); w.Remove(b); Destroy(b.gameObject); }
+            objective = drill.goal;
             drillStart = w.elapsed;
             if (drill.kind != DrillGoal.ClearCamp) { HUD.Message(drill.name + ": " + drill.goal); return; }
             // the camp: a barracks, two turrets and six soldiers mid-map; the player's squad by their base
@@ -273,11 +282,13 @@ namespace RTS
             if (done)
             {
                 var medal = Drills.MedalFor(drill, t);
-                bool best = Drills.Record(Drills.Store, drill, medal);
+                string fid = w.local.faction.id;
+                bool best = Drills.Record(Drills.Store, drill, medal, fid);
+                var had = Drills.Best(Drills.Store, drill, fid);
                 End(medal != Medal.None, drill.name + " in " + Mathf.FloorToInt(t / 60f) + ":" + Mathf.FloorToInt(t % 60f).ToString("00") + ": " + Drills.Name(medal) +
-                                         (best ? ", your best" : ", best " + Drills.Name(Drills.Best(Drills.Store, drill))));
+                                         (best ? ", your best" : had == Medal.None ? ", no best yet" : ", your best is " + Drills.Name(had)));
             }
-            else if (t > drill.bronze) End(false, drill.name + ": out of time. Bronze is " + Mathf.FloorToInt(drill.bronze / 60f) + ":" + Mathf.FloorToInt(drill.bronze % 60f).ToString("00") + ".");
+            else if (t >= drill.bronze + 1f) End(false, drill.name + ": out of time. Bronze is " + Mathf.FloorToInt(drill.bronze / 60f) + ":" + Mathf.FloorToInt(drill.bronze % 60f).ToString("00") + ".");
             else if (!w.HasAnyBuilding(w.local)) End(false, "All your structures were destroyed.");
         }
 
@@ -687,7 +698,7 @@ namespace RTS
             won = victory;
             var fields = new System.Collections.Generic.List<(string, string)>(MatchFields()) { ("result", victory ? "victory" : "defeat"), ("claimed", claimedWin ? "1" : "") };
             PlaytestLog.Write("match_end", fields.ToArray());
-            if (!victory && World.I != null && World.I.local != null && World.I.local.isHuman)
+            if (!victory && drill == null && World.I != null && World.I.local != null && World.I.local.isHuman)
             {
                 // one plain-language tip with every defeat: the biggest problem first
                 var me = World.I.local;
