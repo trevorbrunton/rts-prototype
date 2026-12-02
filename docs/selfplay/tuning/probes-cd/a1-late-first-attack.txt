@@ -1,0 +1,3 @@
+# probe: no early Normal attack (both sides)
+ai.normal.firstAttackTime = 360
+ai.normal.firstAttackSupply = 20

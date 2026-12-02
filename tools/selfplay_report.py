@@ -114,6 +114,9 @@ def fun_row(ms):
         "first_attack": st.median(first) if first else None,
         "never_attacked": sum(1 for _, s, _ in ms for x in ("p0", "p1") if s[x].get("firstAttack") == "none"),
         "first_loss": st.median(losses) if losses else None,
+        # the army lead (FunMeter.SampleArmy); "-" for logs from before it
+        "army_comeback": (sum(1 for f in fun if f.get("armyComeback") == "1") / len(fun)) if all("armyComeback" in f for f in fun) else None,
+        "army_lead_changes": st.mean(num(f.get("armyLeadChanges")) for f in fun) if all("armyLeadChanges" in f for f in fun) else None,
     }
 
 
@@ -123,7 +126,10 @@ def fun_section(matches, w):
     w("From the `RTS aitest fun:` lines (FunMeter.cs). The lead is (score0 - score1) / (score0 + score1), sampled every 10 s "
       "(lead changes, comebacks and peak leads count from 2 minutes on), where a score is supply x 10 plus the cost of standing structures. **Close**: the winner led by "
       "0.25 or less three quarters of the way through. **Comeback**: the winner was behind by 0.2 or more at some point. "
-      "**Lead changes**: times the lead (outside a 0.1 dead band) passed from one side to the other. First attack is the median "
+      "**Lead changes**: times the lead (outside a 0.1 dead band) passed from one side to the other. **Army comebacks** and "
+      "**army lead changes** use fighting power on the field alone (units, no workers or structures): an army comeback is a winner "
+      "whose army was behind by 0.4 or more (outgunned about 2.3 to 1) in three consecutive samples (one every 10 s); army lead changes use a 0.25 dead band. "
+      "First attack is the median "
       "game time of each side's first launched attack; first loss is when either side first lost a unit.")
     w("")
     keyed = {"pairing": lambda s: f"{s['p0']['difficulty']} vs {s['p1']['difficulty']}"}
@@ -139,13 +145,15 @@ def fun_section(matches, w):
         if not rows:
             continue
         wrote = True
-        w(f"| {title.capitalize()} (p0 vs p1) | Matches | p0 wins | Close | Comebacks | Lead changes | Length p10 / median / p90 | "
-          "First attack | Sides never attacking | First loss |")
-        w("|---|---|---|---|---|---|---|---|---|---|")
+        w(f"| {title.capitalize()} (p0 vs p1) | Matches | p0 wins | Close | Comebacks | Lead changes | Army comebacks | Army lead changes | "
+          "Length p10 / median / p90 | First attack | Sides never attacking | First loss |")
+        w("|---|---|---|---|---|---|---|---|---|---|---|---|")
         for k, r in rows:
             fa = f"{r['first_attack']:.0f} s" if r["first_attack"] is not None else "-"
             fl = f"{r['first_loss']:.0f} s" if r["first_loss"] is not None else "-"
-            w(f"| {k} | {r['matches']} | {100 * r['p0_wins']:.0f}% | {100 * r['close']:.0f}% | {100 * r['comeback']:.0f}% | {r['lead_changes']:.1f} | "
+            ac = f"{100 * r['army_comeback']:.0f}%" if r["army_comeback"] is not None else "-"
+            al = f"{r['army_lead_changes']:.1f}" if r["army_lead_changes"] is not None else "-"
+            w(f"| {k} | {r['matches']} | {100 * r['p0_wins']:.0f}% | {100 * r['close']:.0f}% | {100 * r['comeback']:.0f}% | {r['lead_changes']:.1f} | {ac} | {al} | "
               f"{r['len_p10']:.0f} / {r['len_med']:.0f} / {r['len_p90']:.0f} s | {fa} | {r['never_attacked']} | {fl} |")
         w("")
     if not wrote:

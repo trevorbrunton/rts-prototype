@@ -23,9 +23,23 @@ namespace RTS
         /// <summary>The winner led by at most this much three quarters of the way through: a close match.</summary>
         public const float CloseLead = 0.25f;
 
+        // The army lead: the same sum on fighting power alone (units, no workers or structures), which swings with each
+        // fight where the score above barely moves until structures fall. Fights swing it hard for a moment, so a
+        // deficit counts only once it has lasted ArmyDeficitSamples samples in a row.
+        /// <summary>The winner's army was behind by at least this much (outgunned about 2.3 to 1) for a while: an army comeback.</summary>
+        public const float ArmyComebackDeficit = 0.4f;
+        public const int ArmyDeficitSamples = 3;
+        /// <summary>An army lead must pass this size to count as held, for army lead changes.</summary>
+        public const float ArmyDeadband = 0.25f;
+
         readonly List<float> times = new List<float>(), leads = new List<float>();
+        readonly List<float> armyTimes = new List<float>(), armyLeads = new List<float>();
         float nextSample;
         int holder;   // who holds the lead outside the dead band: 1 slot 0, -1 slot 1, 0 nobody yet
+        int armyHolder;
+
+        /// <summary>Times the army lead passed from one side to the other outside <see cref="ArmyDeadband"/>.</summary>
+        public int ArmyLeadChanges { get; private set; }
 
         public int LeadChanges { get; private set; }
         /// <summary>The biggest lead slot 0 and slot 1 each held after the warm-up (0 or more).</summary>
@@ -51,6 +65,24 @@ namespace RTS
         public bool Due(float now) => now >= nextSample;
 
         public void Sample(float now, float score0, float score1) => Sample(now, Lead(score0, score1));
+
+        /// <summary>A sample of both the score and the fighting power on the field (see the army lead above).</summary>
+        public void Sample(float now, float score0, float score1, float army0, float army1)
+        {
+            Sample(now, Lead(score0, score1));
+            SampleArmy(now, Lead(army0, army1));
+        }
+
+        /// <summary>The army lead at this moment (-1..1); call with Sample, so both use the same moments.</summary>
+        public void SampleArmy(float now, float lead)
+        {
+            armyTimes.Add(now); armyLeads.Add(lead);
+            if (now < Warmup) return;
+            int side = lead >= ArmyDeadband ? 1 : lead <= -ArmyDeadband ? -1 : 0;
+            if (side == 0) return;
+            if (armyHolder != 0 && side != armyHolder) ArmyLeadChanges++;
+            armyHolder = side;
+        }
 
         public void Sample(float now, float lead)
         {
@@ -83,6 +115,20 @@ namespace RTS
             s.lead75 = sign == 0f ? 0f : LeadAt(endTime * 0.75f) * sign;
             s.comeback = sign != 0f && s.winnerLowest <= -ComebackDeficit;
             s.close = sign == 0f || s.lead75 <= CloseLead;
+            // the army lead: the winner's worst stretch of ArmyDeficitSamples samples in a row (its best sample in it)
+            s.army = armyLeads.Count > 0;
+            s.armyLeadChanges = ArmyLeadChanges;
+            float worst = 0f;
+            if (sign != 0f)
+                for (int i = 0; i + ArmyDeficitSamples <= armyLeads.Count; i++)
+                {
+                    if (armyTimes[i] < Warmup) continue;
+                    float best = float.MinValue;   // the winner's best moment in this stretch: behind at least this much throughout
+                    for (int k = 0; k < ArmyDeficitSamples; k++) best = Mathf.Max(best, armyLeads[i + k] * sign);
+                    worst = Mathf.Min(worst, best);
+                }
+            s.armyWinnerLowest = worst;
+            s.armyComeback = sign != 0f && worst <= -ArmyComebackDeficit;
             return s;
         }
 
@@ -105,6 +151,10 @@ namespace RTS
         public float lead75;
         public bool comeback, close;
         public float firstLoss;
+        /// <summary>Army lead (FunMeter.SampleArmy): whether it was sampled, the winner's worst lasting deficit (0 or below), lead changes, and an army comeback.</summary>
+        public bool army, armyComeback;
+        public float armyWinnerLowest;
+        public int armyLeadChanges;
 
         public override string ToString()
         {
@@ -112,7 +162,8 @@ namespace RTS
             return "leadChanges=" + leadChanges + " close=" + (close ? 1 : 0) + " comeback=" + (comeback ? 1 : 0) +
                    " winnerLowest=" + winnerLowest.ToString("0.00", c) + " lead75=" + lead75.ToString("0.00", c) +
                    " peak0=" + peak0.ToString("0.00", c) + " peak1=" + peak1.ToString("0.00", c) +
-                   " firstLoss=" + (firstLoss >= 0f ? firstLoss.ToString("0", c) : "none");
+                   " firstLoss=" + (firstLoss >= 0f ? firstLoss.ToString("0", c) : "none") +
+                   (army ? " armyComeback=" + (armyComeback ? 1 : 0) + " armyLowest=" + armyWinnerLowest.ToString("0.00", c) + " armyLeadChanges=" + armyLeadChanges : "");
         }
     }
 }

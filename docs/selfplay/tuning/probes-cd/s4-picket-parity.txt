@@ -1,0 +1,3 @@
+# probe: Picket priced and timed like a Deckhand
+compact.picket.ore = 40
+compact.picket.buildTime = 14

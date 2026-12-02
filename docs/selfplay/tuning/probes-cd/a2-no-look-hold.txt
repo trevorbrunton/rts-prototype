@@ -1,0 +1,2 @@
+# probe: Normal never holds an attack for a fresh look (both sides)
+ai.normal.intelFreshness = 0

@@ -427,7 +427,7 @@ namespace RTS
             {
                 peak0 = Mathf.Max(peak0, w.local.armyCount); peak1 = Mathf.Max(peak1, gm.enemy.armyCount);
                 fun.NoteLosses(w.elapsed, w.local.unitsLost + gm.enemy.unitsLost);
-                if (fun.Due(w.elapsed)) fun.Sample(w.elapsed, Score(w, w.local), Score(w, gm.enemy));
+                if (fun.Due(w.elapsed)) fun.Sample(w.elapsed, Score(w, w.local), Score(w, gm.enemy), ArmyPower(w, w.local), ArmyPower(w, gm.enemy));
                 if (at5.Length == 0 && w.elapsed >= 300f) at5 = " | at5 p0 " + Snap(w, w.local) + " p1 " + Snap(w, gm.enemy);
                 if (at10.Length == 0 && w.elapsed >= 600f) at10 = " | at10 p0 " + Snap(w, w.local) + " p1 " + Snap(w, gm.enemy);
                 while (nextEvent < v.events.Count && w.elapsed >= v.events[nextEvent].time) MatchEvents.Fire(w, v.events[nextEvent++], w.local, gm.enemy);
@@ -499,6 +499,14 @@ namespace RTS
             return "supply=" + p.supplyUsed + " workers=" + workers + " army=" + t.count + " power=" + t.power.ToString("0") +
                    " ore=" + p.ore.ToString("0") + " flux=" + p.flux.ToString("0") + " plan=" + ai.stats.plan +
                    (ai.stats.lastLaunch.Length > 0 ? " last=" + ai.stats.lastLaunch.Replace(' ', '_') : "");
+        }
+
+        /// <summary>Fighting power on the field: every living combat unit (ArmyTally power), no workers or structures.</summary>
+        static float ArmyPower(World w, Player p)
+        {
+            var t = new ArmyTally();
+            foreach (var u in w.units) if (u.owner == p && u.alive && !u.IsWorker) t.Add(u.def, u.hp);
+            return t.power;
         }
 
         /// <summary>Who is ahead when time runs out: army and economy on the field.</summary>

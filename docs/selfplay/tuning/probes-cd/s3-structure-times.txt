@@ -1,0 +1,3 @@
+# probe: Compact supply and barracks build as fast as the Drift ones
+compact.bunkhouse.buildTime = 16
+compact.muster_yard.buildTime = 32

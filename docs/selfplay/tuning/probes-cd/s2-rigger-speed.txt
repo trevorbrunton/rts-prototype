@@ -1,0 +1,2 @@
+# probe: Riggers as fast as Divers
+compact.rigger.speed = 4.0
