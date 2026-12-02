@@ -44,7 +44,7 @@ Each rival also has five dials. Aggression, risk and patience scale its profile 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | The Unsung | 1 | 0.8 | -1 | -0.4 | 0.3 | 0.8 | Picket, Deckhand, Thrum |
 | Chancellor Dane | -0.6 | -0.6 | 1 | 0.2 | 0 | 0.3 | Gantry, Rambarge, Bourdon |
-| Captain Rhee | 0.3 | -0.4 | 0 | 0.8 | 0.6 | 0.5 | Ringrunner, Scrapjack, Purl |
+| Captain Rhee | 0.3 | -0.4 | 0 | 0.8 | 0.6 | 0.5 | Rimrider, Scrapjack, Purl |
 
 Every rival uses its faction's tricks (the switches do nothing for a faction without the mechanic):
 
@@ -98,8 +98,14 @@ RIVAL0=dane RIVAL1=rhee tools/selfplay.sh rivals-dane-rhee 10
 
 The player options are `-rts-rival0 ID` and `-rts-rival1 ID`. A rival stays in its slot when factions swap sides, and `-rts-trace S` lines show the scores behind the last launch (`last=`).
 
+## Tuning a rival's numbers (phase 3)
+
+`-rts-tuning` takes `rival0.<field>` and `rival1.<field>` lines for the rival in that seat, for example `rival0.holdBar = 0.4` or `rival1.edge.from = 0.7` (a curve's `from`, `to` or `steep`). They change a copy of the rival for that run only, so the same rival can play a tuned copy of itself. A line for a seat without `-rts-rivalN` stops the run. `-rts-rival-catalog FILE` writes every rival's numbers.
+
+`tools/tune.sh league --rival rhee` runs the overnight league search on these numbers; see [docs/selfplay/league/README.md](../selfplay/league/README.md).
+
 ## Not yet
 
 - A menu pick and saving the rival in a save.
 - Switching the difficulty feel on for players, and using the skill estimate in mission setup, after T4 tunes them.
-- Tuning the rivals' curves and dials with self-play search (phase 3). The rivals' own numbers (curves, dials, target values) are not yet reachable from `-rts-tuning`; only `AIProfile` fields are.
+- Running the league search overnight (after T3), and copying the champions it finds into Rivals.cs (by hand, after a look at each report).

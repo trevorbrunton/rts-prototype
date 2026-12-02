@@ -73,6 +73,10 @@ namespace RTS
             p.rival = this;
         }
 
+        /// <summary>A copy to tune for one match (self-play rival0.* / rival1.* lines) without touching the shared rival.
+        /// Curves are copied by value; the signature list and the adjust step are shared, and never changed.</summary>
+        public RivalDef Clone() => (RivalDef)MemberwiseClone();
+
         public override string ToString() => id;
     }
 

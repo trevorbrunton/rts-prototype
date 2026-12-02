@@ -17,7 +17,7 @@ Step 3a turned the two placeholder factions into the outline's factions: the Dir
 |---|---|---|---|---|
 | Worker | Rigger | Rigger (kept) | `rigger` | Generic word. A Shadowrun character class (tabletop and RPG), not an RTS unit. |
 | Light | Trooper | **Picket** | `picket` | No unit found in the games above. |
-| Raider | Lancer | **Ringrunner** | `ringrunner` | "Lancer" is the Gears of War rifle and a tabletop mech game, so it was dropped. Nothing found for Ringrunner. |
+| Raider | Lancer | **Rimrider** (was Ringrunner) | `ringrunner` | "Lancer" is the Gears of War rifle and a tabletop mech game, so it was dropped. "Ringrunner" was then renamed Rimrider for a clash (see "Decided" below). The id stays `ringrunner` so saves, self-play logs and tuning data still match. |
 | Heavy | Bastion | **Gantry** | `gantry` | "Bastion" is an Overwatch hero and a game title. Nothing found for a Gantry unit. |
 | Main base | Command Hub | **Gatehouse** | `gatehouse` | Generic word, no unit or structure found. |
 | Supply | Habitat | **Bunkhouse** | `bunkhouse` | Generic word, none found. |
@@ -58,40 +58,51 @@ Step 3a turned the two placeholder factions into the outline's factions: the Dir
 | The Compact | Redoubts (turrets) reach 2 further (kept from the Directorate). | `turretRangeBonus = 2` |
 | The Drift | **Salvage**: destroying an enemy unit or structure returns 10% of its cost as ore. Replaces the Thornwild's regeneration, which suited an organic swarm, not a fleet. A half-built structure gives a share of what went into it. | `salvageShare = 0.10` (0.15 until balance round 3), rule in `SalvageRules` (`Entity.cs`) |
 
-## Models (no new art in this step)
+## Models
 
 The project keeps only the CC0 models it uses, so there was little to reassign. The Quaternius `Dino` (the Ravager's model) is unused on this branch but kept: story-3b gives it to the Seamkin Purl.
 
 | Unit or structure | Model | Note |
 |---|---|---|
 | Compact Rigger, Picket, Gantry | Quaternius rover, astronaut, mech | Unchanged. |
-| Compact Ringrunner | Kenney `craft_speederA` | Its old model (it was the Lancer's). For a while it shared the Rigger's rover, so the raider and the worker looked the same; the review sent it back to the speeder. |
+| Compact Rimrider | Kenney `craft_speederA` | Its old model (it was the Lancer's). For a while it shared the Rigger's rover, so the raider and the worker looked the same; the review sent it back to the speeder. |
 | Compact structures | Kenney Space Kit hangars, generator, turret | Unchanged. |
-| Drift Scrapjack | Kenney `craft_speederA` | The one spare craft in the project, shared with the Ringrunner; the owner's colour trims each. **Gap**: give one of them its own craft when more are imported. |
-| Drift Diver, Deckhand, Rambarge | Quaternius monsters (blob, cactus, spiky blob) | **Gap**: stand-ins until scrap-built craft are imported. |
-| Drift structures | Kenney Nature Kit mushrooms, stumps, cactus | **Gap**: stand-ins. |
+| Drift Diver | Kenney `craft_miner` | Imported from the Space Kit (3 Dec 2026), like every Drift model below. All are shaded rust (`Factions.DriftShade`) with the owner colour on the trim, so they read apart from the Compact's white metal. |
+| Drift Deckhand | Kenney `craft_racer` | |
+| Drift Scrapjack | Kenney `craft_speederD` | Its own craft now; the Rimrider keeps `craft_speederA`. |
+| Drift Rambarge | Kenney `craft_cargoA` | The biggest hull, for the heavy. |
+| Drift Mooring | Kenney `hangar_largeB` | The same hangar family as the Compact Gatehouse (`hangar_largeA`), told apart by its dark band and the rust. Kept over `structure_detailed`, an open frame that looked too much like the Berth and too thin at phone size. |
+| Drift Berth | Kenney `structure` | Open frame: crew bunks. |
+| Drift Slipway | Kenney `hangar_roundB` | |
+| Drift Wreckyard | Kenney `barrels` | A yard of salvage drums. Picked over `machine_barrel`, which is one tall drum and too narrow for a 3x3 footprint. |
+| Drift Gun Mast | Kenney `turret_single` | The Compact Redoubt has `turret_double`. |
+| Drift Captain Aldana | Quaternius Cactoro | **Gap**: still a stand-in. |
+
+How they look: [models-compact-vs-drift.png](../screenshots/models-compact-vs-drift.png) (Compact above, Drift below), and in a phone-layout skirmish as the Drift, [phone-drift-folded.png](../screenshots/phone-drift-folded.png) and [phone-drift-mooring.png](../screenshots/phone-drift-mooring.png).
 
 The model folders are still named `Models/Directorate` and `Models/Thornwild`. Renaming them means moving asset folders and their `.meta` files, which can wait for the art pass.
 
-**To close the gap without downloading anything:** `~/Downloads/kenney_space-kit.zip` (the full Kenney Space Kit, CC0, already credited) holds suitable models: `craft_miner` (Diver), `craft_speederB/C/D` or `craft_racer` (Deckhand, Scrapjack), `craft_cargoA/B` (Rambarge), `rover` (a second Compact vehicle, freeing the Rigger's model), and `structure`, `structure_detailed`, `hangar_largeB`, `hangar_roundB`, `machine_barrel`, `barrels`, `turret_single`, `satelliteDish` for Drift structures. Importing them was out of scope for this step.
+The Nature Kit mushrooms, stumps and cactus the Drift used before are removed; nothing else used them. The Quaternius monsters stay: the Seamkin and Captain Aldana use them. More of the Space Kit (`~/Downloads/kenney_space-kit.zip`, CC0) is still unused, for example `craft_cargoB`, `craft_speederB/C`, `rover` and `satelliteDish`.
 
-## For Trevor to decide
+## Decided (Trevor, 2 Dec 2026)
 
-- **Mooring as the Drift main base.** It ties in with the signature "Moorings" (the base lifts off and resettles). If the signature should be its own word, rename the base to something like "Holdfast".
-- **Rigger, Overclock, Field Repair, Surge Dash, Kinetic Rounds, Composite Plating** were kept. Generic but not distinctive.
-- **The campaign enemy.** Settled in story step 3d, pending Trevor: see "Campaign chapters (step 3d)" below.
+- **Mooring** stays the Drift main base's name. It ties in with the signature "Moorings", and since only the Mooring casts off now, the two names describe the same thing.
+- **Rigger, Overclock, Field Repair, Surge Dash, Kinetic Rounds, Composite Plating** are kept. Ability names this common are unlikely to clash.
+- **The campaign enemy:** see "Campaign chapters (step 3d)" below.
+- **Ringrunner is renamed Rimrider** (display name only; the id stays `ringrunner`). **The Halcyon Reach is renamed the Lantern Shoals** ("the Shoals" for short). `FactionTests` now rejects "Ringrunner" and "Halcyon" in game text.
+- **Before launch:** a proper trademark search on every key name, together with "Shattered Meridian" itself. The checks below are web searches and general knowledge only. Rimrider is the alternative that came closest to an existing title (*Rimrunner*, below), so it is on that list too.
 
-### Flagged clashes (review of story 3a, not renamed)
+### Flagged clashes (review of story 3a)
 
-Two names came up in review. Nothing was renamed; pick one of the alternatives or keep the name. The alternatives were checked with web searches (Dec 2026) the same way as the tables above.
+Two names came up in review. Both were renamed on 2 Dec 2026, to the alternatives marked below. The alternatives were checked with web searches (Dec 2026) the same way as the tables above.
 
 - **Ringrunner** (Compact raider) is close to **Ring Runner: Flight of the Sages** (Triple-B-Titles, PC space shooter, 2013-14 on GOG and Steam). It is a small game, but the name is nearly identical. Alternatives:
   - **Ringhound**: nothing found.
   - **Lapwing** (a bird, fast and low over the ground): no game unit or ship found.
-  - **Rimrider**: nothing found under that name, but it is close to *Rimrunner*, a 1988 Commodore 64 game, so it is the weakest of the three.
+  - **Rimrider** (chosen): nothing found under that name, but it is close to *Rimrunner*, a 1988 Commodore 64 game, so it is the weakest of the three.
   - (Checked and dropped: **ArcRunner**, a 2023 roguelite shooter.)
 - **The Halcyon Reach** (the setting, [outline.md](outline.md)) echoes The Outer Worlds' Halcyon colony and Halo: Reach. Alternatives (the dim star is still the Lantern):
-  - **The Lantern Shoals**: no game or book found. A coming Steam game uses "the Lantern Route", which is near but different.
+  - **The Lantern Shoals** (chosen): no game or book found. A coming Steam game uses "the Lantern Route", which is near but different.
   - **The Emberfold**: nothing found.
   - **The Dimwater**: nothing found.
   - (Checked and dropped: **Lanternfall**, too close to the board game *Lanternfell*.)
@@ -125,9 +136,9 @@ Vocabulary: music (notes, bells, chords) and cloth (carding, tenter frames, purl
 
 **Models (no new art):** every Seamkin model is one already in the project, shaded pale lilac (`modelTint`) and sized differently: Carder (Quaternius GreenBlob, small), Thrum (Cactoro), Purl (Dino, the one model nothing used), Bourdon (GreenSpikyBlob), Quietfold (Kenney meteor_half), Sounding Post (rock_tallB), Tenter (hangar_roundGlass), Belfry (rock_tallA), Knell (turret_double). **Gap:** they share shapes with the Drift and the Compact and need art of their own.
 
-**For Trevor to decide:**
-- **Phasing.** Kept: it is the signature mechanic from the story outline. Review of story 3b flagged two uses of the word: StarCraft II's Warp Prism has a "Phasing Mode" (it turns into a stationary power field), and Magic: The Gathering has a "phasing" keyword (a permanent briefly drops out of existence). Both are generic uses of a common word, and neither is a faction's signature, so the risk looks low. Rename only if you'd rather avoid the echo.
-- **Sounding Post is both the supply structure and the field.** The worker command card has room for five structures, so a separate field structure would have pushed one off the card. Supply growth now spreads the fields. A separate cheap field post needs a bigger card or a sub-menu.
+**Decided (Trevor, 2 Dec 2026):**
+- **Phasing.** Kept: it is the signature mechanic from the story outline. Review of story 3b flagged two uses of the word: StarCraft II's Warp Prism has a "Phasing Mode" (it turns into a stationary power field), and Magic: The Gathering has a "phasing" keyword (a permanent briefly drops out of existence). Both are generic uses of a common word, and neither is a faction's signature, so the risk is low.
+- **Sounding Post is both the supply structure and the field.** The worker command card has room for five structures, so a separate field structure would have pushed one off the card. Supply growth now spreads the fields. A separate cheap field post would need a bigger card or a sub-menu, so there is **one Sounding Post**.
 - **Chapter 1's attackers** are the Seamkin since step 3d, behind one switch: see "Campaign chapters (step 3d)" below.
 
 ## Signatures: Gate Anchors and Moorings (step 3c)
@@ -138,16 +149,18 @@ Same checking method as above (general knowledge of the games listed at the top,
 |---|---|---|---|---|
 | The Compact | **Gate Anchor** | `gate_anchor` | A structure; two linked anchors move units between bases | From the outline. No game unit or structure of that name known. "Anchor" alone was retired from the Gantry's ability (now Brace) for this reason; `FactionTests.RetiredNamesAreGone` still bans "Anchor" anywhere except inside "Gate Anchor". ("Gateway" was avoided: StarCraft Protoss structure. "Warp Gate", "Nydus" and "Recall" also avoided: StarCraft.) |
 | The Compact | **Transit** (command) | | Sends the selection through the nearest linked anchor | Generic word. |
-| The Drift | **Moorings** (signature) | | The Drift's structures cast off, drift and moor elsewhere | From the outline. |
+| The Drift | **Moorings** (signature) | | The Drift's Mooring (main base) casts off, drifts and moors elsewhere | From the outline. |
 | The Drift | **Cast Off** (command) | | Lifts a structure off | Nautical term. StarCraft's Terran buildings do something similar with "Lift Off" and "Land"; those words were avoided. |
 | The Drift | **Moor** (command) | | Chooses open ground to settle on | Nautical term; ties in with the Mooring main base. |
 
 **Gate Anchor model (no new art):** Kenney `machine_generatorLarge` (the Machine Works' model), shaded pale blue (`modelTint`) and smaller. **Gap:** it needs its own model.
 
-**For Trevor to decide:**
-- **The mechanic is close to StarCraft's floating Terran buildings.** The outline asks for it, and the names differ, but a reviewer may see the likeness. What sets it apart here: every Drift structure can do it, queues pause rather than cancel, and a moored structure settles for 5 s before it works.
-- **Gate Anchors are limited to two per player** (one link). More anchors would need a way to pick the exit.
-- **Linked, enterable gates resemble StarCraft's Nydus Network** (Zerg: units walk into one Nydus structure and come out of another). The name "Nydus" and its tunnel-worm look are avoided, and the Gate Anchor differs in that it is a pair only, has a 2 s trip out of reach and a per-unit recharge, but the mechanic is close. Flagged for a decision.
+**Decided (Trevor, 2 Dec 2026):**
+- **Only the Mooring casts off.** Every Drift structure could until then. One lifting structure is simpler to control on a phone and easier to balance. Older saves with another Drift structure adrift still load: it moors on the nearest open ground to where it hovered (`MatchSnapshot`). Cold Salvage now has you move the Mooring itself to the wrecks.
+- **The mechanic is close to StarCraft's floating Terran buildings.** Acceptable: mechanics can't be owned, only names and art, and the names and look differ. What sets it apart: only the main base does it, queues pause rather than cancel, and a moored structure settles for 5 s before it works.
+- **Gate Anchors stay at two per player** (one link). More anchors would need a way to pick the exit.
+- **Linked, enterable gates resemble StarCraft's Nydus Network** (Zerg: units walk into one Nydus structure and come out of another). Acceptable, for the same reason. The name "Nydus" and its tunnel-worm look are avoided, and the Gate Anchor is a pair only, with a 2 s trip out of reach and a per-unit recharge.
+- **Timings stay as first set** (5 s settle, 2 s transit, 1.5 s per supply anchor recharge). Training round 2 tunes them.
 
 ## Campaign chapters (step 3d)
 
@@ -160,7 +173,20 @@ Chapter titles, characters and places are the outline's. The new mission titles 
 
 **Chapter 1's attackers.** The outline says the Seamkin attack Gate 7. Before they existed, the Drift stood in. Step 3d makes the Seamkin the attackers by default, behind one field: `CampaignDefs.ChapterOneAttacker` (`SeamkinId` or `DriftId`). The briefings, hints and debriefs follow it (`ByAttacker` and `Foe` in `CampaignDefs.cs`), and `CampaignDefsTests.ChapterOneAttackerIsOneSwitch` checks that chapter 1 never names the other faction. Saves record the factions they were built with (save format 6), so a save made under either setting loads the same way.
 
-**For Trevor to decide:**
-- **Seamkin or Drift in chapter 1?** Default: the Seamkin. Flip `ChapterOneAttacker` to `DriftId` for the Drift.
-- **The song of Quiet Hour** (chapter 3 debrief): "the Seam was hurt from one point, in the middle of the ring". It points at the Spindle without saying what happened there. The outline only says the song is the clue, so this wording is new.
-- **Chapters 4 to 8** show only as a "story only for now" line on the Campaign screen, without their summaries (chapter 7's would give away Dane).
+**Decided (Trevor, 2 Dec 2026):**
+- **The Seamkin attack in chapter 1.** The Drift are too strong for a first chapter. `ChapterOneAttacker` stays `SeamkinId`.
+- **The song of Quiet Hour** (chapter 3 debrief) keeps "the Seam was hurt from one point, in the middle of the ring". It is a fair early hint at the Spindle.
+- **Chapters 4 to 8** stay a "story only for now" line on the Campaign screen, without their summaries (chapter 7's would give away Dane). Teasers can come later.
+- **Old progress that finished chapter 1 opens chapter 2** straight away (already the rule; `CampaignProgressTests.OldProgressWithChapterOneDoneOpensOnlyChapterTwo`).
+
+## Home ship and Lantern Tides
+
+Trevor chose these on 2 December 2026 (the Stardew report's recommendations).
+
+| Thing | Name | Id | What it is | Clash check |
+|---|---|---|---|---|
+| Home ship | **the Lamplighter** | | Varga's gate-tender ship between missions | Plain English word (a person who lights lamps), which fits a crew that relights gates. No ship, unit or hero of that name known in the checked games. |
+| Lantern Tide | **Quiet Hour Vigil** | `vigil` | Remembrance of Quiet Hour; Mbeki's gifts count one more | Plain words, and the outline's Quiet Hour. |
+| Lantern Tide | **Swap Meet** | `swap_meet` | Drift boats trade salvage; Pike's gifts count one more | Plain words. |
+| Lantern Tide | **Chorus Night** | `chorus_night` | The Seam hums through the hull; the Ledger's gifts count one more | Plain words. |
+| Lantern Tide | **Spindle Run** | `spindle_run` | A race to the Spindle and back; every crew member's gifts count one more | Plain words, and the outline's Spindle. |

@@ -20,6 +20,7 @@
 #   TRACE=10                  also log an "RTS aitest trace:" state line per side every TRACE game seconds (-rts-trace)
 #   FEEL=1                    both sides play their difficulty's feel (DifficultyFeel.cs: reaction delay, mistakes,
 #                             adaptation delay, later first scout); default off
+#   BRAIN=1                   log each AI's decisions per match ("RTS aitest brain:", AI/BrainLog.cs); changes nothing
 set -u
 ROUND=${1:?round name, e.g. round-1}; N=${2:-20}; PAR=${3:-8}
 UNITY=${UNITY:-/Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity}
@@ -42,6 +43,7 @@ EXTRA=()
 [ -n "${RIVAL1:-}" ] && EXTRA+=(-rts-rival1 "$RIVAL1")
 [ "${FEEL:-0}" = 1 ] && EXTRA+=(-rts-feel)
 [ -n "${TRACE:-}" ] && EXTRA+=(-rts-trace "$TRACE")
+[ "${BRAIN:-0}" = 1 ] && EXTRA+=(-rts-brain)
 [ -n "${TUNING:-}" ] && EXTRA+=(-rts-tuning "$(cd "$(dirname "$TUNING")" && pwd)/$(basename "$TUNING")")
 FPAIRS=(${=${FACTIONS:-0:1 0:2 1:2}})
 PAIRS=(${=${DIFFS:-easy:easy normal:normal hard:hard hard:normal normal:easy hard:easy}})

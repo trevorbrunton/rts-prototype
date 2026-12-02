@@ -5,8 +5,8 @@ using UnityEngine.TestTools;
 namespace RTS.Tests
 {
     /// <summary>
-    /// Moorings (story step 3c), the Drift's signature: a finished Drift structure casts off, drifts as a slow hulk and
-    /// moors again somewhere else. Checked in a small edit-mode world stepped by hand.
+    /// Moorings (story step 3c), the Drift's signature: the finished Mooring casts off, drifts as a slow hulk and
+    /// moors again somewhere else (only the Mooring, since 2 Dec 2026). Checked in a small edit-mode world stepped by hand.
     /// </summary>
     public class MooringTests
     {
@@ -54,9 +54,12 @@ namespace RTS.Tests
         // ---------- data ----------
 
         [Test]
-        public void EveryDriftStructureCanCastOffAndNoOtherFactionsCan()
+        public void OnlyTheMooringCanCastOff()
         {
-            foreach (var b in D.buildings.Values) Assert.Greater(b.liftSpeed, 0f, b.id);
+            // Trevor, 2 Dec 2026: only the Mooring casts off (simpler on a phone, easier to balance)
+            foreach (var b in D.buildings.Values)
+                if (b.id == D.hq) Assert.Greater(b.liftSpeed, 0f, b.id);
+                else Assert.AreEqual(0f, b.liftSpeed, b.id + " no longer casts off");
             foreach (var f in new[] { Factions.Compact, Factions.Seamkin })
                 foreach (var b in f.buildings.Values) Assert.AreEqual(0f, b.liftSpeed, b.id);
             Assert.Less(D.Building(D.hq).liftSpeed, D.WorkerDef.speed, "a slow hulk");
@@ -99,12 +102,12 @@ namespace RTS.Tests
         public void MooringStraightFromTheGroundCastsOffFirstAndMayOverlapItsOwnFootprint()
         {
             var w = NewWorld();
-            var m = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(10, 10), true);
+            var m = w.SpawnBuilding(D.Building(D.hq), w.players[0], new Vector2Int(10, 10), true);
             Assert.IsTrue(m.MoorAt(new Vector2Int(11, 10), out var why), why);
             Assert.IsTrue(m.Adrift);
             Step(m, 20f);
             Assert.IsFalse(m.Adrift);
-            Assert.IsTrue(AllBlocked(w, new Vector2Int(11, 10), 2));
+            Assert.IsTrue(AllBlocked(w, new Vector2Int(11, 10), 4));
             Assert.IsFalse(w.grid.IsBlocked(10, 10), "the cell it left is free");
         }
 
@@ -152,7 +155,7 @@ namespace RTS.Tests
             // whose target was built on mid-trip ended with the hulk hovering over the newcomer's footprint
             var w = NewWorld();
             var me = w.players[0];
-            var m = w.SpawnBuilding(D.Building(D.supply), me, new Vector2Int(4, 4), true);
+            var m = w.SpawnBuilding(D.Building(D.hq), me, new Vector2Int(4, 4), true);
             Assert.IsTrue(m.CastOff(out var why), why);
             Assert.IsTrue(m.DriftTo(new Vector3(30.5f, 0, 30.5f)));
             Step(m, 1f);
@@ -173,7 +176,7 @@ namespace RTS.Tests
             // a hulk holds no cells, so something can be put down under one that has stopped
             var w = NewWorld();
             var me = w.players[0];
-            var m = w.SpawnBuilding(D.Building(D.supply), me, new Vector2Int(4, 4), true);
+            var m = w.SpawnBuilding(D.Building(D.hq), me, new Vector2Int(4, 4), true);
             Assert.IsTrue(m.CastOff(out var why), why);
             Assert.IsTrue(m.DriftTo(new Vector3(20.5f, 0, 20.5f)));
             Step(m, 60f);
@@ -186,21 +189,31 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void OnlyFinishedStructuresCastOff()
+        public void OnlyAFinishedMooringCastsOff()
         {
             var w = NewWorld();
-            var site = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(10, 10), false);
+            var site = w.SpawnBuilding(D.Building(D.hq), w.players[0], new Vector2Int(10, 10), false);
             Assert.IsFalse(site.CastOff(out var why));
-            Assert.IsFalse(string.IsNullOrEmpty(why));
-            var other = w.SpawnBuilding(Factions.Compact.Building(Factions.Compact.supply), w.players[1], new Vector2Int(20, 20), true);
-            Assert.IsFalse(other.CastOff(out _), "the Compact's structures don't lift");
+            StringAssert.Contains("construction", why);
+            var ids = new[] { D.supply, D.barracks, D.foundry, D.turret };
+            for (int i = 0; i < ids.Length; i++)
+            {
+                var id = ids[i];
+                var other = w.SpawnBuilding(D.Building(id), w.players[0], new Vector2Int(20, 4 + 8 * i), true);
+                Assert.IsFalse(other.CastOff(out why), id + " doesn't cast off");
+                StringAssert.Contains("can't cast off", why);
+                Assert.IsFalse(other.Adrift);
+                Assert.IsFalse(other.MoorAt(new Vector2Int(30, 30), out _), id + " can't be sent to moor either");
+            }
+            var compact = w.SpawnBuilding(Factions.Compact.Building(Factions.Compact.supply), w.players[1], new Vector2Int(30, 4), true);
+            Assert.IsFalse(compact.CastOff(out _), "the Compact's structures don't lift");
         }
 
         [Test]
         public void AHulkDiesWithoutTouchingTheGridUnderIt()
         {
             var w = NewWorld();
-            var m = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(10, 10), true);
+            var m = w.SpawnBuilding(D.Building(D.hq), w.players[0], new Vector2Int(10, 10), true);
             Assert.IsTrue(m.CastOff(out _));
             m.DriftTo(new Vector3(21f, 0, 21f));
             Step(m, 20f);
@@ -255,28 +268,19 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void AGunMastHoldsFireWhileAdrift()
+        public void AGunMastStaysPutAndKeepsFiring()
         {
+            // the Gun Mast cast off and held fire until 2 Dec 2026; now only the Mooring lifts
             var w = NewWorld();
             var mast = w.SpawnBuilding(D.Building(D.turret), w.players[0], new Vector2Int(10, 10), true);
             var foe = w.SpawnUnit(Factions.Compact.Unit("picket"), w.players[1], new Vector3(14f, 0, 11f));
             foe.HoldPosition();
-            Assert.IsTrue(mast.CastOff(out var why), why);
+            Assert.IsFalse(mast.CastOff(out _));
             w.RefreshVisionNow();
             float hp = foe.hp;
             Step(mast, 5f);
-            Assert.AreEqual(hp, foe.hp, 1e-4, "no turret fire while adrift");
-            Assert.IsTrue(w.IsValidTarget(foe, mast), "a hulk can still be shot");
-
-            Assert.IsTrue(mast.MoorAt(new Vector2Int(10, 10), out why), why);
-            Step(mast, 0.3f);
-            Assert.IsTrue(mast.Settling);
-            w.RefreshVisionNow();
-            Step(mast, MooringTuning.SettleTime * 0.5f);
-            Assert.AreEqual(hp, foe.hp, 1e-4, "still holding fire while it settles");
-            Step(mast, MooringTuning.SettleTime);
             Assert.IsTrue(mast.Working);
-            Assert.Less(foe.hp, hp, "it fires again once moored and settled");
+            Assert.Less(foe.hp, hp, "it fires");
         }
 
         // ---------- hulks stay within reach ----------
@@ -292,7 +296,7 @@ namespace RTS.Tests
         {
             var w = NewWorld();
             w.grid.SetRect(20, 20, 12, 12, 1);   // a rock plateau
-            var m = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(6, 6), true);
+            var m = w.SpawnBuilding(D.Building(D.hq), w.players[0], new Vector2Int(6, 6), true);
             Assert.IsTrue(m.CastOff(out var why), why);
             m.DriftTo(new Vector3(26f, 0, 26f));   // the middle of the rock
             Step(m, 60f);
@@ -315,7 +319,7 @@ namespace RTS.Tests
             Assert.IsTrue(w.grid.HasWayOut(new Vector2Int(24, 24), 20), "the pocket is roomy: a size check alone would pass it");
             Assert.IsFalse(w.grid.OnMainGround(new Vector2Int(24, 24)), "but it is cut off from the main ground");
             Assert.IsTrue(w.grid.OnMainGround(new Vector2Int(5, 5)));
-            var m = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(6, 6), true);
+            var m = w.SpawnBuilding(D.Building(D.hq), w.players[0], new Vector2Int(6, 6), true);
             Assert.IsTrue(m.CastOff(out var why), why);
             m.DriftTo(new Vector3(24f, 0, 24f));
             Step(m, 60f);
@@ -339,7 +343,7 @@ namespace RTS.Tests
             w.grid.SetRect(10, 10, 62, 1, 1); w.grid.SetRect(10, 71, 62, 1, 1);
             w.grid.SetRect(10, 10, 1, 62, 1); w.grid.SetRect(71, 10, 1, 62, 1);
             Assert.IsFalse(w.grid.OnMainGround(new Vector2Int(40, 40)), "the inside is cut off");
-            var m = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(95, 95), true);
+            var m = w.SpawnBuilding(D.Building(D.hq), w.players[0], new Vector2Int(95, 95), true);
             Assert.IsTrue(m.CastOff(out var why), why);
             var start = m.Center;
             Assert.IsFalse(m.DriftTo(new Vector3(40.5f, 0, 40.5f)), "nowhere it could stop near there: the order is refused");
@@ -379,7 +383,7 @@ namespace RTS.Tests
         public void ADriftingHulkIsSeenWhereItIsNow()
         {
             var w = NewWorld();
-            var m = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(5, 5), true);
+            var m = w.SpawnBuilding(D.Building(D.hq), w.players[0], new Vector2Int(5, 5), true);
             var watcher = w.SpawnUnit(Factions.Compact.Unit("picket"), w.players[1], new Vector3(30f, 0, 30f));
             watcher.HoldPosition();
             Assert.IsTrue(m.CastOff(out _));
@@ -408,8 +412,8 @@ namespace RTS.Tests
         public void AHulkAdriftIsNoObstacleToAPhasedUnit()
         {
             var w = PhaseWorld();
-            var hulk = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(16, 10), true);
-            Assert.IsTrue(hulk.CastOff(out var why), why);   // hovering over cells 16-17, 10-11, which are open again
+            var hulk = w.SpawnBuilding(D.Building(D.hq), w.players[0], new Vector2Int(16, 10), true);
+            Assert.IsTrue(hulk.CastOff(out var why), why);   // hovering over cells 16-19, 10-13, which are open again
             var purl = w.SpawnUnit(Factions.Seamkin.Unit("purl"), w.players[1], new Vector3(10.5f, 0, 10.5f));
             var to = new Vector3(16.5f, 0, 10.5f);
             Assert.IsTrue(purl.TryUseAbility(to, out why), why);
@@ -422,7 +426,7 @@ namespace RTS.Tests
         public void AHulkMooringOnAPhasedUnitsExitDoesNotTrapIt()
         {
             var w = PhaseWorld();
-            var hulk = w.SpawnBuilding(D.Building(D.supply), w.players[0], new Vector2Int(15, 10), true);
+            var hulk = w.SpawnBuilding(D.Building(D.hq), w.players[0], new Vector2Int(15, 10), true);
             var purl = w.SpawnUnit(Factions.Seamkin.Unit("purl"), w.players[1], new Vector3(10.5f, 0, 10.5f));
             var to = new Vector3(16.5f, 0, 10.5f);
             Assert.IsTrue(hulk.CastOff(out var why), why);

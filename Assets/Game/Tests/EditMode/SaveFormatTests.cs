@@ -168,7 +168,7 @@ namespace RTS.Tests
         {
             var s = Sample();
             var b = s.buildings[0];
-            b.def = "slipway";   // a Drift structure: only those can be adrift
+            b.def = "slipway";   // a Drift structure that could cast off before only the Mooring could: an older save may have it adrift
             b.adrift = true; b.x = 18.5f; b.z = 19.25f; b.driftX = 30f; b.driftZ = 31f; b.moorX = 28; b.moorY = 29; b.settle = 0f; b.gateCd = 2.5f;
             s.units[0].gateLeft = 1.5f; s.units[0].gateX = 4; s.units[0].gateY = 5; s.units[0].anchorX = 6; s.units[0].anchorY = 7;
             Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
