@@ -117,6 +117,9 @@ run_player pacing "RTS pacing test: PASS" -batchmode -nographics -rts-pacingtest
 echo "== opening doctrine (the pick holds the match, applies, survives a load)"
 run_player doctrine "RTS doctrine test: PASS" -batchmode -nographics -rts-doctrinetest
 
+echo "== faction powers (Mandate by defending, Barrage and Hush on a group, rising cost)"
+run_player powers "RTS power test: PASS" -batchmode -nographics -rts-powertest
+
 echo "== campaign and save checks"
 RUN_TIMEOUT=360 run_player campaigntest "RTS campaign test: PASS" -batchmode -nographics -rts-campaigntest
 RUN_TIMEOUT=240 run_player savetest "RTS save test: PASS" -batchmode -nographics -rts-savetest

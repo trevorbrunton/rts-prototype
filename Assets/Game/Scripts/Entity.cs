@@ -97,7 +97,12 @@ namespace RTS
             return this is Unit ? d - radius : d;
         }
 
-        public virtual void TakeDamage(float amount, Entity source)
+        public virtual void TakeDamage(float amount, Entity source) => TakeDamage(amount, source, source != null ? source.owner : null);
+
+        /// <summary>Damage from a player with no unit or structure behind it (a faction power): the kill still counts for them.</summary>
+        public void TakeDamageFrom(float amount, Player by) => TakeDamage(amount, null, by);
+
+        void TakeDamage(float amount, Entity source, Player by)
         {
             if (!alive || !Targetable) return;   // a shot already on its way, splash or a stomp can't reach into the Seam
             hp -= amount;
@@ -106,12 +111,14 @@ namespace RTS
             if (source != null) OnAttacked(source);
             if (hp <= 0f)
             {
-                if (source != null && source.owner != null)
+                if (by != null)
                 {
-                    var killer = source.owner;
+                    var killer = by;
                     killer.kills++;
                     float salvage = SalvageRules.Ore(killer.faction, paid ? SalvageValue : 0f, killer.IsEnemy(owner));
                     if (salvage > 0f) { killer.ore += salvage; killer.salvaged += salvage; }
+                    // faction power: the Compact for kills near their own structures, the Drift with salvage
+                    if (killer.IsEnemy(owner)) FactionPowers.Earn(killer, FactionPowers.KillEarn(killer.faction, World.I.NearOwnStructure(killer, Pos, FactionPowers.DefenceRadius), salvage));
                 }
                 Die();
             }

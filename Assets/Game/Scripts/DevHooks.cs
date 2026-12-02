@@ -30,6 +30,7 @@ namespace RTS
     ///   -rts-mutationtest             each weekly mutation: mutators applied, a wave scaled, a scored end; logs PASS/FAIL, quits
     ///   -rts-pacingtest               opening milestones and the decisive-moment offer (twist and claim); logs PASS/FAIL, quits
     ///   -rts-doctrinetest             the opening doctrine pick: waits, applies, survives a load; logs PASS/FAIL, quits
+    ///   -rts-powertest                faction powers: earned their way, spent at a point, costing more; logs PASS/FAIL, quits
     ///   -rts-aitest SECONDS           AI-vs-AI skirmish with a game-time limit; logs one "RTS aitest result:" line per match, then quits
     ///     -rts-ai-p0 easy|normal|hard   difficulty of the AI playing slot 0 (the usual human slot); default normal
     ///     -rts-ai-p1 easy|normal|hard   difficulty of the AI in slot 1 (the usual computer slot); default normal
@@ -88,7 +89,7 @@ namespace RTS
             if (Arg("-rts-army") != null) gm.armySize = Arg("-rts-army") == "squad" ? ArmySize.Squad : ArmySize.Full;
             if (Arg("-rts-aitest") != null) { yield return AITest(); yield break; }
             bool abilityTest = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-abilitytest") >= 0;
-            if (start == null && shots == null && quit == null && stress == null && !abilityTest && !Flag("-rts-pacingtest") && !Flag("-rts-doctrinetest") && !Flag("-rts-workertest") && !Flag("-rts-commandertest") && !Flag("-rts-mutationtest") && Arg("-rts-touch") == null && Arg("-rts-army") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null && !CampaignHooksRequested()) { Destroy(this); yield break; }
+            if (start == null && shots == null && quit == null && stress == null && !abilityTest && !Flag("-rts-powertest") && !Flag("-rts-pacingtest") && !Flag("-rts-doctrinetest") && !Flag("-rts-workertest") && !Flag("-rts-commandertest") && !Flag("-rts-mutationtest") && Arg("-rts-touch") == null && Arg("-rts-army") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null && !CampaignHooksRequested()) { Destroy(this); yield break; }
             if (Arg("-rts-touch") != null) gm.touchMode = Arg("-rts-touch") == "on";
             if (Arg("-rts-autoworkers") != null) gm.autoWorkers = Arg("-rts-autoworkers") != "off";
             var insets = Arg("-rts-safe");
@@ -102,6 +103,7 @@ namespace RTS
             if (quality != null) QualityTier.Force(quality == "low" ? Tier.Low : Tier.High);
             if (stress != null) { yield return StressTest(IntArg(stress, 100), Arg("-rts-stress-shot")); yield break; }
             if (abilityTest) { yield return AbilityTest(fast != null ? FloatArg(fast, 10f) : 10f); yield break; }
+            if (Flag("-rts-powertest")) { yield return PowerTest(); yield break; }
             if (Flag("-rts-pacingtest")) { yield return PacingTest(); yield break; }
             if (Flag("-rts-doctrinetest")) { yield return DoctrineTest(); yield break; }
             if (Flag("-rts-workertest")) { yield return WorkerTest(); yield break; }

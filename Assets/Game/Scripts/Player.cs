@@ -16,6 +16,9 @@ namespace RTS
         /// <summary>Combat units alive plus those queued; recounted with supply every frame.</summary>
         public int armyCount;
         public float gatherMultiplier = 1f;
+        /// <summary>The faction's power currency (FactionPowers) and how often its power has been used this match.</summary>
+        public float power;
+        public int powerUses;
 
         // research, indexed by UpgradeType
         public readonly int[] upgradeLevel = new int[2];

@@ -45,6 +45,14 @@ namespace RTS
             // a fallen commander's remaining wait, so a load doesn't restart it
             if (gm.commanders != null)
                 foreach (var p in w.players) if (p.id < s.players.Count) s.players[p.id].commanderRespawn = gm.commanders.RespawnLeft(p);
+            foreach (var p in w.players)
+            {
+                if (p.id >= s.players.Count) continue;
+                // a strike that hasn't landed isn't saved: its cost and its use come back
+                float power = p.power; int uses = p.powerUses;
+                for (int k = gm.PendingPowersFor(p); k > 0 && uses > 0; k--) { uses--; power += FactionPowers.Cost(uses); }
+                s.players[p.id].power = Mathf.Min(FactionPowers.Cap, power); s.players[p.id].powerUses = uses;
+            }
             // research in progress isn't saved: give its cost back in the save so loading never loses resources
             foreach (var b in w.buildings)
             {
@@ -233,6 +241,7 @@ namespace RTS
                 var p = w.players[i]; var ps = s.players[i];
                 p.ore = Mathf.Max(0f, ps.ore); p.flux = Mathf.Max(0f, ps.flux);
                 p.oreGathered = ps.oreGathered; p.fluxGathered = ps.fluxGathered;
+                p.power = Mathf.Clamp(ps.power, 0f, FactionPowers.Cap); p.powerUses = Mathf.Max(0, ps.powerUses);
                 p.unitsBuilt = ps.unitsBuilt; p.unitsLost = ps.unitsLost; p.kills = ps.kills; p.salvaged = ps.salvaged; p.oreFromDebris = Mathf.Max(0f, ps.oreFromDebris);
                 // researched upgrade levels (older saves have none); research in progress isn't saved and restarts from zero
                 if (ps.upgrades != null)

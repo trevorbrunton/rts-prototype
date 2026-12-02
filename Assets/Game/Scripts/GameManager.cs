@@ -341,6 +341,7 @@ namespace RTS
             heldActions.Clear();
             Time.timeScale = 1f;
             ClearWorld();
+            pendingPowers.Clear();
             ai = null; localAI = null; waves = null; enemy = null; mission = null; tips = null; pacing = null; workers = null; commanders = null; won = false;
             int size = Scenarios.MapSize(scenario, missionIndex);
             var world = World.Create(size, size);
@@ -620,6 +621,71 @@ namespace RTS
             pacing.FinalTwist();
         }
 
+        // ---------- faction powers (FactionPowers) ----------
+
+        struct PendingPower { public Player by; public FactionPowers.PowerDef def; public Vector3 at; public float left; }
+        readonly System.Collections.Generic.List<PendingPower> pendingPowers = new System.Collections.Generic.List<PendingPower>();
+        float fieldEarnTimer;
+
+        /// <summary>Spends a player's power currency on their faction power at a point; it lands after the power's short delay.</summary>
+        /// <summary>Strikes paid for but not landed (a save refunds them, as it does research in progress).</summary>
+        public int PendingPowersFor(Player p) { int n = 0; foreach (var pp in pendingPowers) if (pp.by == p) n++; return n; }
+
+        public bool UsePower(Player p, Vector3 at, out string why)
+        {
+            why = null;
+            if (state != GameState.Playing || World.I == null || p == null) { why = "Not now"; return false; }
+            if (!FactionPowers.TrySpend(p, out why)) return false;
+            var def = FactionPowers.For(p.faction);
+            pendingPowers.Add(new PendingPower { by = p, def = def, at = at, left = def.delay });
+            if (p == World.I.local || World.I.fog == null || !World.I.fog.enabled || World.I.fog.IsVisible(World.I.grid.WorldToCell(at)))
+                Effect.Marker(at, new Color(1f, 0.82f, 0.37f));   // the enemy's strike shows only where you can see
+            if (p == World.I.local) HUD.Message(def.name + " (" + FactionPowers.Cost(p.powerUses) + " next time)");
+            return true;
+        }
+
+        void TickPowers(float dt)
+        {
+            var w = World.I;
+            // the Seamkin's Resonance from their fields standing, once a second
+            fieldEarnTimer -= dt;
+            if (fieldEarnTimer <= 0f)
+            {
+                fieldEarnTimer = 1f;
+                foreach (var p in w.players)
+                {
+                    if (!p.HasFields) continue;
+                    int fields = 0;
+                    foreach (var b in w.buildings) if (b != null && b.alive && b.owner == p && b.complete && b.def.fieldRadius > 0f) fields++;
+                    FactionPowers.Earn(p, FactionPowers.FieldEarn(p.faction, fields, 1f));
+                }
+            }
+            for (int i = pendingPowers.Count - 1; i >= 0; i--)
+            {
+                var pp = pendingPowers[i];
+                pp.left -= dt;
+                if (pp.left > 0f) { pendingPowers[i] = pp; continue; }
+                pendingPowers.RemoveAt(i);
+                Fx.Play(FxType.Explosion, pp.at, pp.by.color, pp.def.radius, 30);
+                float r2 = pp.def.radius * pp.def.radius;
+                foreach (var u in w.units.ToArray())
+                {
+                    if (u == null || !u.alive || !u.Targetable || !pp.by.IsEnemy(u.owner)) continue;   // nothing reaches into the Seam or a gate
+                    var d = u.Pos - pp.at; d.y = 0f;
+                    if (d.sqrMagnitude > r2) continue;
+                    if (pp.def.stun > 0f) u.ApplyStun(pp.def.stun);
+                    if (pp.def.slow > 0f) u.ApplySlow(pp.def.slow, pp.def.slowFor);
+                    if (pp.def.damage > 0f) u.TakeDamageFrom(pp.def.damage, pp.by);   // the kill, salvage and power count for its owner
+                }
+                if (pp.def.damage > 0f)
+                    foreach (var b in w.buildings.ToArray())
+                    {
+                        if (b == null || !b.alive || !pp.by.IsEnemy(b.owner)) continue;
+                        if (b.EdgeDistance(pp.at) <= pp.def.radius) b.TakeDamageFrom(pp.def.damage, pp.by);
+                    }
+            }
+        }
+
         void End(bool victory, string detail)
         {
             won = victory;
@@ -699,6 +765,7 @@ namespace RTS
             localAI?.Tick(dt);
             ai?.Tick(dt);
             waves?.Tick(dt);
+            TickPowers(dt);
             tips?.Tick(dt);
             pacing?.Tick(dt);
             workers?.Tick(dt);
