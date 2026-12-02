@@ -13,6 +13,7 @@ for f in sorted(glob.glob(os.path.join(d, '*.log'))):
         elif 'RTS aitest result:' in line:
             parts = line.split('|'); h = dict(kv.findall(parts[0])); a = dict(kv.findall(parts[1])); b = dict(kv.findall(parts[2]))
             fac[h['seed']] = f"{a['faction']} vs {b['faction']} winner={h['winner']} t={h['time']} p0[mined={a['mined']} lost={a['lost']} kills={a['kills']} mix={a['mix']} {' '.join(k+'='+v for k,v in a.items() if k in ('firstAttack','attacks','retreats','defences','expansions','relocations','transits','idleArmy','keystones','researched'))}] p1[mined={b['mined']} lost={b['lost']} kills={b['kills']} salv={b.get('salvaged')} mix={b['mix']} {' '.join(k+'='+v for k,v in b.items() if k in ('firstAttack','attacks','retreats','defences','expansions','relocations','transits','idleArmy','keystones','researched'))}]"
-    for s, tl in seeds.items():
-        print(f"seed {s}: {fac.get(s, '?')}")
-        print("   " + " | ".join(tl))
+    name = os.path.basename(f)
+    for s in sorted(set(seeds) | set(fac)):
+        print(f"{name} seed {s}: {fac.get(s, '?')}")
+        print("   " + (" | ".join(seeds.get(s, [])) or "(no trace samples)"))

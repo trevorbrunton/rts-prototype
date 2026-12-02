@@ -128,7 +128,7 @@ def fun_section(matches, w):
       "0.25 or less three quarters of the way through. **Comeback**: the winner was behind by 0.2 or more at some point. "
       "**Lead changes**: times the lead (outside a 0.1 dead band) passed from one side to the other. **Army comebacks** and "
       "**army lead changes** use fighting power on the field alone (units, no workers or structures): an army comeback is a winner "
-      "whose army was behind by 0.4 or more (outgunned about 2.3 to 1) for 30 s in a row; army lead changes use a 0.25 dead band. "
+      "whose army was behind by 0.4 or more (outgunned about 2.3 to 1) in three consecutive samples (one every 10 s); army lead changes use a 0.25 dead band. "
       "First attack is the median "
       "game time of each side's first launched attack; first loss is when either side first lost a unit.")
     w("")

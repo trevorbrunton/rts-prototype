@@ -100,11 +100,11 @@ A gun on every main base gave the most comebacks, but matches ran longer and 4 o
 
 ## Reproduce
 
-The probe files in `docs/selfplay/tuning/probes-cd/` change the numbers as they were *before* this round: Picket 50 ore, turrets 10 damage. On the merged build, the `compact.picket.ore = 45` lines do nothing, and the `damage *= 1.5` lines would give 22.5 damage. To repeat a probe exactly, check out a0e8c52 (main before this round) together with these files.
+The probe files in `docs/selfplay/tuning/probes-cd/` change the numbers as they were *before* this round: Picket 50 ore, turrets 10 damage. On the merged build, the `compact.picket.ore = 45` lines do nothing, and the `damage *= 1.5` lines would give 22.5 damage. To repeat a probe exactly, build a0e8c52 (main before this round) with this round's `Defs.cs` changes undone but its tooling kept: the army comeback columns and `TRACE` need this round's `FunMeter.cs`, `DevHooks.cs`, `selfplay.sh`, `selfplay_report.py` and `selfplay_trace.py`, which a0e8c52 lacks. On a0e8c52 alone, the probes give the win rates and score columns only.
 
 ```
 FACTIONS="0:1" DIFFS="normal:normal" TRACE=10 tools/selfplay.sh cd-base 20 8
 python3 -I tools/selfplay_trace.py Logs/selfplay/cd-base 30
-NO_BUILD=1 DIFFS="normal:normal" TUNING=docs/selfplay/tuning/probes-cd/d2-turretdmg.txt tools/selfplay.sh cb-d2 20 8   # on a0e8c52
+NO_BUILD=1 DIFFS="normal:normal" TUNING=docs/selfplay/tuning/probes-cd/d2-turretdmg.txt tools/selfplay.sh cb-d2 20 8   # Picket 50 / turret 10 build, see above
 tools/selfplay.sh round-4 20 8     # the full round on the merged numbers
 ```
