@@ -16,6 +16,22 @@ namespace RTS
         /// <summary>Combat units alive plus those queued; recounted with supply every frame.</summary>
         public int armyCount;
         public float gatherMultiplier = 1f;
+        /// <summary>Keystones dedicated this match (KeystoneDef ids) and tiers being dedicated now.</summary>
+        public readonly System.Collections.Generic.List<string> keystones = new System.Collections.Generic.List<string>();
+        public readonly System.Collections.Generic.HashSet<int> keystonePending = new System.Collections.Generic.HashSet<int>();
+        // read every frame by moving units, shots and turrets: cached when keystones change (RefreshKeystones), no lookups
+        public float KeystoneGather { get; private set; } = 1f;
+        public float KeystoneDamage { get; private set; } = 1f;
+        public float KeystoneSpeed { get; private set; } = 1f;
+        public float KeystoneTurretRange { get; private set; }
+
+        public void RefreshKeystones()
+        {
+            KeystoneGather = Keystones.Has(this, KeystoneEffect.Gather) ? Keystones.GatherBonus : 1f;
+            KeystoneDamage = Keystones.Has(this, KeystoneEffect.Damage) ? Keystones.DamageBonus : 1f;
+            KeystoneSpeed = Keystones.Has(this, KeystoneEffect.Speed) ? Keystones.SpeedBonus : 1f;
+            KeystoneTurretRange = Keystones.Has(this, KeystoneEffect.TurretRange) ? Keystones.TurretRangeBonus : 0f;
+        }
 
         // research, indexed by UpgradeType
         public readonly int[] upgradeLevel = new int[2];

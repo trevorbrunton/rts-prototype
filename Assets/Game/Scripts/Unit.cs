@@ -353,7 +353,7 @@ namespace RTS
             float d = drop.EdgeDistance(Pos) - radius;
             if (d <= 0.6f)
             {
-                float amount = carry * owner.gatherMultiplier;
+                float amount = carry * owner.gatherMultiplier * owner.KeystoneGather;
                 if (carryType == ResourceType.Ore) { owner.ore += amount; owner.oreGathered += amount; }
                 else { owner.flux += amount; owner.fluxGathered += amount; }
                 carry = 0; path = null; moving = false;
