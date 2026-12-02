@@ -155,7 +155,8 @@ namespace RTS
                             btn.action = () =>
                             {
                                 var b = InputController.OwnSelectedBuildings().Find(x => System.Array.IndexOf(x.KeystoneChoices, kk) >= 0 && x.Working);
-                                if (b == null || !b.TryKeystone(kk, out var why2)) HUD.Message(kk.name + ": " + (b == null ? "select its structure" : why2));
+                                string why2 = "select its structure";
+                                if (b == null || !b.TryKeystone(kk, out why2)) HUD.Message(kk.name + ": " + why2);
                             };
                             list.Add(btn);
                         }
