@@ -197,19 +197,21 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
 
     base_screens = {}
     slot = 0 if phase in ("ai", "exploit") else None
+    # AI tweaks are screened in the shared position (as they would be accepted); exploit builds are applied last
+    seat_prefix = "seat" if phase == "ai" else "slot"
     for p in list(ok):
         diff = proposals.difficulty_of(p)
         jobs = plan.screen(phase, cfg.screen_matches, diff)
         if diff not in base_screens:
             base_screens[diff] = runner(jobs, base_tuning, cfg.perturb)
-        new = guarded(p, "screen", lambda: runner(jobs, with_base(proposals.to_tuning(p, slot)), cfg.perturb))
+        new = guarded(p, "screen", lambda: runner(jobs, with_base(proposals.to_tuning(p, slot, seat_prefix)), cfg.perturb))
         if new is None:
             ok.remove(p)
             continue
         j = judge_balance(base_screens[diff], new, target, direction) if phase == "balance" else judge_head_to_head(base_screens[diff], new)
         why = []
-        if exceptions_in(new):
-            why.append(f"exceptions in {exceptions_in(new)} matches")
+        if exceptions_in(new) > exceptions_in(base_screens[diff]):
+            why.append(f"exceptions in {exceptions_in(new)} matches (baseline {exceptions_in(base_screens[diff])})")
         if len(new) < 0.95 * plan.count(jobs):
             why.append(f"only {len(new)} of {plan.count(jobs)} matches finished")
         if why:
@@ -228,19 +230,19 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
             planned = sum(1 for m in base_full if m.d0 == m.d1 and metrics.outcome_for_faction(m, target) is not None)
             checks = [(j["gain"] > 0, "balance no better"), (j["toward_half"] > 0, f"the {target} did not move toward 50%"),
                       (j["p"] < SIGNIFICANCE, f"p = {j['p']:.3f}"), (metrics.order_kept(j["order"], base_sum.order), "difficulty order worse"),
-                      (enough_pairs(j["pairs"], planned), f"only {j['pairs']} of {planned} pairs"), (not exceptions_in(new), f"exceptions in {exceptions_in(new)} matches")]
+                      (enough_pairs(j["pairs"], planned), f"only {j['pairs']} of {planned} pairs"), (exceptions_in(new) <= exceptions_in(base_full), f"exceptions in {exceptions_in(new)} matches (baseline {exceptions_in(base_full)})")]
         else:
             diff = proposals.difficulty_of(p)
             jobs = plan.screen(phase, cfg.screen_matches * 3, diff, confirm=True)
             key = ("confirm", diff)
             if key not in base_screens:
                 base_screens[key] = runner(jobs, base_tuning, cfg.perturb)
-            new = guarded(p, "confirm", lambda: runner(jobs, with_base(proposals.to_tuning(p, 0)), cfg.perturb))
+            new = guarded(p, "confirm", lambda: runner(jobs, with_base(proposals.to_tuning(p, 0, seat_prefix)), cfg.perturb))
             if new is None:
                 continue
             j = judge_head_to_head(base_screens[key], new)
             checks = [(enough_pairs(j["pairs"], plan.count(jobs)), f"only {j['pairs']} of {plan.count(jobs)} pairs"),
-                      (not exceptions_in(new), f"exceptions in {exceptions_in(new)} matches")]
+                      (exceptions_in(new) <= exceptions_in(base_screens[key]), f"exceptions in {exceptions_in(new)} matches (baseline {exceptions_in(base_screens[key])})")]
             if phase == "exploit":
                 trusted = all(c for c, _ in checks)
                 if trusted and j["rate"] > 0.5:
@@ -257,7 +259,7 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
                     checks += [(len(full_new) >= 0.95 * plan.count(plan.full(cfg.confirm_matches)), "full check incomplete"),
                                (metrics.order_kept(s.order, base_sum.order), "difficulty order worse"),
                                (metrics.balance_loss(s.faction) <= metrics.balance_loss(base_sum.faction) + 0.01, "balance worse"),
-                               (not exceptions_in(full_new), "exceptions in the full check")]
+                               (exceptions_in(full_new) <= exceptions_in(base_full), "more exceptions in the full check than the baseline")]
         why = [reason for passed, reason in checks if not passed]
         j["passes"], j["why"] = not why, why
         confirms[p["id"]] = j
@@ -280,7 +282,7 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
                 new, run_error = [], str(e)
             s = metrics.Summary.of(new)
             best = confirms[accepted[0]["id"]]
-            better = bool(new) and not exceptions_in(new) and metrics.order_kept(s.order, base_sum.order) and \
+            better = bool(new) and exceptions_in(new) <= exceptions_in(base_full) and metrics.order_kept(s.order, base_sum.order) and \
                 metrics.balance_loss(s.faction) <= metrics.balance_loss(best.get("faction", base_sum.faction))
             combined = {"faction": s.faction, "order": s.order, "kept": better, "error": run_error,
                         "together": [p["id"] for p in accepted]}
@@ -349,15 +351,19 @@ def remeasure_exploits(cfg, runner, accepted_text, log):
         try:
             ms = runner(jobs, text, cfg.perturb)
         except RuntimeError as err:
-            log(f"  exploit {name} could not be replayed: {err}")
-            continue
+            ms, why = [], str(err)
+        else:
+            why = f"only {len(ms)} of {plan.count(jobs)} matches finished"
         if len(ms) < 0.95 * plan.count(jobs):
+            # keep the old rate (the stop criterion stays cautious) and say so in the report
+            log(f"  exploit {name} could not be replayed ({why}); keeping {e['rate']:.0%} from round {e['round']}")
+            now[name] = {**e, "stale": why}
             continue
         rate = sum(metrics.score_for(m, "p0") for m in ms) / len(ms)
-        now[name] = {**e, "rate": rate, "round": cfg.round}
+        now[name] = {**{k: v for k, v in e.items() if k != "stale"}, "rate": rate, "round": cfg.round}
         log(f"  exploit {name}: {e['rate']:.0%} -> {rate:.0%} against Normal")
     save_exploits(cfg.out_dir, now)
-    return {k: v["rate"] for k, v in now.items()}
+    return {k: (v["rate"] if "stale" not in v else f"not replayed ({v['stale']}), still {v['rate']:.0%} from round {v['round']}") for k, v in now.items()}
 
 
 def estimate(cfg, seconds_per_match=4.8, parallel=8):
@@ -412,7 +418,7 @@ def render_round(r):
           f"- Difficulty order holds (each higher difficulty wins at least 60%): **{mark[stop['order']]}**",
           f"- No exploit beats Normal more than 70%: **{mark[stop['exploits']]}**", ""]
     if r.get("remeasured"):
-        w += ["Known exploits replayed against this round's game: " + "; ".join(f"{k} {pct(v)}" for k, v in sorted(r["remeasured"].items())) + ".", ""]
+        w += ["Known exploits replayed against this round's game: " + "; ".join(f"{k} {pct(v) if isinstance(v, float) else v}" for k, v in sorted(r["remeasured"].items())) + ".", ""]
     if r.get("target"):
         w += [f"Balance tweaks are judged on the {r['target']}, the faction furthest from 50%.", ""]
     if r["proposals"]:

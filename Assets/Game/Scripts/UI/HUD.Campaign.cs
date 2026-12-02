@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using RTS.UI;
 using UnityEngine;
@@ -13,7 +14,7 @@ namespace RTS
     /// </summary>
     public partial class HUD
     {
-        public enum MenuScreen { Main, Campaign, Briefing }
+        public enum MenuScreen { Main, Campaign, Briefing, Ship, Drills, Gauntlet }
 
         /// <summary>Which menu page shows while the game is in the Menu state.</summary>
         public static MenuScreen MenuPage = MenuScreen.Main;
@@ -22,6 +23,8 @@ namespace RTS
         public static void ShowMainMenu() => MenuPage = MenuScreen.Main;
         public static void ShowCampaign() => MenuPage = MenuScreen.Campaign;
         public static void ShowBriefing(int index) { briefingIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1); MenuPage = MenuScreen.Briefing; }
+        /// <summary>The home ship between missions; its Continue goes on to <paramref name="next"/> (a mission index, or -1 for mission select).</summary>
+        public static void ShowShip(int next) { shipNext = next; shipOpenedAt = Time.unscaledTime; MenuPage = MenuScreen.Ship; }
 
         const float FooterH = 120f;
         /// <summary>Space kept between a campaign panel and the edge of the safe area when the screen is narrower than the panel.</summary>
@@ -48,6 +51,9 @@ namespace RTS
             BuildCampaignSelect();
             BuildBriefing();
             BuildDebrief();
+            BuildShip();
+            BuildDrills();
+            BuildGauntlet();
         }
 
         void RefreshCampaignScreens(GameManager gm)
@@ -57,6 +63,15 @@ namespace RTS
             bool camp = inMenu && MenuPage == MenuScreen.Campaign;
             bool brief = inMenu && MenuPage == MenuScreen.Briefing;
             bool debrief = CampaignEnded(gm);
+            bool shipPage = inMenu && MenuPage == MenuScreen.Ship;
+            bool drillsPage = inMenu && MenuPage == MenuScreen.Drills;
+            SetActive(drillsScreen, drillsPage);
+            if (drillsPage) RefreshDrills();
+            bool gauntletPage = inMenu && MenuPage == MenuScreen.Gauntlet;
+            SetActive(gauntletScreen, gauntletPage);
+            if (gauntletPage) RefreshGauntlet(gm);
+            SetActive(shipScreen, shipPage);
+            if (shipPage) RefreshShip(gm);
             SetActive(campaignScreen, camp);
             SetActive(briefingScreen, brief);
             SetActive(debriefScreen, debrief);
@@ -76,11 +91,34 @@ namespace RTS
 
         // ---------- Main menu row ----------
 
+        static string MutatorLine(MutationDef m)
+        {
+            var parts = new List<string>();
+            foreach (var x in m.mutators) parts.Add(Mutators.Name(x));
+            return string.Join(" + ", parts);
+        }
+
+        UIKit.Btn weeklyBtn;
+        MutationDef weeklyShown;
+
+        /// <summary>Names this week's mutation (again when a week turns over while the menu is open or the app sleeps).</summary>
+        void RefreshWeekly()
+        {
+            if (weeklyBtn == null) return;
+            var week = WeeklyMutations.ForDate(System.DateTime.UtcNow);
+            if (week == weeklyShown) return;
+            weeklyShown = week;
+            weeklyBtn.SetText("Weekly: " + week.name);
+            weeklyBtn.sub.text = MutatorLine(week) + "  " + Mathf.RoundToInt(WeeklyMutations.ExpectedMinutes(week)) + " min";
+        }
+
         void BuildMenuCampaignRow(Transform col, float y, float half)
         {
             var gm = GameManager.I;
+            // three across: the campaign, this week's mutation and the save slot
+            float third = (2 * half + 10 - 20) / 3f;
             var camp = UIKit.Button(col, "Campaign", "Campaign", ShowCampaign, 32);
-            camp.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(0, y));
+            camp.Rt.Place(new Vector2(0, 1), new Vector2(third, 96), new Vector2(0, y));
             camp.sub.text = CampaignDefs.CampaignTitle + ": chapters 1 to 3";
             camp.sub.fontSize = 20;
             camp.label.rectTransform.Stretch(6, 6, 4, 26);
@@ -88,9 +126,17 @@ namespace RTS
             {
                 if (!gm.ContinueSavedGame(out var msg)) { continueNote = "<color=#ff8a80>" + msg + "</color>"; ApplyContinue(); }
             }, 28);
-            continueBtn.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(half + 10, y));
+            continueBtn.Rt.Place(new Vector2(0, 1), new Vector2(third, 96), new Vector2(2 * (third + 10), y));
+            weeklyBtn = UIKit.Button(col, "Weekly", "", gm.StartWeeklyMutation, 28);
+            var weekly = weeklyBtn;
+            weekly.Rt.Place(new Vector2(0, 1), new Vector2(third, 96), new Vector2(third + 10, y));
+            RefreshWeekly();
+            weekly.sub.fontSize = 18;
+            weekly.label.rectTransform.Stretch(6, 6, 4, 26);
+            BestFit(weekly.label, 16); BestFit(weekly.sub, 12);
             continueBtn.sub.fontSize = 18;
             continueBtn.label.rectTransform.Stretch(6, 6, 4, 26);
+            BestFit(continueBtn.label, 16); BestFit(continueBtn.sub, 12); BestFit(camp.label, 16); BestFit(camp.sub, 12);
         }
 
         /// <summary>Reads the save slot only when the note was invalidated (menu opened, game saved).</summary>
@@ -116,6 +162,8 @@ namespace RTS
             string what = s.scenario == nameof(ScenarioId.Campaign) && mi >= 0
                 ? "Chapter " + CampaignDefs.Missions[mi].chapter + ": " + CampaignDefs.Missions[mi].title
                 : s.scenario == nameof(ScenarioId.Holdout) ? "Holdout" : "Skirmish";
+            if (s.scenario == nameof(ScenarioId.Campaign) && mi >= 0 && !Entitlements.CanPlay(CampaignDefs.Missions[mi]))
+                return what + ": <color=#9ad0ff>full game</color>. " + Entitlements.LockedReason(CampaignDefs.Missions[mi]);
             return what + ", " + Clock(s.elapsed) + " in" + (string.IsNullOrEmpty(s.savedAt) ? "" : ", saved " + s.savedAt);
         }
 
@@ -212,12 +260,12 @@ namespace RTS
                 for (int i = 0; i < n; i++)
                 {
                     var m = CampaignDefs.Missions[i];
-                    if (m.chapter != c.number) continue;
+                    if (m.chapter != c.number || !CampaignDefs.IsReleased(i)) continue;   // a monthly drop's missions appear on its date
                     int k = i;
                     num++;
                     missionBtns[i] = BigChoice(p, num + ". " + m.title, "", new Vector2(30, y), 1240, MissionH, () =>
                     {
-                        if (GameManager.I.Progress.IsUnlocked(k)) ShowBriefing(k);
+                        if (GameManager.I.Progress.IsUnlocked(k) && Entitlements.CanPlay(CampaignDefs.Missions[k])) ShowBriefing(k);
                     });
                     missionBtns[i].Rt.TopRow(y, MissionH);
                     BestFit(missionBtns[i].sub, 14);
@@ -233,19 +281,40 @@ namespace RTS
             BestFit(campaignNote, 15);
             var back = UIKit.Button(footer, "Back", "Back", ShowMainMenu, 28);
             back.Rt.Place(new Vector2(0, 0.5f), new Vector2(300, UIKit.MinTouch), new Vector2(20, 0));
+            // the entitlement gate's stand-in for a store: unlocks (or relocks) with no payment, and says so
+            entitlementBtn = UIKit.Button(footer, "Entitlement", "", ToggleEntitlement, 22);
+            entitlementBtn.bg.gameObject.SetActive(Entitlements.ShowTestUnlock);
+            // the right half of the footer: clear of Back (300 wide at the left) on any footer 640 or more wide (every supported screen)
+            var ert = entitlementBtn.Rt;
+            ert.anchorMin = new Vector2(0.5f, 0.5f); ert.anchorMax = new Vector2(1f, 0.5f); ert.pivot = new Vector2(1f, 0.5f);
+            ert.sizeDelta = new Vector2(-40f, UIKit.MinTouch); ert.anchoredPosition = new Vector2(-20f, 0f);
+            BestFit(entitlementBtn.label, 14);
+        }
+
+        UIKit.Btn entitlementBtn;
+
+        static void ToggleEntitlement()
+        {
+            if (Entitlements.Current == Entitlement.Full && Entitlements.Source is StubEntitlements stub) { stub.ResetToTrial(); HUD.Message("Back to the trial (test stub)."); }
+            else if (Entitlements.Source.Unlock(out var msg)) HUD.Message(msg);
         }
 
         void RefreshCampaignSelect(GameManager gm)
         {
+            bool full = Entitlements.Current == Entitlement.Full;
+            entitlementBtn.SetText(full ? "Full game (test stub): back to trial" : "Trial: unlock full game (test stub, no payment)");
+            entitlementBtn.SetOn(!full);
             var prog = gm.Progress;
             for (int i = 0; i < missionBtns.Length; i++)
             {
                 var b = missionBtns[i];
                 if (b == null) continue;
                 var m = CampaignDefs.Missions[i];
-                bool open = prog.IsUnlocked(i);
+                bool owned = Entitlements.CanPlay(m);
+                bool open = prog.IsUnlocked(i) && owned;
                 string status;
-                if (prog.IsCompleted(i))
+                if (!owned) status = "<color=#9ad0ff>Full game.</color> The trial is chapter " + Entitlements.TrialChapter + ", skirmish and holdout.";
+                else if (prog.IsCompleted(i))
                     status = "<color=#8cf5a0>Completed</color>   Best time " + Clock(prog.BestTime(i)) + (prog.HasBonus(i) ? "   <color=#ffd15e>Bonus earned</color>" : "");
                 else if (open) status = "<color=#ffd15e>Ready</color>";
                 else status = "Locked. Win \"" + CampaignDefs.Missions[i - 1].title + "\" to open it.";
@@ -282,7 +351,7 @@ namespace RTS
             BestFit(briefObjectives, 15);
             var back = UIKit.Button(footer, "Back", "Back", ShowCampaign, 28);
             back.Rt.Place(new Vector2(0, 0.5f), new Vector2(300, UIKit.MinTouch), new Vector2(20, 0));
-            var start = UIKit.Button(footer, "Start", "Start mission", () => { ShowMainMenu(); GameManager.I.StartMission(briefingIndex); }, 34);
+            var start = UIKit.Button(footer, "Start", "Start mission", () => { ShowMainMenu(); if (!GameManager.I.StartMission(briefingIndex)) ShowCampaign(); }, 34);   // refused (say, past the trial): back to the list, which says why
             start.Rt.Place(new Vector2(1, 0.5f), new Vector2(420, 90), new Vector2(-20, 0));
             start.SetOn(true);
         }
@@ -306,7 +375,7 @@ namespace RTS
 
         // ---------- Debrief ----------
 
-        Text debriefTitle, debriefMission, debriefDetail, debriefStats;
+        Text debriefTitle, debriefMission, debriefDetail, debriefStats, debriefNext;
         UIKit.Btn debriefContinue;
 
         void BuildDebrief()
@@ -323,7 +392,11 @@ namespace RTS
             debriefDetail.rectTransform.TopRow(-172, 130, 60, 60);
             BestFit(debriefDetail, 16);
             debriefStats = UIKit.Label(p, "Stats", "", 24, UIKit.TextDim, TextAnchor.UpperCenter);
-            debriefStats.rectTransform.TopRow(-316, 420, 60, 60);
+            debriefStats.rectTransform.TopRow(-316, 320, 60, 60);
+            debriefNext = UIKit.Label(p, "Next Up", "", 24, UIKit.Gold, TextAnchor.UpperCenter);
+            debriefNext.rectTransform.TopRow(-646, 104, 60, 60);
+            debriefNext.lineSpacing = 1.1f;
+            BestFit(debriefNext, 14);
             debriefStats.lineSpacing = 1.15f;
             BestFit(debriefStats, 15);
             debriefContinue = UIKit.Button(footer, "Continue", "Continue", DebriefContinue, 30);
@@ -352,10 +425,14 @@ namespace RTS
             var gm = GameManager.I;
             if (gm.mission == null) return;
             int next = gm.mission.index + 1;
-            if (!gm.won) { gm.RetryMission(); return; }
+            if (!gm.won) { if (!gm.RetryFromCheckpoint()) gm.RetryMission(); return; }
+            bool recorded = gm.Progress.IsCompleted(gm.mission.index);
             gm.QuitToMenu();
             // only brief the next mission if the win actually unlocked it on disk; otherwise back to mission select
-            if (next < CampaignDefs.Missions.Count && gm.Progress.IsUnlocked(next)) ShowBriefing(next); else ShowCampaign();
+            bool canBrief = next < CampaignDefs.ReleasedCount && gm.Progress.IsUnlocked(next) && Entitlements.CanPlay(CampaignDefs.Missions[next]);   // never a drop that isn't out, or a mission past the trial
+            // a recorded win goes home to the ship first (the homecoming tally), then on
+            if (recorded && gm.lastTally.HasValue) ShowShip(canBrief ? next : -1);
+            else if (canBrief) ShowBriefing(next); else ShowCampaign();
         }
 
         void RefreshDebrief(GameManager gm)
@@ -382,8 +459,10 @@ namespace RTS
                 sb.Append(o.bonus ? "Bonus: " : "").Append(o.text).Append("   ").Append(mark).Append('\n');
             }
             debriefStats.text = sb.ToString();
-            bool last = m.index + 1 >= CampaignDefs.Missions.Count;
-            debriefContinue.SetText(!gm.won ? "Try again" : last ? "Finish" : CampaignDefs.IsLastInChapter(m.index) ? "Next chapter" : "Next mission");
+            var next = NextUp.AfterMission(gm.Progress, m.index, gm.won, System.DateTime.UtcNow);
+            debriefNext.text = next.next + "\n<color=#9aa8b4>" + next.chapter + "   ·   " + next.weekly + "</color>";
+            bool last = m.index + 1 >= CampaignDefs.ReleasedCount;
+            debriefContinue.SetText(!gm.won ? (gm.HasCheckpoint ? "From checkpoint" : "Try again") : last ? "Finish" : CampaignDefs.IsLastInChapter(m.index) ? "Next chapter" : "Next mission");
         }
 
         // ---------- In-game: objective text and hint ----------

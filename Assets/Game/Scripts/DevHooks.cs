@@ -12,6 +12,7 @@ namespace RTS
     ///   -rts-faction1 0|1|2           pick the computer opponent's faction (default: SelfPlaySetup.DefaultOpponent)
     ///   -rts-fast N                   run the simulation N times faster (for smoke tests)
     ///   -rts-shots DIR                save screenshots of the menu and the match into DIR, then quit
+    ///   -rts-playtestlog FILE         write the playtest log to FILE (automated runs write none otherwise)
     ///   -rts-quit-after SECONDS       quit after this much real time
     ///   -rts-stress N                 big-battle benchmark with N units per side
     ///   -rts-quality high|low         force a graphics tier for this run
@@ -24,6 +25,15 @@ namespace RTS
     ///   -rts-savetest                 save, clear, load and compare a skirmish and a campaign mission, log PASS/FAIL, quit
     ///   -rts-campaignshots DIR        save screenshots of the campaign screens into DIR, then quit
     /// The campaign hooks use a temporary save folder, never the player's own saves.
+    ///   -rts-workertest               skirmish: stopped workers go back to work and spread over ore and flux; logs PASS/FAIL, quits
+    ///   -rts-autoworkers on|off       worker automation for the player (on by default)
+    ///   -rts-mutationtest             each weekly mutation: mutators applied, a wave scaled, a scored end; logs PASS/FAIL, quits
+    ///   -rts-pacingtest               opening milestones and the decisive-moment offer (twist and claim); logs PASS/FAIL, quits
+    ///   -rts-doctrinetest             the opening doctrine pick: waits, applies, survives a load; logs PASS/FAIL, quits
+    ///   -rts-powertest                faction powers: earned their way, spent at a point, costing more; logs PASS/FAIL, quits
+    ///   -rts-keystonetest             keystones: one per tier, the other closes, effects apply, a load keeps them; logs PASS/FAIL, quits
+    ///   -rts-drilltest                medal drills: each sets up, its goal ends it with a medal, no saves; logs PASS/FAIL, quits
+    ///   -rts-gauntlettest             the Gauntlet: fights, boons, twists, saving between fights, losing by leaving; logs PASS/FAIL, quits
     ///   -rts-aitest SECONDS           AI-vs-AI skirmish with a game-time limit; logs one "RTS aitest result:" line per match, then quits
     ///     -rts-ai-p0 easy|normal|hard   difficulty of the AI playing slot 0 (the usual human slot); default normal
     ///     -rts-ai-p1 easy|normal|hard   difficulty of the AI in slot 1 (the usual computer slot); default normal
@@ -32,6 +42,7 @@ namespace RTS
     ///     -rts-seed N                   seed for the AIs and Unity's random numbers; default 1
     ///     -rts-matches N                play N matches in a row, seed+i, swapping factions every other match
     ///     -rts-step S                   game seconds per frame (fixed step, for repeatable runs); default 1/30
+    ///   -rts-commandertest            squad skirmish: commanders, followers, release, Follow and respawn; logs PASS/FAIL, quits
     ///   -rts-army full|squad          army size for the matches this run starts (squad: the phone army cap)
     ///     -rts-trace S                  also log a short "RTS aitest trace:" state line every S game seconds
     ///     -rts-mirror-starts            swap the two start positions (slot 0 in the far corner); factions and slots stay put
@@ -58,16 +69,33 @@ namespace RTS
         static float FloatArg(string s, float fallback) =>
             float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : fallback;
 
+        /// <summary>Tips seen during automated runs live only in memory, so they still show for the player later.</summary>
+        sealed class MemoryTips : ITipStore
+        {
+            readonly HashSet<string> seen = new HashSet<string>();
+            public bool Seen(string key) => seen.Contains(key);
+            public void MarkSeen(string key) => seen.Add(key);
+        }
+
         IEnumerator Start()
         {
             var gm = GameManager.I;
+            // automated runs never write the tester's playtest log or use up their first-time tips
+            if (System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a.StartsWith("-rts-")))
+            {
+                PlaytestLog.Enabled = Arg("-rts-playtestlog") != null;
+                if (PlaytestLog.Enabled) PlaytestLog.PathOverride = Arg("-rts-playtestlog");
+                TipWatcher.Book = new TipBook(new MemoryTips());
+                gm.askDoctrine = Flag("-rts-doctrine");   // automated runs start without the opening pick unless they test it
+            }
             string start = Arg("-rts-start"), shots = Arg("-rts-shots"), quit = Arg("-rts-quit-after"), fast = Arg("-rts-fast"), fac = Arg("-rts-faction"), stress = Arg("-rts-stress");
             if (WriteTuningCatalog()) yield break;
             if (Arg("-rts-army") != null) gm.armySize = Arg("-rts-army") == "squad" ? ArmySize.Squad : ArmySize.Full;
             if (Arg("-rts-aitest") != null) { yield return AITest(); yield break; }
             bool abilityTest = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-abilitytest") >= 0;
-            if (start == null && shots == null && quit == null && stress == null && !abilityTest && Arg("-rts-touch") == null && Arg("-rts-army") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null && !CampaignHooksRequested()) { Destroy(this); yield break; }
+            if (start == null && shots == null && quit == null && stress == null && !abilityTest && !Flag("-rts-powertest") && !Flag("-rts-drilltest") && !Flag("-rts-gauntlettest") && !Flag("-rts-keystonetest") && !Flag("-rts-pacingtest") && !Flag("-rts-doctrinetest") && !Flag("-rts-workertest") && !Flag("-rts-commandertest") && !Flag("-rts-mutationtest") && Arg("-rts-touch") == null && Arg("-rts-army") == null && Arg("-rts-quality") == null && Arg("-rts-dpi") == null && Arg("-rts-safe") == null && !CampaignHooksRequested()) { Destroy(this); yield break; }
             if (Arg("-rts-touch") != null) gm.touchMode = Arg("-rts-touch") == "on";
+            if (Arg("-rts-autoworkers") != null) gm.autoWorkers = Arg("-rts-autoworkers") != "off";
             var insets = Arg("-rts-safe");
             if (insets != null)
             {
@@ -79,6 +107,15 @@ namespace RTS
             if (quality != null) QualityTier.Force(quality == "low" ? Tier.Low : Tier.High);
             if (stress != null) { yield return StressTest(IntArg(stress, 100), Arg("-rts-stress-shot")); yield break; }
             if (abilityTest) { yield return AbilityTest(fast != null ? FloatArg(fast, 10f) : 10f); yield break; }
+            if (Flag("-rts-powertest")) { yield return PowerTest(); yield break; }
+            if (Flag("-rts-drilltest")) { yield return DrillTest(); yield break; }
+            if (Flag("-rts-gauntlettest")) { yield return GauntletTest(); yield break; }
+            if (Flag("-rts-keystonetest")) { yield return KeystoneTest(); yield break; }
+            if (Flag("-rts-pacingtest")) { yield return PacingTest(); yield break; }
+            if (Flag("-rts-doctrinetest")) { yield return DoctrineTest(); yield break; }
+            if (Flag("-rts-workertest")) { yield return WorkerTest(); yield break; }
+            if (Flag("-rts-commandertest")) { yield return CommanderTest(); yield break; }
+            if (Flag("-rts-mutationtest")) { yield return MutationTest(); yield break; }
             if (CampaignHooksRequested()) { yield return RunCampaignHooks(); yield break; }
             if (fac != null) { gm.factionIndex = SelfPlaySetup.ClampFaction(IntArg(fac, 0)); gm.enemyFactionIndex = SelfPlaySetup.DefaultOpponent(gm.factionIndex); }
             if (Arg("-rts-faction1") != null) gm.enemyFactionIndex = SelfPlaySetup.ClampFaction(IntArg(Arg("-rts-faction1"), 1));
@@ -159,7 +196,66 @@ namespace RTS
                 yield return new WaitForSecondsRealtime(1f);
                 gm.Resume();
                 Time.timeScale = speed;
+                if (Flag("-rts-pausecheck")) yield return TacticalPauseCheck(gm, speed);
+                TypeButtonCheck();
             }
+        }
+
+        /// <summary>
+        /// Tactical pause: time holds, an order given meanwhile is kept but nothing moves, and it runs on Go;
+        /// slow motion runs at the chosen scale. Logs an error (failing verify) if any of that breaks.
+        /// </summary>
+        IEnumerator TacticalPauseCheck(GameManager gm, float speed)
+        {
+            var w = World.I;
+            Unit mover = null;
+            if (w != null) foreach (var u in w.units) if (u != null && u.alive && u.owner == w.local && !u.Anchored) { mover = u; break; }
+            if (mover == null) { Debug.Log("RTS tactical pause: no unit to check"); yield break; }
+            gm.ToggleTacticalPause();
+            if (!gm.speed.Held || Time.timeScale != 0f) Debug.LogError("RTS tactical pause: time did not hold");
+            var start = mover.transform.position;
+            var target = start + new Vector3(6f, 0f, 0f);
+            mover.MoveTo(target);
+            int ran = 0;
+            if (!gm.HoldUntilResume("Check", null, () => { ran++; return null; })) Debug.LogError("RTS tactical pause: an ability was not held for later");
+            // a later order to the caster replaces a held ability, as in running time
+            int cancelled = 0;
+            gm.HoldUntilResume("Check", new List<Unit> { mover }, () => { cancelled++; return null; });
+            gm.CancelHeldFor(new[] { mover });
+            yield return new WaitForSecondsRealtime(0.5f);
+            if (ran != 0) Debug.LogError("RTS tactical pause: a held ability ran while time was held");
+            float drift = (mover.transform.position - start).magnitude;
+            if (drift > 0.01f) Debug.LogError("RTS tactical pause: a unit moved " + drift + " while time was held");
+            if (gm.state != GameState.Playing) Debug.LogError("RTS tactical pause: left play (state " + gm.state + ")");
+            gm.ChangeSpeed(-1);
+            if (Time.timeScale != 0f) Debug.LogError("RTS tactical pause: changing speed released the hold");
+            gm.ToggleTacticalPause();
+            if (ran != 1) Debug.LogError("RTS tactical pause: the held ability ran " + ran + " times on release, not once");
+            if (cancelled != 0) Debug.LogError("RTS tactical pause: a held ability ran after its caster was given another order");
+            if (gm.HoldUntilResume("Check", null, () => null)) Debug.LogError("RTS tactical pause: an ability was held while time was running");
+            if (!Mathf.Approximately(Time.timeScale, 0.5f)) Debug.LogError("RTS tactical pause: slow motion is " + Time.timeScale + ", not 0.5");
+            yield return new WaitForSecondsRealtime(1.5f);
+            float moved = mover != null && mover.alive ? (mover.transform.position - start).magnitude : -1f;
+            if (moved >= 0f && moved < 0.05f) Debug.LogError("RTS tactical pause: the order given while paused never ran");
+            gm.ChangeSpeed(1);
+            if (!Mathf.Approximately(Time.timeScale, 1f)) Debug.LogError("RTS tactical pause: full speed is " + Time.timeScale);
+            Debug.Log("RTS tactical pause: checked (held ability ran " + ran + ", held still " + drift.ToString("0.000") + ", then moved " + moved.ToString("0.00") + ")");
+            Time.timeScale = speed;
+        }
+
+        /// <summary>The select-by-type buttons: the row lists the player's combat types and a press selects all of one.</summary>
+        void TypeButtonCheck()
+        {
+            var w = World.I;
+            if (w == null) return;
+            var defs = new List<UnitDef>();
+            foreach (var u in w.units) if (u != null && u.alive && u.owner == w.local) defs.Add(u.def);
+            var row = UnitTypeRow.Build(defs, 4);
+            if (row.Count == 0) { Debug.Log("RTS type buttons: no combat units to check"); return; }
+            InputController.I.SelectAllOfType(row[0].def);
+            int want = Mathf.Min(60, w.units.FindAll(u => u != null && u.alive && u.owner == w.local && u.def == row[0].def).Count);   // Select keeps 60 at most
+            if (w.selection.Count != want) Debug.LogError("RTS type buttons: selected " + w.selection.Count + " of " + want + " " + row[0].def.name);
+            Debug.Log("RTS type buttons: checked (" + row.Count + " types, " + want + " " + row[0].def.name + ")");
         }
 
         // ---------- AI-vs-AI ----------
@@ -382,7 +478,7 @@ namespace RTS
             foreach (var u in w.units) if (u.owner == p && u.IsWorker) workers++;
             return "difficulty=" + d.ToString().ToLowerInvariant() + " faction=" + p.faction.id + " supply=" + p.supplyUsed + " workers=" + workers +
                    " structures=" + structures + " bases=" + bases + " built=" + p.unitsBuilt + " lost=" + p.unitsLost + " kills=" + p.kills +
-                   " mined=" + (p.oreGathered + p.fluxGathered).ToString("0") + " salvaged=" + p.salvaged.ToString("0") + " debris=" + p.oreFromDebris.ToString("0") + " mix=" + Mix(p) + " researched=" + p.WeaponLevel + "/" + p.ArmorLevel + " " + ai.stats;
+                   " mined=" + (p.oreGathered + p.fluxGathered).ToString("0") + " salvaged=" + p.salvaged.ToString("0") + " debris=" + p.oreFromDebris.ToString("0") + " mix=" + Mix(p) + " researched=" + p.WeaponLevel + "/" + p.ArmorLevel + " keystones=" + (p.keystones.Count > 0 ? string.Join(",", p.keystones) : "none") + " " + ai.stats;
         }
 
         /// <summary>Units trained by type, e.g. "picket:22,rigger:30" (sorted by id so lines compare).</summary>

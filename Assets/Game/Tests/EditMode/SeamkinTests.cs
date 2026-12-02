@@ -87,6 +87,10 @@ namespace RTS.Tests
             yield return f.weapons.name; yield return f.weapons.description; yield return f.armor.name; yield return f.armor.description;
             foreach (var u in f.units.Values) { yield return u.id; yield return u.name; yield return u.description; yield return u.ability.name; yield return u.ability.description; }
             foreach (var b in f.buildings.Values) { yield return b.id; yield return b.name; yield return b.description; }
+            foreach (var k in f.keystones) { yield return k.id; yield return k.name; yield return k.description; }
+            if (f.commander != null) { yield return f.commander.name; yield return f.commander.description; yield return f.commander.ability.name; yield return f.commander.ability.description; }
+            var power = FactionPowers.For(f);
+            yield return power.currency; yield return power.name; yield return power.description;
         }
 
         [Test]

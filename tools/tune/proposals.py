@@ -216,12 +216,13 @@ def fmt(v):
     return str(int(v)) if float(v) == int(v) else format(v, "g")
 
 
-def to_tuning(p, slot=None):
-    """A proposal as -rts-tuning lines. slot: put AI changes on that seat only (head-to-head screening)."""
+def to_tuning(p, slot=None, prefix="slot"):
+    """A proposal as -rts-tuning lines. slot: put AI changes on that seat only (head-to-head screening), as
+    "seat" lines (the shared position: AI tweaks) or "slot" lines (applied last: exploit builds)."""
     lines = []
     for c in p["changes"]:
         k = c["key"]
-        if slot is not None and k.startswith("ai."):
-            k = f"slot{slot}." + k.split(".", 2)[2]
+        if slot is not None and k.startswith(("ai.", "slot0.")):
+            k = f"{prefix}{slot}." + (k.split(".", 2)[2] if k.startswith("ai.") else k.split(".", 1)[1])
         lines.append(f"{k} = {fmt(c['value'])}")
     return "\n".join(lines)

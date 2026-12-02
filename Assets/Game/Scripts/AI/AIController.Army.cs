@@ -320,7 +320,7 @@ namespace RTS
         void AddSeenEnemies(ArmyTally t, Vector3 c, float radius)
         {
             foreach (var e in seenUnits) if (!e.IsWorker && Unit.Dist2D(e.Pos, c) < radius) t.Add(e.def, e.hp);
-            foreach (var b in seenBuildings) if (b.def.IsTurret && b.complete && Unit.Dist2D(b.Center, c) < radius) t.AddTurret(b.def, b.hp, b.owner.faction.turretRangeBonus);
+            foreach (var b in seenBuildings) if (b.def.IsTurret && b.complete && Unit.Dist2D(b.Center, c) < radius) t.AddTurret(b.def, b.hp, b.Range - b.def.range);   // the faction's reach plus a fortress keystone
         }
 
         // ---------- Raids ----------

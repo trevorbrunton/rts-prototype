@@ -47,7 +47,7 @@ namespace RTS
         public bool ChapterComplete(int chapter)
         {
             bool any = false;
-            for (int i = 0; i < CampaignDefs.Missions.Count; i++)
+            for (int i = 0, n = CampaignDefs.ReleasedCount; i < n; i++)   // a drop's missions count once they are out
             {
                 if (CampaignDefs.Missions[i].chapter != chapter) continue;
                 any = true;
@@ -60,7 +60,7 @@ namespace RTS
         {
             get
             {
-                for (int i = 0; i < CampaignDefs.Missions.Count; i++) if (!IsCompleted(i)) return false;
+                for (int i = 0, n = CampaignDefs.ReleasedCount; i < n; i++) if (!IsCompleted(i)) return false;
                 return true;
             }
         }

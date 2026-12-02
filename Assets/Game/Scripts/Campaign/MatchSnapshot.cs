@@ -29,6 +29,10 @@ namespace RTS
                 factionIndex = gm.scenario == ScenarioId.Campaign ? FactionIndex(w.local?.faction, gm.factionIndex) : gm.factionIndex,
                 enemyFactionIndex = gm.scenario == ScenarioId.Campaign ? FactionIndex(gm.enemy?.faction, gm.enemyFactionIndex) : gm.enemyFactionIndex,
                 difficulty = (int)gm.difficulty,
+                crewStructure = gm.crewStructure,
+                shipHealth = gm.shipPerks.health, shipSight = gm.shipPerks.sight, shipGather = gm.shipPerks.gather,
+                doctrine = gm.doctrine.ToString(),
+                mutation = gm.mutation != null ? gm.mutation.id : null, mutationWeek = gm.mutation != null ? gm.mutationWeek : null,
                 armySize = (int)gm.armySize,
                 fog = gm.fogEnabled,
                 elapsed = w.elapsed,
@@ -38,6 +42,22 @@ namespace RTS
             // the computer's last base move (Moorings), so a load doesn't let it move again at once
             foreach (var ai in new[] { gm.ai, gm.localAI })
                 if (ai != null && ai.Owner != null && ai.Owner.id < s.players.Count) s.players[ai.Owner.id].lastRelocation = ai.LastRelocation;
+            // a fallen commander's remaining wait, so a load doesn't restart it
+            if (gm.commanders != null)
+                foreach (var p in w.players) if (p.id < s.players.Count) s.players[p.id].commanderRespawn = gm.commanders.RespawnLeft(p);
+            foreach (var p in w.players)
+            {
+                if (p.id >= s.players.Count) continue;
+                // a strike that hasn't landed isn't saved: its cost and its use come back
+                float power = p.power; int uses = p.powerUses;
+                for (int k = gm.PendingPowersFor(p); k > 0 && uses > 0; k--) { uses--; power += FactionPowers.Cost(uses); }
+                s.players[p.id].power = Mathf.Min(FactionPowers.Cap, power); s.players[p.id].powerUses = uses;
+            }
+            foreach (var p in w.players) if (p.id < s.players.Count) s.players[p.id].keystones = new List<string>(p.keystones);
+            // a keystone being dedicated isn't saved either: its cost comes back
+            foreach (var b in w.buildings)
+                if (b != null && b.alive && b.keystone != null && b.owner != null && b.owner.id < s.players.Count)
+                { s.players[b.owner.id].ore += b.keystone.ore; s.players[b.owner.id].flux += b.keystone.flux; }
             // research in progress isn't saved: give its cost back in the save so loading never loses resources
             foreach (var b in w.buildings)
             {
@@ -58,7 +78,9 @@ namespace RTS
                     wave = gm.waves != null && gm.waves.IsWaveUnit(u),
                     phaseLeft = u.PhaseTimeLeft, phaseX = u.PhaseTarget.x, phaseZ = u.PhaseTarget.z, abilityCd = u.AbilityCooldownLeft,
                     hasPhaseFrom = u.Phased, phaseFromX = u.Phased ? u.PhaseOrigin.x : 0f, phaseFromZ = u.Phased ? u.PhaseOrigin.z : 0f,
+                    shipBoosted = u.shipBoosted,
                     paid = u.paid, anchored = u.Anchored, heldBeforeAnchor = u.HeldBeforeAnchor,
+                    follows = u.followsCommander,
                 };
                 if (u.order == OrderType.Attack)
                 {
@@ -159,15 +181,22 @@ namespace RTS
             {
                 if (us.owner < 0 || us.owner >= w.players.Count) { skipped++; continue; }
                 var owner = w.players[us.owner];
-                if (!owner.faction.units.TryGetValue(us.def, out var def)) { skipped++; continue; }
+                var def = owner.faction.FindUnit(us.def);   // the trainable roster, or the side's commander
+                if (def == null) { skipped++; continue; }
                 var pos = new Vector3(Mathf.Clamp(us.x, 0.5f, w.width - 0.5f), 0f, Mathf.Clamp(us.z, 0.5f, w.height - 0.5f));
                 var u = w.SpawnUnit(def, owner, pos);
+                if (us.shipBoosted && s.shipHealth > 0f)
+                {
+                    // the ship's perks, as the mission started with them, before the saved health is put back
+                    u.maxHp *= s.shipHealth; u.vision *= Mathf.Max(1f, s.shipSight); u.shipBoosted = true;
+                }
                 u.transform.rotation = Quaternion.Euler(0f, us.rotY, 0f);
                 u.paid = us.paid;
                 u.hp = Mathf.Clamp(us.hp, 1f, u.maxHp);
                 u.carry = Mathf.Max(0, us.carry);
                 u.carryType = us.carryType == 1 ? ResourceType.Flux : ResourceType.Ore;
                 u.lastGatherType = us.gatherType == 1 ? ResourceType.Flux : ResourceType.Ore;
+                u.followsCommander = us.follows;
                 restored.Add((u, us));
             }
 
@@ -217,10 +246,19 @@ namespace RTS
                 var p = w.players[i]; var ps = s.players[i];
                 p.ore = Mathf.Max(0f, ps.ore); p.flux = Mathf.Max(0f, ps.flux);
                 p.oreGathered = ps.oreGathered; p.fluxGathered = ps.fluxGathered;
+                p.power = Mathf.Clamp(ps.power, 0f, FactionPowers.Cap); p.powerUses = Mathf.Max(0, ps.powerUses);
                 p.unitsBuilt = ps.unitsBuilt; p.unitsLost = ps.unitsLost; p.kills = ps.kills; p.salvaged = ps.salvaged; p.oreFromDebris = Mathf.Max(0f, ps.oreFromDebris);
                 // researched upgrade levels (older saves have none); research in progress isn't saved and restarts from zero
                 if (ps.upgrades != null)
                     for (int u = 0; u < p.upgradeLevel.Length && u < ps.upgrades.Length; u++) p.upgradeLevel[u] = Mathf.Max(0, ps.upgrades[u]);
+                p.keystones.Clear(); p.keystonePending.Clear();
+                if (ps.keystones != null)
+                    foreach (var id in ps.keystones)
+                    {
+                        var k = System.Array.Find(p.faction.keystones, x => x.id == id);   // an id this build doesn't know is skipped
+                        if (k != null && Keystones.ChosenAt(p, k.tier) == null) p.keystones.Add(id);   // one per tier, whatever the file says
+                    }
+                p.RefreshKeystones();
             }
 
             w.elapsed = s.elapsed;

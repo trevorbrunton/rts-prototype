@@ -23,6 +23,7 @@ namespace RTS.UI
             foreach (var (f, c) in owners)
             {
                 foreach (var u in f.units.Values) For(u, c);
+                if (f.commander != null) For(f.commander, c);
                 foreach (var b in f.buildings.Values) For(b, c);
             }
         }

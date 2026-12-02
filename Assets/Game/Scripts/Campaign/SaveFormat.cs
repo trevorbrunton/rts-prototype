@@ -9,7 +9,14 @@ namespace RTS
 {
     [Serializable] public class PlayerSave { public float ore, flux, oreGathered, fluxGathered, salvaged, oreFromDebris; public int unitsBuilt, unitsLost, kills; public int[] upgrades;
         /// <summary>Game time this player's computer opponent last moved its base (Moorings; -999: never). Version 5.</summary>
-        public float lastRelocation = -999f; }
+        public float lastRelocation = -999f;
+        /// <summary>The faction power currency and uses this match (missing in older saves: none).</summary>
+        public float power;
+        public int powerUses;
+        /// <summary>Keystones dedicated (KeystoneDef ids). One being dedicated isn't saved: its cost is refunded in the save.</summary>
+        public List<string> keystones = new List<string>();
+        /// <summary>Squad games: seconds until this player's fallen commander returns (0: not waiting). Missing in older saves.</summary>
+        public float commanderRespawn; }
 
     [Serializable]
     public class UnitSave
@@ -24,6 +31,10 @@ namespace RTS
         public int nodeX = -1, nodeY = -1;     // gather node cell
         public int buildX = -1, buildY = -1;   // structure being built
         public bool wave;                       // part of a raider wave
+        /// <summary>Started the mission with the ship's health and sight perks.</summary>
+        public bool shipBoosted;
+        /// <summary>Squad games: follows its side's commander. Missing in older saves (false).</summary>
+        public bool follows;
         /// <summary>Seconds left in the Seam (0: not phased) and where the unit re-emerges. Version 4.</summary>
         public float phaseLeft, phaseX, phaseZ;
         /// <summary>Where a phased unit went into the Seam, the far end of its way back to open ground. Version 4; saves
@@ -87,6 +98,14 @@ namespace RTS
         /// <summary>The computer opponent's faction (index into Factions.All). Version 4; older saves get the other of the first two.</summary>
         public int enemyFactionIndex = 1;
         public bool fog = true;
+        /// <summary>The ship perks the campaign mission started with (0: none saved, older saves).</summary>
+        public float shipHealth, shipSight, shipGather;
+        /// <summary>Mbeki's bond perk on structures for this mission (0: none saved).</summary>
+        public float crewStructure;
+        /// <summary>The weekly mutation (MutationDef id) and its week, for a holdout played as one. Missing: a plain holdout.</summary>
+        public string mutation, mutationWeek;
+        /// <summary>The opening doctrine card (Doctrine name). Missing or unknown: none.</summary>
+        public string doctrine;
         /// <summary>ArmySize (0 Full, 1 Squad: the phone army cap). Saves without it load as Full.</summary>
         public int armySize;
         public float elapsed;
@@ -377,6 +396,100 @@ namespace RTS
         {
             RecoverTemporary(path, isComplete);
             return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+
+        public static string ShipPath => Path.Combine(Dir, "ship.json");
+
+        static bool IsCompleteShip(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            ShipLog.FromJson(text, out var error);
+            return error == null;
+        }
+
+        /// <summary>Set when the ship log on disk couldn't be read: nothing is written over it until a load succeeds.</summary>
+        public static bool ShipUnwritable { get; private set; }
+        /// <summary>One line for the player when the ship log couldn't be read or written (null otherwise).</summary>
+        public static string ShipNotice { get; private set; }
+
+        /// <summary>
+        /// The ship log; fresh when there is none. If the file can't be read (locked, damaged, a newer version) a copy is
+        /// kept beside it (ship.bad-&lt;time&gt;.json), a fresh log is used for now, and the file on disk is never written
+        /// over this session, so nothing real is lost.
+        /// </summary>
+        public static ShipLog LoadShip(out string error)
+        {
+            error = null;
+            ShipUnwritable = false; ShipNotice = null;
+            string text;
+            try { text = ReadRecovering(ShipPath, IsCompleteShip); }
+            catch (Exception e) { error = e.Message; KeepBadShip(); return new ShipLog(); }
+            var log = ShipLog.FromJson(text, out error);
+            if (log != null) return log;
+            KeepBadShip();
+            return new ShipLog();
+        }
+
+        static void KeepBadShip()
+        {
+            ShipUnwritable = true;
+            ShipNotice = "The ship log couldn't be read, so this session's ship progress won't be saved. Your file is kept as it was.";
+            try
+            {
+                if (File.Exists(ShipPath))
+                    File.Copy(ShipPath, Path.Combine(Dir, "ship.bad-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + ".json"), false);
+            }
+            catch (Exception e) { Debug.LogWarning("RTS: could not keep the unreadable ship log: " + e.Message); }
+        }
+
+        public static bool SaveShip(ShipLog log, out string error)
+        {
+            if (ShipUnwritable) { error = "the ship log on disk couldn't be read, so it isn't written over"; return false; }
+            bool ok = WriteAtomically(ShipPath, ShipLog.ToJson(log), out error);
+            ShipNotice = ok ? null : "The ship log couldn't be saved (" + error + ").";
+            return ok;
+        }
+
+        public static string GauntletPath => Path.Combine(Dir, "gauntlet.json");
+
+        static bool IsCompleteGauntlet(string text) => Gauntlet.FromJson(text, out _) != null;
+
+        /// <summary>
+        /// The Gauntlet run on disk, or null when there is none. An unreadable file is copied aside
+        /// (gauntlet.bad-&lt;time&gt;.json) and treated as no run, so a new one can start.
+        /// </summary>
+        /// <summary>Set when the run on disk couldn't be opened at all: it isn't written over this session.</summary>
+        public static bool GauntletUnwritable { get; private set; }
+
+        public static GauntletRun LoadGauntlet(out string error)
+        {
+            error = null;
+            GauntletUnwritable = false;
+            string text;
+            try { text = ReadRecovering(GauntletPath, IsCompleteGauntlet); }
+            catch (Exception e) { error = e.Message; GauntletUnwritable = true; return null; }
+            if (text == null) return null;
+            var run = Gauntlet.FromJson(text, out error);
+            if (run != null) return run;
+            try
+            {
+                File.Move(GauntletPath, Path.Combine(Dir, "gauntlet.bad-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + ".json"));
+            }
+            catch (Exception e) { Debug.LogWarning("RTS: could not set the unreadable Gauntlet run aside: " + e.Message); }
+            return null;
+        }
+
+        public static bool SaveGauntlet(GauntletRun run, out string error)
+        {
+            if (GauntletUnwritable) { error = "the run on disk couldn't be opened, so it isn't written over"; return false; }
+            return WriteAtomically(GauntletPath, Gauntlet.ToJson(run), out error);
+        }
+
+        public static void DeleteGauntlet()
+        {
+            if (GauntletUnwritable) return;
+            try { if (File.Exists(GauntletPath)) File.Delete(GauntletPath); }
+            catch (Exception e) { Debug.LogWarning("RTS: could not remove the Gauntlet run: " + e.Message); }
         }
 
         public static bool WriteSave(SaveGame s, out string error)

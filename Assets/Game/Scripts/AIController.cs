@@ -64,6 +64,8 @@ namespace RTS
     {
         readonly World w;
         readonly Player me;
+        /// <summary>The opponent, for its keystones (a fortress keystone reaches further than its faction trait).</summary>
+        readonly Player foePlayer;
         readonly FactionDef f;
         public readonly AIProfile profile;
         /// <summary>The rival commander making the utility choices (Rivals); null: the classic rules.</summary>
@@ -76,7 +78,7 @@ namespace RTS
         public readonly EnemyIntel intel = new EnemyIntel();
         public readonly AIStats stats = new AIStats();
         public Player Owner => me;
-        readonly System.Random rng;
+        readonly System.Random rng, keystoneRng;
         float timer = 1f, sinceThink, now;
 
         // refreshed every think
@@ -119,6 +121,7 @@ namespace RTS
             this.w = w; this.me = me;
             f = me.faction;
             foeTurretBonus = foe != null ? foe.faction.turretRangeBonus : 0f;
+            foePlayer = foe;
             this.profile = profile;
             rival = profile.rival;
             if (rival != null) stats.rival = rival.id;
@@ -127,6 +130,7 @@ namespace RTS
             noiseRng = new System.Random(seed * 131 + me.id * 17 + 5);
             me.gatherMultiplier = profile.gatherMultiplier;
             rng = new System.Random(seed * 31 + me.id * 7919 + 17);
+            keystoneRng = new System.Random(seed * 53 + me.id * 4099 + 29);   // its own stream, so other random choices are as before
             plans = new ArmyPlanMachine(profile.firstAttackTime);
             attackSupply = profile.firstAttackSupply;
             nextRaid = profile.harassTime;
@@ -155,11 +159,26 @@ namespace RTS
             Think(step);
         }
 
+        readonly System.Collections.Generic.List<Vector3> powerTargets = new System.Collections.Generic.List<Vector3>();
+
+        /// <summary>The faction power: on the densest group of four or more enemy units it can see, when it can afford it.</summary>
+        void UsePowerIfWorthIt()
+        {
+            if (GameManager.I == null || me.power < FactionPowers.Cost(me.powerUses)) return;
+            powerTargets.Clear();
+            foreach (var u in w.units)
+                if (u != null && u.alive && !u.IsWorker && me.IsEnemy(u.owner) && w.CanSee(me, u)) powerTargets.Add(u.Pos);
+            // Easy waits for a big group, Normal and Hard strike at four or more
+            int least = profile.abilityChance < 0.5f ? 6 : 4;
+            if (FactionPowers.BestCluster(powerTargets, FactionPowers.For(f).radius, least, out var at)) GameManager.I.UsePower(me, at, out _);
+        }
+
         void Think(float step)
         {
             now = w.elapsed;
             vision = w.VisionOf(me);
             Collect();
+            UsePowerIfWorthIt();
             Scan();
             ManageFoundations();
             if (completeBases == 0)
@@ -266,7 +285,7 @@ namespace RTS
             enemyArmy.Clear();
             intel.TallyArmy(enemyArmy);
             enemyDefences.Clear();
-            intel.TallyDefences(enemyDefences, foeTurretBonus);
+            intel.TallyDefences(enemyDefences, foeTurretBonus + (foePlayer != null ? foePlayer.KeystoneTurretRange : 0f));
             for (int i = 0; i < sites.Count; i++)
                 if (vision.IsVisible(sites[i]))
                 {

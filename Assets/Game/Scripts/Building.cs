@@ -29,7 +29,7 @@ namespace RTS
         public int Size => def.size;
         /// <summary>Middle of the footprint; while adrift (Moorings), wherever the hulk is.</summary>
         public Vector3 Center => adrift ? new Vector3(transform.position.x, 0f, transform.position.z) : new Vector3(cell.x + def.size * 0.5f, 0f, cell.y + def.size * 0.5f);
-        public float Range => def.range + (owner != null ? owner.faction.turretRangeBonus : 0f);
+        public float Range => def.range + (owner != null ? owner.faction.turretRangeBonus + owner.KeystoneTurretRange : 0f);
         public bool Producing => queue.Count > 0;
         public float ProductionFraction => queue.Count > 0 ? Mathf.Clamp01(prodTimer / queue[0].buildTime) : 0f;
 
@@ -221,10 +221,11 @@ namespace RTS
 
             if (queue.Count > 0)
             {
-                prodTimer += dt;
+                prodTimer += dt * (owner != null ? owner.trainSpeed : 1f);
                 if (prodTimer >= queue[0].buildTime) SpawnFromQueue();
             }
             TickResearch(dt);
+            TickKeystone(dt);
 
             if (def.IsTurret) UpdateTurret(dt);
             motion.Tick(false, target != null && World.I.IsValidTarget(this, target) ? target.Pos : (Vector3?)null, dt);
@@ -254,10 +255,14 @@ namespace RTS
             if (owner == World.I.local) Audio.Sting(Alert.UnitReady);
             if (u.IsWorker)
             {
-                var node = rallyNode != null && !rallyNode.depleted ? rallyNode : (!hasRally ? World.I.FindNearestResource(Center, ResourceType.Ore, 14f) : null);
+                var auto = GameManager.I != null && owner == World.I.local && owner.isHuman ? GameManager.I.workers : null;   // the player's: spread over the nodes
+                var node = rallyNode != null && !rallyNode.depleted ? rallyNode
+                         : hasRally ? null
+                         : auto != null ? auto.PickFor(owner, Center) : World.I.FindNearestResource(Center, ResourceType.Ore, 14f);
                 if (node != null) u.Gather(node);
                 else if (hasRally) u.MoveTo(rallyPoint);
             }
+            else if (GameManager.I != null && GameManager.I.commanders != null && owner == World.I.local && !hasRally) u.followsCommander = true;   // squad games: joins the commander
             else if (hasRally) u.MoveTo(rallyPoint);
         }
 
@@ -289,6 +294,7 @@ namespace RTS
             if (!alive) return;
             if (!adrift) World.I.grid.SetRect(cell.x, cell.y, def.size, def.size, 0);   // a hulk holds no cells
             AbortResearch();
+            AbortKeystone();
             base.Die();
         }
     }

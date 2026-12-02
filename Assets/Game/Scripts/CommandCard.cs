@@ -61,11 +61,16 @@ namespace RTS
             if (units.Count > 0)
             {
                 list.Add(new CommandButton { label = "Attack", sub = "attack-move", key = KeyCode.A, tooltip = "Move and fight anything on the way", active = input.mode == InputController.Mode.AttackTarget, action = input.BeginAttackTarget });
-                list.Add(new CommandButton { label = "Stop", sub = "", key = KeyCode.S, tooltip = "Stop all orders", action = () => { foreach (var u in InputController.OwnSelectedUnits()) u.Stop(); } });
+                list.Add(new CommandButton { label = "Stop", sub = "", key = KeyCode.S, tooltip = "Stop all orders", action = () => { var sel = InputController.OwnSelectedUnits(); GameManager.I?.CancelHeldFor(sel); foreach (var u in sel) { u.Stop(); if (u.IsWorker) u.parkedByPlayer = true; } } });
                 // workers-only selections trade Hold for their ability so the build menu still fits on the card
                 bool allWorkers = units.TrueForAll(u => u.IsWorker);
                 if (!allWorkers)
-                    list.Add(new CommandButton { label = "Hold", sub = "position", key = KeyCode.H, tooltip = "Stay here and fire at enemies in range", action = () => { foreach (var u in InputController.OwnSelectedUnits()) u.HoldPosition(); } });
+                    list.Add(new CommandButton { label = "Hold", sub = "position", key = KeyCode.H, tooltip = "Stay here and fire at enemies in range", action = () => { var sel = InputController.OwnSelectedUnits(); GameManager.I?.CancelHeldFor(sel); foreach (var u in sel) { u.followsCommander = false; u.HoldPosition(); } } });
+
+                // squad games: units the player sent elsewhere can rejoin the commander
+                var cmd = GameManager.I != null && GameManager.I.commanders != null ? GameManager.I.commanders.For(me) : null;
+                if (cmd != null && units.Exists(u => !u.IsWorker && !u.def.isCommander && !u.followsCommander))
+                    list.Add(new CommandButton { label = "Follow", sub = "commander", key = ParseKey(CommanderRules.FollowHotkey), tooltip = "Rejoin " + cmd.def.name + "'s squad: keep close and fight what comes near", action = FollowCommander });
 
                 // one button per ability in the selection; worker abilities only when just workers are selected
                 var seen = new List<AbilityDef>();
@@ -116,7 +121,7 @@ namespace RTS
                     if (first.Adrift)
                         list.Add(new CommandButton { label = "Moor", sub = "pick ground", key = ParseKey(MooringTuning.MoorHotkey), tooltip = "Choose open ground to moor on. It settles for " + MooringTuning.SettleTime + "s before it works again. Right-click moves it.", active = input.mode == InputController.Mode.Placing && input.mooring == first, action = () => input.BeginMooring(first) });
                     else
-                        list.Add(new CommandButton { label = "Cast Off", sub = first.Settling ? "settling" : "lift off", key = ParseKey(MooringTuning.CastOffHotkey), tooltip = "Lift off and drift: no training, supply, cargo or fire until it moors again. Queues pause.", action = CastOffSelected });
+                        list.Add(new CommandButton { label = "Cast Off", sub = first.Settling ? "settling" : "unmoor", key = ParseKey(MooringTuning.CastOffHotkey), tooltip = "Cast off and drift: no training, supply, cargo or fire until it moors again. Queues pause.", action = CastOffSelected });
                 }
                 foreach (var tid in first.def.trains)
                 {
@@ -133,11 +138,44 @@ namespace RTS
                     if (buildings.Exists(b => b.Researching))
                         list.Add(new CommandButton { label = "Stop research", sub = "full refund", key = ParseKey(AbilityTuning.StopResearchHotkey), tooltip = "Cancel the research in progress", action = () => { var b = InputController.OwnSelectedBuildings().Find(x => x.Researching); b?.CancelResearch(); } });
                 }
+                // keystones (one of two per tier, a match): offered until one is chosen, shown while it is being dedicated
+                var choices = first.KeystoneChoices;
+                if (choices.Length > 0 && Keystones.ChosenAt(me, choices[0].tier) == null)
+                {
+                    var dedicating = buildings.Find(b => b.keystone != null && b.def.id == first.def.id);
+                    if (dedicating != null)
+                        list.Add(new CommandButton { label = dedicating.keystone.name, sub = Mathf.FloorToInt(100f * dedicating.keystoneTimer / dedicating.keystone.time) + "%", tooltip = dedicating.keystone.description, enabled = false, disabledReason = "Being dedicated" });
+                    else
+                        foreach (var k in choices)
+                        {
+                            var kk = k;
+                            var btn = new CommandButton { label = k.name, sub = "keystone " + Cost(k.ore, k.flux), key = ParseKey(k.hotkey), tooltip = k.description + " Choosing it closes the other tier " + k.tier + " keystone this match." };
+                            if (!first.Working) { btn.enabled = false; btn.disabledReason = first.complete ? "Not while adrift or settling" : "Still under construction"; }
+                            else if (!Keystones.CanChoose(me, k, out var kwhy)) { btn.enabled = false; btn.disabledReason = kwhy; }
+                            btn.action = () =>
+                            {
+                                var b = InputController.OwnSelectedBuildings().Find(x => System.Array.IndexOf(x.KeystoneChoices, kk) >= 0 && x.Working);
+                                string why2 = "select its structure";
+                                if (b == null || !b.TryKeystone(kk, out why2)) HUD.Message(kk.name + ": " + why2);
+                            };
+                            list.Add(btn);
+                        }
+                }
                 bool anyQueue = buildings.Exists(b => b.queue.Count > 0);
                 if (anyQueue)
                     list.Add(new CommandButton { label = "Cancel", sub = "last in queue", key = KeyCode.C, tooltip = "Cancel the last unit in the queue", action = () => { var b = InputController.OwnSelectedBuildings().Find(x => x.queue.Count > 0); b?.CancelLast(); } });
             }
             return list;
+        }
+
+        static void FollowCommander()
+        {
+            foreach (var u in InputController.OwnSelectedUnits())
+            {
+                if (u.IsWorker || u.def.isCommander) continue;
+                u.followsCommander = true;
+                u.Stop();   // free: the squad sends it to a slot on its next step
+            }
         }
 
         // per-ability text, key and click action, built once: the card is rebuilt every frame
@@ -151,7 +189,19 @@ namespace RTS
             if (a.NeedsTarget) action = () => InputController.I.BeginAbilityTarget(a);
             else action = () =>
             {
-                var r = AbilityOrders.UseInstant(InputController.OwnSelectedUnits(), a);
+                var casters = new List<Unit>(InputController.OwnSelectedUnits());
+                // while time is held (tactical pause) it waits, and pays, until time resumes
+                if (GameManager.I != null && GameManager.I.speed.Held &&
+                    !casters.Exists(u => AbilityOrders.IsCaster(u, a) && u.CanUseAbility(out _)))
+                {
+                    // nothing could use it now either: say so at once instead of when time resumes
+                    string why = null;
+                    foreach (var u in casters) if (AbilityOrders.IsCaster(u, a) && !u.CanUseAbility(out var held)) { why = held; break; }
+                    HUD.Message(a.name + ": " + (why ?? AbilityOrders.NoCaster));
+                    return;
+                }
+                if (GameManager.I != null && GameManager.I.HoldUntilResume(a.name, casters, () => AbilityOrders.UseInstant(casters.FindAll(u => u != null && u.alive), a))) return;
+                var r = AbilityOrders.UseInstant(casters, a);
                 if (r != null) HUD.Message(a.name + ": " + r);
             };
             c = (tooltip, ParseKey(a.hotkey), action);
@@ -240,7 +290,7 @@ namespace RTS
                     float d = Unit.Dist2D(u.Pos, b.Center);
                     if (d < bestD) { bestD = d; best = b; }
                 }
-                if (best != null) { u.Transit(best); sent++; }
+                if (best != null) { u.followsCommander = false; u.Transit(best); sent++; }
             }
             if (sent == 0) HUD.Message("Needs two finished Gate Anchors");
         }

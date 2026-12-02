@@ -182,6 +182,7 @@ class ProposalsTest(unittest.TestCase):
         ok, rejected = proposals.validate(raw, self.cat, "ai")
         self.assertEqual(rejected, [])
         self.assertEqual(proposals.to_tuning(ok[0], slot=0), "slot0.attackPowerRatio = 1.1\nslot0.harass = 1")
+        self.assertEqual(proposals.to_tuning(ok[0], slot=0, prefix="seat"), "seat0.attackPowerRatio = 1.1\nseat0.harass = 1")
         self.assertEqual(proposals.to_tuning(ok[0]), "ai.normal.attackPowerRatio = 1.1\nai.normal.harass = 1")
 
     def test_exploit_phase_allows_wild_values_but_only_on_the_exploit_slot(self):
@@ -353,11 +354,14 @@ class LoopTest(unittest.TestCase):
 
     def h2h_runner(self, slot0_wins=0.8, key="slot0.", order_normal_easy=1.0, exceptions_for=None):
         """A fake game for head-to-head rounds: slot 0 wins slot0_wins of its matches when its tuning contains key."""
+        self.tunings = []
+
         def run(jobs, tuning_text, perturb):
             self.runs += 1
+            self.tunings.append(tuning_text)
             out = []
             # only a slot-0 line favours slot 0; the same change for everyone leaves the fake game as it was
-            tweaked = bool(tuning_text) and any(l.startswith("slot0.") and key in l for l in tuning_text.splitlines())
+            tweaked = bool(tuning_text) and any(l.startswith(("slot0.", "seat0.")) and key in l for l in tuning_text.splitlines())
             names = ["compact", "drift", "seamkin"]
             for j in jobs:
                 for i in range(j.count):
@@ -430,6 +434,7 @@ class LoopTest(unittest.TestCase):
             res = loop.run_round(cfg, FakeProvider(reply), self.h2h_runner(0.8, "attackPowerRatio", order_normal_easy=0.55), CATALOG, log=lambda *_: None)
             self.assertEqual([p["id"] for p in res["accepted"]], ["sharper"], res["confirms"])
             self.assertIn("ai.normal.attackPowerRatio = 1.1", read(os.path.join(d, "accepted.tuning")))
+        self.assertTrue(any("seat0.attackPowerRatio" in (t or "") for t in self.tunings), "AI tweaks are screened in the shared position")
 
     def test_a_tweak_that_throws_exceptions_is_not_accepted(self):
         self.runs = 0

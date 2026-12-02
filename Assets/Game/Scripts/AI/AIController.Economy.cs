@@ -388,8 +388,27 @@ namespace RTS
 
         // ---------- Structures ----------
 
+        // keystones: one pick per tier, by this AI's own random numbers (so self-play rounds sample both)
+        readonly System.Collections.Generic.Dictionary<int, KeystoneDef> keystonePick = new System.Collections.Generic.Dictionary<int, KeystoneDef>();
+        static readonly int[] KeystoneTiers = { 2, 3 };
+
+        void ManageKeystones()
+        {
+            if (keepRebuildFunds || saving || threat) return;   // money for a new base, an expansion or the fight comes first
+            foreach (int tier in KeystoneTiers)
+            {
+                if (Keystones.ChosenAt(me, tier) != null || me.keystonePending.Contains(tier)) continue;
+                if (!keystonePick.TryGetValue(tier, out var k)) keystonePick[tier] = k = Keystones.AIPick(f, tier, keystoneRng);
+                // not at the expense of the army or of research the profile is holding money for
+                if (me.ore - researchHoldOre < k.ore + 100 || me.flux - researchHoldFlux < k.flux) continue;
+                foreach (var b in myBuildings)
+                    if (b.def.id == Keystones.TierBuilding(f, tier).id && b.Working && b.TryKeystone(k, out _)) break;
+            }
+        }
+
         void ManageStructures()
         {
+            ManageKeystones();
             int rax = w.CountBuildings(me, f.barracks), foundry = w.CountBuildings(me, f.foundry);
             bool raxDone = w.HasComplete(me, f.barracks);
             int n = workers.Count;

@@ -63,6 +63,11 @@ namespace RTS
         /// Puts a unit on the map. <paramref name="trained"/>: it came out of production, so it counts in units built
         /// and gives salvage when killed (scenario spawns such as the starting workers, waves and restored saves don't).
         /// </summary>
+        /// <summary>Called for every unit that enters the match (weekly mutations scale them).</summary>
+        public System.Action<Unit> unitSpawned;
+        /// <summary>Called for every structure placed or spawned (the opening doctrine scales the player's).</summary>
+        public System.Action<Building> buildingSpawned;
+
         public Unit SpawnUnit(UnitDef def, Player owner, Vector3 pos, bool trained = false)
         {
             var u = Unit.Create(def, owner, pos);
@@ -74,6 +79,7 @@ namespace RTS
                 owner.builtByType[def.id] = n + 1;
             }
             if (owner != local) u.SetVisible(false);
+            unitSpawned?.Invoke(u);
             return u;
         }
 
@@ -82,6 +88,7 @@ namespace RTS
         {
             var b = Building.Create(def, owner, cell, complete, claimCells);
             if (owner != local) b.SetVisible(false);
+            buildingSpawned?.Invoke(b);
             return b;
         }
 
@@ -271,6 +278,20 @@ namespace RTS
         public bool IsValidTarget(Entity attacker, Entity t)
         {
             return t != null && t.alive && t.Targetable && t.owner != attacker.owner && CanSee(attacker.owner, t);
+        }
+
+        /// <summary>Whether any of this player's structures stands within radius of a point (the Compact's Mandate).</summary>
+        public bool NearOwnStructure(Player p, Vector3 pos, float radius)
+        {
+            float r2 = radius * radius;
+            for (int i = 0; i < buildings.Count; i++)
+            {
+                var b = buildings[i];
+                if (b == null || !b.alive || b.owner != p) continue;
+                var d = b.Center - pos; d.y = 0f;
+                if (d.sqrMagnitude <= r2) return true;
+            }
+            return false;
         }
 
         /// <summary>Whether a point lies in one of this player's resonance fields (FieldRules; only the Seamkin have them).</summary>

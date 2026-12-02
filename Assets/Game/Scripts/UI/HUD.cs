@@ -35,6 +35,7 @@ namespace RTS
             BuildMenu();
             BuildGame();
             BuildPause();
+            BuildDoctrine();
             BuildEnd();
             BuildHelp();
             BuildCampaignScreens();
@@ -184,6 +185,7 @@ namespace RTS
             SetActive(game, !inMenu && World.I != null);
             RefreshPauseSave(gm.state == GameState.Paused && !pause.activeSelf);
             SetActive(pause, gm.state == GameState.Paused);
+            SetActive(doctrineScreen, gm.state == GameState.Playing && gm.doctrinePending);
             SetActive(end, gm.state == GameState.Ended && !CampaignEnded(gm));
             RefreshCampaignScreens(gm);
             if (help.activeSelf && gm.state == GameState.Playing) help.SetActive(false);
@@ -295,10 +297,16 @@ namespace RTS
             y -= 84f;
 
             var start = UIKit.Button(col, "Start", "START", gm.StartGame, 40);
-            start.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(0, y));
+            float third3 = (2 * half + 10 - 30) / 4f;   // Start, How to play, Drills, Gauntlet
+            start.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(0, y));
             start.SetOn(true);
             var how = UIKit.Button(col, "HowTo", "How to play", () => help.SetActive(!help.activeSelf), 28);
-            how.Rt.Place(new Vector2(0, 1), new Vector2(half, 96), new Vector2(half + 10, y));
+            how.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(third3 + 10, y));
+            var drillsBtn = UIKit.Button(col, "Drills", "Medal drills", ShowDrills, 28);
+            drillsBtn.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(2 * (third3 + 10), y));
+            var gauntletBtn = UIKit.Button(col, "Gauntlet", "Gauntlet", ShowGauntlet, 28);
+            gauntletBtn.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(3 * (third3 + 10), y));
+            BestFit(how.label, 16); BestFit(drillsBtn.label, 16); BestFit(gauntletBtn.label, 16);
             BuildMenuCampaignRow(col, y - 106f, half);
         }
 
@@ -359,6 +367,7 @@ namespace RTS
             touchBtn.SetOn(gm.touchMode); touchBtn.SetText("Touch controls: " + (gm.touchMode ? "on" : "off"));
             fogBtn.SetOn(gm.fogEnabled); fogBtn.SetText("Fog of war: " + (gm.fogEnabled ? "on" : "off"));
             gfxBtn.SetText(GraphicsLabel());
+            RefreshWeekly();
             armyBtnMenu.SetOn(gm.armySize == ArmySize.Squad);
             armyBtnMenu.SetText(gm.armySize == ArmySize.Squad ? "Army: " + ArmyRules.SquadCap + " a side" : "Army: full size");
         }
@@ -393,8 +402,8 @@ namespace RTS
             if (touch && helpTouch != null) return helpTouch;
             if (!touch && helpDesk != null) return helpDesk;
             string common = "<b>Goal:</b> workers gather ore (blue crystals) and flux (green vents). Spend them on structures and units. Every unit uses supply, so build supply structures as you grow.\n\n";
-            string desk = "<b>Mouse and keyboard</b>\nLeft-click select, drag to box-select, double-click or Ctrl-click to select all of a type on screen, Shift to add.\nRight-click to move, attack, gather, build or set a rally point.\nA attack-move, S stop, H hold. Q W E R T: build or train (shown on buttons). C cancel.\nCtrl+1-5 set group, 1-5 select group (twice to jump). F1 idle worker, F2 whole army, Space last alert, Backspace home.\nArrow keys, screen edges or middle-drag to pan; mouse wheel to zoom. Esc pause.";
-            string tch = "<b>Touch</b>\nTap a unit to select it; double-tap or long-press for all of that type on screen.\nWith units selected, tap the ground to move, an enemy to attack, a crystal to gather.\nLong-press the ground to attack-move. Drag to pan, pinch to zoom.\nBox button: the next drag selects an area. Set + a number saves a group; a number recalls it.\nWhen placing a structure, drag the outline and lift your finger to build.";
+            string desk = "<b>Mouse and keyboard</b>\nLeft-click select, drag to box-select, double-click or Ctrl-click to select all of a type on screen, Shift to add.\nRight-click to move, attack, gather, build or set a rally point.\nA attack-move, S stop, H hold. Q W E R T: build or train (shown on buttons). C cancel.\nCtrl+1-5 set group, 1-5 select group (twice to jump). F1 idle worker, F2 whole army, Space last alert, Backspace home.\nArrow keys, screen edges or middle-drag to pan; mouse wheel to zoom. Esc pause menu.\nP holds time while you keep giving orders; - and = slow the battle to 1/2 or 1/4 speed and back.";
+            string tch = "<b>Touch</b>\nTap a unit to select it; double-tap or long-press for all of that type on screen.\nWith units selected, tap the ground to move, an enemy to attack, a crystal to gather.\nLong-press the ground to attack-move. Drag to pan, pinch to zoom.\nHold a finger still for a moment, then drag, to draw a selection box (or press Box first). The type buttons above the selection panel select every unit of that type; press twice to jump to them. Set + a number saves a group; a number recalls it.\nWhen placing a structure, drag the outline and lift your finger to build.\nPause (top right) holds time: keep selecting and giving orders, then press Go. Speed slows the battle to 1/2 or 1/4.";
             string text = common + (touch ? tch + "\n\n" + desk : desk + "\n\n" + tch);
             if (touch) helpTouch = text; else helpDesk = text;
             return text;
@@ -440,6 +449,20 @@ namespace RTS
             var menuBtn = UIKit.Button(g, "Menu", "Menu", () => GameManager.I.Pause(), 28);
             menuBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10));
 
+            // tactical pause and slow motion: the match stays on screen and takes orders
+            holdBtn = UIKit.Button(g, "Hold Time", "Pause", () => GameManager.I.ToggleTacticalPause(), 26);
+            holdBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10 - UIKit.MinTouch - 6));
+            speedBtn = UIKit.Button(g, "Speed", "Speed 1x", () => GameManager.I.ChangeSpeed(0), 24);
+            speedBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10 - 2 * (UIKit.MinTouch + 6)));
+            // the faction power: right under the speed controls
+            powerBtn = UIKit.Button(g, "Power", "Power", () => InputController.I.BeginPowerTarget(), 20);
+            powerBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12 - 150 - 8, -10 - UIKit.MinTouch - 6));
+            BestFit(powerBtn.label, 12);
+            speedText = UIKit.Label(g, "Speed Status", "", 24, UIKit.Gold, TextAnchor.MiddleRight, FontStyle.Bold);
+            speedText.rectTransform.Place(new Vector2(1, 1), new Vector2(560, 34), new Vector2(-12, -10 - 3 * (UIKit.MinTouch + 6)));
+            var speedShadow = speedText.gameObject.AddComponent<Shadow>();
+            speedShadow.effectColor = new Color(0, 0, 0, 0.8f); speedShadow.effectDistance = new Vector2(2, -2);
+
             // touch: fold the controls away to see more of the battlefield
             hideBtn = UIKit.Button(g, "Hide", "Hide HUD", ToggleFold, 24);
             hideBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12 - 150 - 8, -10));
@@ -449,6 +472,7 @@ namespace RTS
             objectiveText = UIKit.Label(objectivePanel, "Text", "", 22, UIKit.TextDim);
             objectiveText.rectTransform.Stretch(18, 14, 10, 8);
             BestFit(objectiveText, 15);
+            BuildHorizon(g);
 
             for (int i = 0; i < messageLines.Length; i++)
             {
@@ -459,6 +483,9 @@ namespace RTS
                 messageLines[i] = m;
             }
 
+            speedShown = (false, -1);   // the controls are new: show the current speed on them
+            powerShown = -1;
+            BuildDecisive(g);
             BuildMinimap(g);
             BuildQuickButtons(g);
             BuildCommandCard(g);
@@ -497,7 +524,48 @@ namespace RTS
             clearBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x + 2 * (t + 6), y));
             baseBtn = UIKit.Button(g, "Base", "Base", () => { var hq = World.I.MainBase(World.I.local); if (hq != null) CameraRig.I.JumpTo(hq.Center); }, 24);
             baseBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x + 3 * (t + 6), y));
+            // thumb-first: one button per combat unit type, selecting all of that type anywhere (twice: jump to them).
+            // On the bottom edge, just above the selection panel: clear of the objective panel on any screen or notch.
+            // right of the quick-button column (which is wider than the minimap), and on a compact screen three of them,
+            // so they end before the tooltip and hint panels over the command card
+            float tx = 12 + Mathf.Max(MinimapSize, colW) + 12, ty = 12 + 2 * CardH + CardGap + 20 + 6, tw = compact ? 112f : 150f;
+            typeMax = compact ? 3 : typeBtns.Length;
+            typeTimer = 0f;   // a rebuilt HUD shows its row at once
+            for (int i = 0; i < typeBtns.Length; i++)
+            {
+                int k = i;
+                var b = UIKit.Button(g, "Type " + i, "", () => { if (k < typeRow.Count) input().SelectAllOfType(typeRow[k].def); }, 20);
+                b.Rt.Place(Vector2.zero, new Vector2(tw, UIKit.MinTouch), new Vector2(tx + i * (tw + 6), ty));
+                b.label.resizeTextForBestFit = true; b.label.resizeTextMinSize = 12; b.label.resizeTextMaxSize = 20;
+                b.bg.gameObject.SetActive(false);
+                typeBtns[i] = b;
+            }
         }
+
+        readonly UIKit.Btn[] typeBtns = new UIKit.Btn[4];
+        int typeMax = 4;
+        List<UnitTypeRow.Entry> typeRow = new List<UnitTypeRow.Entry>();
+        readonly List<UnitDef> typeScratch = new List<UnitDef>();
+        float typeTimer;
+
+        void RefreshTypeRow(World w, bool full)
+        {
+            typeTimer -= Time.unscaledDeltaTime;
+            if (typeTimer > 0f && full == typeRowFull) return;
+            typeTimer = 0.4f; typeRowFull = full;
+            typeScratch.Clear();
+            foreach (var u in w.units) if (u != null && u.alive && u.owner == w.local) typeScratch.Add(u.def);
+            typeRow = UnitTypeRow.Build(typeScratch, typeMax);
+            for (int i = 0; i < typeBtns.Length; i++)
+            {
+                bool on = full && i < typeRow.Count;
+                SetActive(typeBtns[i].bg.gameObject, on);
+                if (!on) continue;
+                string text = typeRow[i].def.name + " " + typeRow[i].count;
+                typeBtns[i].SetText(text);
+            }
+        }
+        bool typeRowFull;
 
         float CardW = 130f;
         const float CardH = 112f, CardGap = 6f;
@@ -767,9 +835,112 @@ namespace RTS
 
         // ---------- Refresh: in-game ----------
 
+        // ---------- Decisive moment (Civ report, feature G) ----------
+
+        RectTransform decisivePanel;
+
+        void BuildDecisive(Transform g)
+        {
+            var gm = GameManager.I;
+            decisivePanel = UIKit.Panel(g, "Decisive");
+            decisivePanel.Place(new Vector2(0.5f, 1), new Vector2(640, 150), new Vector2(0, -250));   // below the four message lines
+            var t = UIKit.Label(decisivePanel, "Text", "The enemy is broken.", 28, UIKit.Gold, TextAnchor.UpperCenter, FontStyle.Bold);
+            t.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(600, 40), new Vector2(0, -12));
+            var claim = UIKit.Button(decisivePanel, "Claim", "Claim victory", gm.ClaimVictory, 26);
+            claim.Rt.Place(new Vector2(0.5f, 0), new Vector2(290, UIKit.MinTouch), new Vector2(-152, 14));
+            claim.SetOn(true);
+            var twist = UIKit.Button(decisivePanel, "Twist", "Final twist", gm.CallFinalTwist, 26);
+            twist.Rt.Place(new Vector2(0.5f, 0), new Vector2(290, UIKit.MinTouch), new Vector2(152, 14));
+            decisivePanel.gameObject.SetActive(false);
+        }
+
+        // ---------- Horizon tray: what finishes next ----------
+
+        RectTransform horizonPanel;
+        readonly Text[] horizonText = new Text[Horizon.Shown];
+        readonly Image[] horizonBar = new Image[Horizon.Shown];
+        float horizonTimer;
+
+        void BuildHorizon(Transform g)
+        {
+            const float row = 32f;
+            horizonPanel = UIKit.Panel(g, "Horizon");
+            horizonPanel.Place(new Vector2(0, 1), new Vector2(ObjectiveW, Horizon.Shown * row + 12), new Vector2(12, -10 - 92 - 6));
+            for (int i = 0; i < Horizon.Shown; i++)
+            {
+                var bar = UIKit.Image(horizonPanel, "Bar " + i, new Color(0.25f, 0.85f, 0.8f, 0.22f));
+                bar.rectTransform.anchorMin = new Vector2(0, 1); bar.rectTransform.anchorMax = new Vector2(0, 1); bar.rectTransform.pivot = new Vector2(0, 1);
+                bar.rectTransform.anchoredPosition = new Vector2(8, -6 - i * row); bar.rectTransform.sizeDelta = new Vector2(0, row - 4);
+                horizonBar[i] = bar;
+                var t = UIKit.Label(horizonPanel, "Item " + i, "", 20, UIKit.Text, TextAnchor.MiddleLeft);
+                t.rectTransform.anchorMin = new Vector2(0, 1); t.rectTransform.anchorMax = new Vector2(1, 1); t.rectTransform.pivot = new Vector2(0, 1);
+                t.rectTransform.anchoredPosition = new Vector2(14, -6 - i * row); t.rectTransform.sizeDelta = new Vector2(-28, row - 4);
+                BestFit(t, 13);
+                horizonText[i] = t;
+            }
+            horizonPanel.gameObject.SetActive(false);
+        }
+
+        List<HorizonItem> horizonTray = new List<HorizonItem>();
+
+        void RefreshHorizon(GameManager gm, World w)
+        {
+            horizonTimer -= Time.unscaledDeltaTime;
+            if (horizonTimer <= 0f)
+            {
+                horizonTimer = 0.2f;
+                // only the rows that fit between the objective panel and the quick buttons on this screen (none on a short one)
+                const float row = 32f;
+                float screenH = ((RectTransform)horizonPanel.parent).rect.height;
+                float quickTop = 12 + MinimapSize + 12 + 3 * (UIKit.MinTouch + 6);
+                int fit = Mathf.Clamp(Mathf.FloorToInt((screenH - 10 - 92 - 6 - 12 - quickTop - 12) / row), 0, Horizon.Shown);
+                horizonTray = Horizon.Pick(Horizon.Collect(gm, w), fit);
+                horizonPanel.sizeDelta = new Vector2(horizonPanel.sizeDelta.x, horizonTray.Count * row + 12);
+                SetActive(horizonPanel.gameObject, horizonTray.Count > 0);
+                float inner = ObjectiveW - 16f;
+                for (int i = 0; i < Horizon.Shown; i++)
+                {
+                    bool on = i < horizonTray.Count;
+                    horizonText[i].text = on ? Horizon.Line(horizonTray[i]) : "";
+                    horizonBar[i].rectTransform.sizeDelta = new Vector2(on ? inner * horizonTray[i].Done : 0f, horizonBar[i].rectTransform.sizeDelta.y);
+                }
+            }
+            // the next thing to land pulses gold as it finishes (every frame, so the pulse is smooth)
+            for (int i = 0; i < horizonTray.Count; i++)
+                horizonText[i].color = Horizon.Pulses(horizonTray[i]) ? Color.Lerp(UIKit.Text, UIKit.Gold, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 10f)) : UIKit.Text;
+        }
+
         // ---------- Folding (touch) ----------
 
         RectTransform topBar, slimBar;
+        UIKit.Btn holdBtn, speedBtn, powerBtn;
+        int powerShown = -1, powerCostShown = -1;
+
+        void RefreshPower(World w)
+        {
+            var me = w.local;
+            if (me == null) return;
+            int have = Mathf.FloorToInt(me.power), cost = FactionPowers.Cost(me.powerUses);
+            if (have == powerShown && cost == powerCostShown) return;
+            powerShown = have; powerCostShown = cost;
+            var def = FactionPowers.For(me.faction);
+            powerBtn.SetText(def.name + "\n" + have + "/" + cost);
+            powerBtn.SetOn(have >= cost);
+        }
+        Text speedText;
+        (bool, int) speedShown = (false, -1);
+
+        void RefreshSpeed(GameManager gm)
+        {
+            var key = (gm.speed.Held, gm.speed.Step);
+            if (key == speedShown) return;
+            speedShown = key;
+            holdBtn.SetText(gm.speed.Held ? "Go" : "Pause");
+            holdBtn.SetOn(gm.speed.Held);
+            speedBtn.SetText(gm.speed.Step == 0 ? "Speed 1x" : gm.speed.Step == 1 ? "Speed 1/2" : "Speed 1/4");
+            speedBtn.SetOn(gm.speed.Step != 0);
+            speedText.text = gm.speed.Label;
+        }
         UIKit.Btn hideBtn, slimArmy, slimIdle;
 
         /// <summary>For automated screenshots: fold or unfold the touch HUD.</summary>
@@ -850,8 +1021,8 @@ namespace RTS
                                  Gap + "<color=#9aa8b4>" + mins + ":" + secs.ToString("00") + "</color>";
 
             if (gm.mission == null) SetActive(missionHint.gameObject, false);
-            objectiveText.text = gm.mission != null ? MissionObjectiveText(gm) : gm.scenario == ScenarioId.Holdout && gm.waves != null
-                ? "<color=#e6eef5><b>Wave " + gm.waves.wave + " / " + gm.waves.totalWaves + "</b></color>\n" + (gm.waves.wave < gm.waves.totalWaves ? "Next wave in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s" : "Final wave") + ". Raiders left: " + gm.waves.Remaining
+            objectiveText.text = gm.mission != null ? MissionObjectiveText(gm) : gm.drill != null ? DrillObjectiveText(gm, w) : gm.InGauntletFight ? GauntletObjectiveText(gm) : gm.scenario == ScenarioId.Holdout && gm.waves != null
+                ? (gm.mutation != null ? "<color=#ffd15e><b>" + gm.mutation.name + "</b></color>  " : "") + "<color=#e6eef5><b>Wave " + gm.waves.wave + " / " + gm.waves.totalWaves + "</b></color>\n" + (gm.waves.wave < gm.waves.totalWaves ? "Next wave in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s" : "Final wave") + ". Raiders left: " + gm.waves.Remaining
                 : "<color=#e6eef5><b>Objective</b></color>\nDestroy every enemy structure.";
 
             for (int i = 0; i < messageLines.Length; i++)
@@ -864,6 +1035,10 @@ namespace RTS
             }
 
             RefreshMinimap(w);
+            RefreshPower(w);
+            SetActive(decisivePanel.gameObject, gm.pacing != null && gm.pacing.offering && gm.state == GameState.Playing);
+            RefreshHorizon(gm, w);
+            RefreshSpeed(gm);
 
             // quick buttons
             int idle = input.IdleWorkerCount();
@@ -883,6 +1058,7 @@ namespace RTS
             idleBtn.key.text = touch ? "" : "F1";
 
             RefreshFold(w, input, touch, idle);
+            RefreshTypeRow(w, !folded);
             if (folded) return;
             RefreshCommandCard(input, touch);
             RefreshSelection(w, input, touch);
@@ -1165,9 +1341,36 @@ namespace RTS
             fl.color = c;
         }
 
+        // ---------- Opening doctrine (Civ report, feature E) ----------
+
+        GameObject doctrineScreen;
+
+        void BuildDoctrine()
+        {
+            var gm = GameManager.I;
+            var backdrop = UIKit.Image(canvas.transform, "Doctrine", new Color(0, 0, 0, 0.55f), true);
+            backdrop.rectTransform.Stretch();
+            doctrineScreen = backdrop.gameObject;
+            var p = UIKit.Panel(backdrop.transform, "Panel");
+            p.Place(new Vector2(0.5f, 0.5f), new Vector2(1200, 470), Vector2.zero);
+            var title = UIKit.Label(p, "Title", "CHOOSE YOUR DOCTRINE", 40, UIKit.Text, TextAnchor.UpperCenter, FontStyle.Bold).Disp();
+            title.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(1100, 56), new Vector2(0, -24));
+            float w = (1200f - 40f - 2 * 20f) / 3f;
+            for (int i = 0; i < Doctrines.Cards.Length; i++)
+            {
+                var d = Doctrines.Cards[i];
+                var card = BigChoice(p, Doctrines.Name(d), Doctrines.Describe(d), new Vector2(20 + i * (w + 20), -100), w, 250, () => gm.PickDoctrine(d));
+                card.sub.fontSize = 22;
+                BestFit(card.sub, 14);
+            }
+            var skip = UIKit.Button(p, "Skip", "No doctrine", () => gm.PickDoctrine(Doctrine.None), 24);
+            skip.Rt.Place(new Vector2(0.5f, 0), new Vector2(300, UIKit.MinTouch), new Vector2(0, 16));
+            doctrineScreen.SetActive(false);
+        }
+
         // ---------- Pause ----------
 
-        UIKit.Btn pauseTouchBtn, pauseGfxBtn;
+        UIKit.Btn pauseTouchBtn, pauseGfxBtn, pauseRestart;
         Text pauseHelp;
 
         void BuildPause()
@@ -1185,7 +1388,8 @@ namespace RTS
             float y = -120f, w = 560f;
             var resume = UIKit.Button(p, "Resume", "Resume", gm.Resume, 30);
             resume.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); resume.SetOn(true); y -= 100;
-            var restart = UIKit.Button(p, "Restart", "Restart scenario", gm.StartGame, 30);
+            pauseRestart = UIKit.Button(p, "Restart", "Restart scenario", () => { if (gm.InGauntletFight) gm.QuitToMenu(); else gm.StartGame(); }, 30);
+            var restart = pauseRestart;
             restart.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); y -= 100;
             pauseTouchBtn = UIKit.Button(p, "Touch", "Touch controls", () => { gm.touchMode = !gm.touchMode; InputController.I.CancelMode(); }, 30);
             pauseTouchBtn.Rt.Place(new Vector2(0, 1), new Vector2(w * 0.5f - 5, 90), new Vector2(40, y));
@@ -1211,6 +1415,7 @@ namespace RTS
         void RefreshPause(GameManager gm)
         {
             pauseTouchBtn.SetText("Touch controls: " + (gm.touchMode ? "on" : "off"));
+            pauseRestart.SetText(gm.InGauntletFight ? "Give up the fight (ends the run)" : "Restart scenario");
             pauseTouchBtn.SetOn(gm.touchMode);
             pauseGfxBtn.SetText(GraphicsLabel());
             var ht = HelpText(gm.touchMode);
@@ -1236,20 +1441,44 @@ namespace RTS
             endStats = UIKit.Label(p, "Stats", "", 24, UIKit.TextDim, TextAnchor.UpperCenter);
             endStats.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(840, 120), new Vector2(0, -210));
             endStats.lineSpacing = 1.2f;
-            var again = UIKit.Button(p, "Again", "Play again", gm.StartGame, 30);
-            again.Rt.Place(new Vector2(0.5f, 0), new Vector2(390, 90), new Vector2(-200, 40)); again.SetOn(true);
+            endNext = UIKit.Label(p, "Next Up", "", 24, UIKit.Gold, TextAnchor.UpperCenter);
+            endNext.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(840, 100), new Vector2(0, -340));
+            endNext.lineSpacing = 1.1f;
+            BestFit(endNext, 14);
+            endAgain = UIKit.Button(p, "Again", "Play again", () => { if (gm.InGauntletFight) gm.QuitToMenu(); else if (gm.drill != null) gm.StartDrill(gm.drill); else if (gm.mutation != null) gm.StartMutation(gm.mutation, gm.mutationWeek); else gm.StartGame(); }, 30);
+            var again = endAgain;
+            again.Rt.Place(new Vector2(0.5f, 0), new Vector2(270, 90), new Vector2(-280, 40)); again.SetOn(true);
+            endCheckpoint = UIKit.Button(p, "Checkpoint", "From checkpoint", () => gm.RetryFromCheckpoint(), 28);
+            endCheckpoint.Rt.Place(new Vector2(0.5f, 0), new Vector2(270, 90), new Vector2(0, 40));
+            BestFit(endCheckpoint.label, 14);
             var back = UIKit.Button(p, "Back", "Back to menu", gm.QuitToMenu, 30);
-            back.Rt.Place(new Vector2(0.5f, 0), new Vector2(390, 90), new Vector2(200, 40));
+            back.Rt.Place(new Vector2(0.5f, 0), new Vector2(270, 90), new Vector2(280, 40));
             end.SetActive(false);
         }
 
+        UIKit.Btn endCheckpoint, endAgain;
+        string endCheckpointFor;
+
+        Text endNext;
+        string endNextShown;
+
         void RefreshEnd(GameManager gm)
         {
+            if (endNextShown != gm.endTitle + gm.endDetail)
+            {
+                endNextShown = gm.endTitle + gm.endDetail;
+                var next = NextUp.AfterMatch(gm.Progress, System.DateTime.UtcNow, gm.mutation, gm.mutationWeek);
+                endNext.text = next.next + "\n<color=#9aa8b4>" + next.chapter + "   ·   " + next.weekly + "</color>";
+            }
             var w = World.I;
             var me = w != null ? w.local : null;
             endTitle.text = gm.endTitle.ToUpperInvariant();
             endTitle.color = gm.won ? new Color(0.55f, 1f, 0.65f) : new Color(1f, 0.55f, 0.5f);
             endDetail.text = gm.endDetail;
+            bool cp = !gm.won && gm.HasCheckpoint && !gm.InGauntletFight;
+            endAgain.SetText(gm.InGauntletFight ? "To the Gauntlet" : "Play again");
+            SetActive(endCheckpoint.bg.gameObject, cp);
+            if (cp && !ReferenceEquals(endCheckpointFor, gm.checkpointStep)) { endCheckpointFor = gm.checkpointStep; endCheckpoint.SetText("From checkpoint (" + gm.checkpointStep + ")"); }
             if (me != null)
             {
                 int mins = Mathf.FloorToInt(w.elapsed / 60f), secs = Mathf.FloorToInt(w.elapsed % 60f);
