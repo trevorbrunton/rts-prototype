@@ -75,6 +75,7 @@ namespace RTS
                 if (kind == LaunchKind.MoveOut) stats.moveOuts++;
                 if (kind == LaunchKind.Push) stats.pushes++;
                 if (stats.firstAttackAt < 0f) stats.firstAttackAt = now;
+                if (pendingLaunch != null) stats.lastLaunch = pendingLaunch;
                 homeIdle.Reset();
                 tallyA.Clear();
                 int going = home.Count - AIKnobs.ShareOf(home.Count, profile.homeGuardShare), k = 0;
@@ -109,6 +110,8 @@ namespace RTS
         /// A rival's launch decision (RivalLogic): the same locks, cooldown and look-first rule as the classic AI, but
         /// attack, move out and push are scored on curves instead of fixed thresholds. Records the scores of a launch.
         /// </summary>
+        string pendingLaunch;
+
         LaunchKind RivalLaunch(float power, float enemyKnown, int supply, float idleFor, bool maxed, bool pushOpen, bool needLook)
         {
             bool locked = plans.Locked(now);
@@ -125,7 +128,8 @@ namespace RTS
             stats.mood = AIKnobs.MoodName(mood);
             s.hold = Mathf.Max(0f, s.hold - AIKnobs.MoodHoldDrop(mood, profile.moodSwing));
             var kind = RivalLogic.Decide(s, false, now >= plans.NextAttackAllowed, maxed && supply >= 10, needLook);
-            if (kind != LaunchKind.None && kind != LaunchKind.HoldForLook) stats.lastLaunch = kind.ToString().ToLowerInvariant() + " at " + now.ToString("0") + ": " + s;
+            // the scores behind it, logged once the launch really happens (a slip or the plan can still stop it)
+            pendingLaunch = kind != LaunchKind.None && kind != LaunchKind.HoldForLook ? kind.ToString().ToLowerInvariant() + " at " + now.ToString("0") + ": " + s : null;
             return kind;
         }
 
