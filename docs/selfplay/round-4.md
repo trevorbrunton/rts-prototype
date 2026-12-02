@@ -26,6 +26,7 @@
 | Higher difficulty won (cross matches) | 171 of 180 | 179 of 180 |
 | Median length | 495 s | 518 s |
 | Timeouts / exceptions | 3 / 0 | 3 / 0 |
+| Sides supply-blocked over a minute | 2 | 16 |
 
 | Fun, Normal vs Normal (60 matches) | Main | Picket 45 + turrets 15 |
 |---|---|---|
@@ -88,6 +89,8 @@ Stronger turrets give the side that loses the first fight a real defender's adva
 A gun on every main base gave the most comebacks, but matches ran longer and 4 of 60 hit the time limit. It is also a new mechanic rather than a number. It's worth a playtest, not a merge.
 
 ## Not fixed here
+
+- **More sides get supply-blocked** (2 → 16 of 720 sides for over a minute). That's probably cheaper Pickets filling supply faster than the AI adds supply structures. It's small (the Normal average is 4 s a match), but worth a look in the next AI pass.
 
 - **The Easy Seamkin win 90%** of Easy vs Easy, before and after. Easy AIs don't counter-pick and attack late, which suits fields. That needs its own look.
 - **Score comebacks are still 0%.** The army measure shows swings, but a side that is well behind on structures still never wins. Defence alone won't change that. It would need more ways back, such as rebuilding, a power spent on defence, or a decisive-moment card for the loser.
