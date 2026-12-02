@@ -52,6 +52,8 @@ namespace RTS
     ///     -rts-personality0 A,R,P       slot 0's aggression, risk and patience (-1..1), instead of a sampled one
     ///     -rts-personality1 A,R,P       the same for slot 1
     ///     -rts-rival0 ID, -rts-rival1 ID  a rival commander for that slot (Rivals: unsung, dane, rhee; classic: none)
+    ///     -rts-brain                    record both AIs' decisions (BrainLog) and log an "RTS aitest brain:" line per match;
+    ///                                   changes no decision, so results match a run without it
     ///     -rts-feel                     both sides play their difficulty's feel (DifficultyFeel: reaction delay, mistakes,
     ///                                   adaptation delay, later scout); off by default
     ///     -rts-tuning FILE              balance and AI overrides for this run (TuningOverrides); a bad key stops the run
@@ -276,6 +278,7 @@ namespace RTS
             public Personality? personality0, personality1;
             public RivalDef rival0, rival1;   // rival commanders (null: the classic AI)
             public bool feel;                 // apply DifficultyFeel to both sides (ML phase 4)
+            public bool brain;                // record both AIs' decisions (H1 brain log) and log an "RTS aitest brain:" line
             public List<TuningOverrides.Override> tuning;
         }
 
@@ -309,6 +312,7 @@ namespace RTS
                 m.rival0 = Rivals.ById(Arg("-rts-rival0"));
                 m.rival1 = Rivals.ById(Arg("-rts-rival1"));
                 m.feel = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-feel") >= 0;
+                m.brain = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-brain") >= 0;
                 if (Arg("-rts-tuning") != null)
                 {
                     m.tuning = TuningOverrides.Parse(System.IO.File.ReadAllText(Arg("-rts-tuning")));
@@ -411,6 +415,7 @@ namespace RTS
             if (m.feel) Debug.Log("RTS aitest feel: seed=" + m.seed + " p0 " + FeelLine(prof0) + " | p1 " + FeelLine(prof1));
             gm.ai = new AIController(w, gm.enemy, w.local, prof1, m.seed, v.noise[1]);
             gm.localAI = new AIController(w, w.local, gm.enemy, prof0, m.seed, v.noise[0]);
+            gm.ai.brain.Enabled = gm.localAI.brain.Enabled = m.brain;
             int nextEvent = 0;
             float realStart = Time.realtimeSinceStartup;
             float nextTrace = m.trace > 0f ? m.trace : float.MaxValue;
@@ -447,6 +452,7 @@ namespace RTS
                       " exceptions=" + exceptions + " | p0 " + Side(w, gm.localAI, m.p0) + " | p1 " + Side(w, gm.ai, m.p1) + at5 + at10 +
                       (m.perturb != PerturbKind.None || m.events != null || m.personality0.HasValue || m.personality1.HasValue ? " | var " + v.Describe() : ""));
             Debug.Log("RTS aitest fun: seed=" + m.seed + " " + fun.Summarise(winner, w.elapsed));
+            if (m.brain) Debug.Log("RTS aitest brain: seed=" + m.seed + " p0 " + gm.localAI.brain.Summary() + " | p1 " + gm.ai.brain.Summary());
             Debug.Log("RTS aitest army: seed=" + m.seed + " size=" + gm.armySize.ToString().ToLowerInvariant() + " cap=" + w.local.armyCap + " peak0=" + peak0 + " peak1=" + peak1);
             if (w.local.armyCap > 0 && (peak0 > w.local.armyCap || peak1 > gm.enemy.armyCap))
                 Debug.LogError("RTS aitest army: a side went over the army cap (" + peak0 + ", " + peak1 + " > " + w.local.armyCap + ")");

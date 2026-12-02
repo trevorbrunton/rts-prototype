@@ -113,6 +113,14 @@ namespace RTS
         public bool fieldFighting;                 // the Seamkin wait and judge fights inside their resonance fields
         public bool salvageTrades;                 // the Drift stay in fights longer, since kills pay back salvage
 
+        // ---- AI brain (phase H, docs/ai/brain.md). Off by default: the classic AI plays exactly as before.
+        public bool strategyLayer;                 // H2: score six stances (build up, attack, expand, tech, raid, defend) and act on the winner
+        public float stanceSwitchMargin = 0.1f;    // H2: a new stance must beat the held one by this much
+        public float stanceCommitSeconds = 15f;    // H2: and the held one is kept at least this long (defending never waits)
+        public bool fightPredictor;                // H5: Lanchester odds decide launch, retreat and holding, instead of power ratios
+        public float predictCommit = 0.6f;         // H5: launch, and keep pushing, at this chance of winning or better
+        public float predictRetreat = 0.25f;       // H5: pull back below this chance (lower for the Drift's salvage)
+
         public static AIProfile For(Difficulty d)
         {
             switch (d)

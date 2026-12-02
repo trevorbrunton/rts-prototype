@@ -136,10 +136,14 @@ namespace RTS
             float reserve = ResearchPlanner.Reserve(profile, level);
             if (ResearchPlanner.CanStart(ore, flux, me.ore, me.flux, reserve, saving || threat))
             {
-                if (at.TryResearch(next.Value, out _)) stats.researchStarted++;
+                if (at.TryResearch(next.Value, out _))
+                {
+                    stats.researchStarted++;
+                    if (brain.Enabled) brain.Record(now, "research", next.Value.ToString().ToLowerInvariant() + " " + level, 0f, "bank " + N(me.ore) + " ore, " + N(me.flux) + " flux");
+                }
                 return;
             }
-            if (profile.prioritiseResearch && !saving && !threat) { researchHoldOre = ore + reserve; researchHoldFlux = flux + reserve; }
+            if ((profile.prioritiseResearch || Holds(Stance.Tech)) && !saving && !threat) { researchHoldOre = ore + reserve; researchHoldFlux = flux + reserve; }
         }
 
         // ---------- Workers ----------
@@ -272,14 +276,16 @@ namespace RTS
                 int pick = PickRebuildSite(false);
                 if (pick >= 0 && StartExpansion(pick, SafestWorker(main.Center))) { rebuildTrip = true; stats.evacuations++; }
             }
-            else if (ExpansionPlanner.ShouldExpand(workers.Count, completeBases, pendingBases, profile, now, me.ore, threat))
+            else if (profile.strategyLayer ? Holds(Stance.Expand) && !threat   // H2: the expand stance decides
+                                           : ExpansionPlanner.ShouldExpand(workers.Count, completeBases, pendingBases, profile, now, me.ore, threat))
             {
                 MarkFreeSites();
                 int pick = ExpansionPlanner.ChooseSite(sites, siteFree, homePos, EnemyHome());
                 if (pick >= 0)
                 {
                     if (me.ore < hqDef.ore - 150) waiting = true;   // set off a little before it can be paid for
-                    else StartExpansion(pick);
+                    else if (StartExpansion(pick) && brain.Enabled)
+                        brain.Record(now, "expand", "base " + (completeBases + 1), 0f, "workers " + workers.Count + "/" + completeBases * profile.workersPerBase + ", ore " + N(me.ore));
                 }
             }
             // keep the HQ's ore for the whole trip, not just once the builder is there
