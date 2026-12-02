@@ -18,6 +18,9 @@ namespace RTS
     ///                                  personality, so it plays as written (exploit builds)
     ///   seat0.field, seat1.field       one seat only, in the shared position with ai.* (AI tweaks screened head to head,
     ///                                  tested exactly as they would be accepted)
+    ///   rival0.field, rival1.field     that seat's rival commander (RivalDef), e.g. rival0.holdBar, rival1.greed; a curve's
+    ///   rival0.curve.part              ends as rival0.edge.from|to|steep. Changes a copy, so the same rival can play itself
+    ///                                  with different numbers (league search, tools/tune league). Needs -rts-rivalN.
     /// Only numbers and switches (0/1) can be changed. Unknown keys are refused, never ignored.
     /// Accepted tweaks are written back into Defs.cs and AIProfile.cs by hand; this is for trying them.
     /// </summary>
@@ -54,6 +57,8 @@ namespace RTS
             return list;
         }
 
+        static bool IsRivalKey(string key) => key.StartsWith("rival0.") || key.StartsWith("rival1.");
+
         static bool IsProfileKey(string key) => key.StartsWith("ai.") || key.StartsWith("slot0.") || key.StartsWith("slot1.") || key.StartsWith("seat0.") || key.StartsWith("seat1.");
 
         /// <summary>Changes the shared faction definitions. Profile keys are left for ApplyToProfile.</summary>
@@ -64,7 +69,7 @@ namespace RTS
             {
                 foreach (var o in list)
                 {
-                    if (IsProfileKey(o.key)) continue;
+                    if (IsProfileKey(o.key) || IsRivalKey(o.key)) continue;
                     var (target, field) = ResolveDef(o.key);
                     Set(target, field, o, undo);
                 }
@@ -102,12 +107,50 @@ namespace RTS
                     if (parts[0] != "ai" && parts.Length != 2) throw new System.ArgumentException("tuning key " + o.key + ": use slot0|slot1|seat0|seat1.<field>");
                     CheckType(ProfileField(parts[parts.Length - 1], o.key), o);
                 }
+                else if (IsRivalKey(o.key)) SetRival(new RivalDef(), o.key.Substring(7), o);   // a throwaway: checks the path and type
                 else
                 {
                     var (_, field) = ResolveDef(o.key);
                     CheckType(field, o);
                 }
             }
+        }
+
+        /// <summary>
+        /// One seat's rival with its rival&lt;slot&gt;.* lines applied, in file order, to a copy (the shared rival is never
+        /// changed). No lines: the rival itself. Lines for a seat that plays the classic AI are refused.
+        /// </summary>
+        public static RivalDef ApplyToRival(RivalDef r, int slot, List<Override> list)
+        {
+            string prefix = "rival" + slot + ".";
+            RivalDef copy = null;
+            foreach (var o in list)
+            {
+                if (!o.key.StartsWith(prefix)) continue;
+                if (r == null) throw new System.ArgumentException("tuning key " + o.key + ": slot " + slot + " plays the classic AI (give it a rival with -rts-rival" + slot + ")");
+                copy = copy ?? r.Clone();
+                SetRival(copy, o.key.Substring(prefix.Length), o);
+            }
+            return copy ?? r;
+        }
+
+        static void SetRival(RivalDef r, string path, Override o)
+        {
+            var parts = path.Split('.');
+            var fi = typeof(RivalDef).GetField(parts[0], BindingFlags.Public | BindingFlags.Instance);
+            if (parts.Length == 1 && fi != null && Tunable(fi)) { Set(r, fi, o, null); return; }
+            if (parts.Length == 2 && fi != null && fi.FieldType == typeof(UtilityCurve))
+            {
+                var part = typeof(UtilityCurve).GetField(parts[1], BindingFlags.Public | BindingFlags.Instance);
+                if (part != null && Tunable(part))
+                {
+                    object curve = fi.GetValue(r);   // boxed copy: change it, then put it back
+                    Set(curve, part, o, null);
+                    fi.SetValue(r, curve);
+                    return;
+                }
+            }
+            throw new System.ArgumentException("tuning key " + o.key + ": a rival has no number '" + path + "' (a field such as holdBar, or edge|size|boredom.from|to|steep)");
         }
 
         static FieldInfo ProfileField(string name, string key)
@@ -176,6 +219,25 @@ namespace RTS
             }
             foreach (var d in new[] { Difficulty.Easy, Difficulty.Normal, Difficulty.Hard })
                 AddFields(lines, "ai." + d.ToString().ToLowerInvariant(), AIProfile.For(d), "difficulty");
+            return lines;
+        }
+
+        /// <summary>Every rival's tunable numbers ("rival.&lt;id&gt;.holdBar=0.35  # float", curves as rival.&lt;id&gt;.edge.from),
+        /// for tools/tune league (steep only for logistic curves). Set them with rival0.* / rival1.* keys.</summary>
+        public static List<string> RivalCatalog()
+        {
+            var lines = new List<string>();
+            foreach (var r in Rivals.All)
+            {
+                AddFields(lines, "rival." + r.id, r);
+                foreach (var fi in typeof(RivalDef).GetFields(BindingFlags.Public | BindingFlags.Instance))
+                {
+                    if (fi.FieldType != typeof(UtilityCurve)) continue;
+                    var c = (UtilityCurve)fi.GetValue(r);
+                    // only a logistic curve uses steep: listing it for the others would give a search a number that does nothing
+                    AddFields(lines, "rival." + r.id + "." + fi.Name, c, c.shape == CurveShape.Logistic ? null : "steep");
+                }
+            }
             return lines;
         }
 

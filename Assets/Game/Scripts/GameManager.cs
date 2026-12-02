@@ -169,6 +169,9 @@ namespace RTS
             gameObject.AddComponent<DevHooks>();   // test hooks exist only in the editor and development builds
 #endif
             gameObject.AddComponent<PerfMonitor>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            gameObject.AddComponent<AIOverlay>();   // F7: what the computer players are weighing (dev builds only)
+#endif
             EnsureLight();
         }
 

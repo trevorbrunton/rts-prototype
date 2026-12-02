@@ -23,6 +23,7 @@ class Match:
     var: dict = field(default_factory=dict)
     sides: dict = field(default_factory=dict)
     exceptions: int = 0   # exceptions logged during the match (a tweak that breaks the game must not count)
+    fun: dict = field(default_factory=dict)   # the match's "RTS aitest fun:" line (FunMeter), if the log has one
 
     @property
     def key(self):
@@ -45,7 +46,12 @@ def parse(line):
 
 
 def read_lines(lines):
-    return [parse(l) for l in lines if MARK in l]
+    lines = list(lines)
+    fun = selfplay_report.parse_fun(lines)   # by seed; one log's seeds are distinct
+    out = [parse(l) for l in lines if MARK in l]
+    for m in out:
+        m.fun = fun.get(str(m.seed)) or {}
+    return out
 
 
 def read_dir(d):
