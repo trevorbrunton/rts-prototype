@@ -41,9 +41,12 @@ namespace RTS.Tests
         [Test]
         public void TheMonthIsReadInUtc()
         {
-            var lateLocal = new DateTime(2027, 1, 31, 23, 30, 0, DateTimeKind.Utc);
-            Assert.AreEqual(LanternTides.For(Month(2027, 1)).id, LanternTides.For(lateLocal).id);
-            Assert.AreEqual(LanternTides.For(Month(2027, 2)).id, LanternTides.For(lateLocal.AddHours(1)).id);
+            var lastHourOfJanuary = new DateTime(2027, 1, 31, 23, 30, 0, DateTimeKind.Utc);
+            Assert.AreEqual(LanternTides.For(Month(2027, 1)).id, LanternTides.For(lastHourOfJanuary).id);
+            Assert.AreEqual(LanternTides.For(Month(2027, 2)).id, LanternTides.For(lastHourOfJanuary.AddHours(1)).id);
+            // the same instant seen from Sydney (UTC+11) is already 1 February locally, but the tide still reads January
+            var sydney = new DateTimeOffset(2027, 2, 1, 10, 30, 0, TimeSpan.FromHours(11));
+            Assert.AreEqual(LanternTides.For(Month(2027, 1)).id, LanternTides.For(sydney.UtcDateTime).id);
         }
 
         [Test]
@@ -94,6 +97,7 @@ namespace RTS.Tests
                 Assert.IsFalse(string.IsNullOrEmpty(t.blurb), t.id);
                 if (t.crew != null) Assert.IsTrue(Array.Exists(Crew.All, c => c.id == t.crew), t.id + " names a real crew member");
                 StringAssert.Contains(t.name, LanternTides.Line(t));
+                StringAssert.DoesNotContain("The ", LanternTides.Line(t), "crew names read mid-sentence");
             }
         }
     }

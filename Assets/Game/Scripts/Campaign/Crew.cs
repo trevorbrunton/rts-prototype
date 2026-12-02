@@ -101,7 +101,7 @@ namespace RTS
             b.points += pts + bonus;
             string first = m.name.StartsWith("The ") ? m.name : m.name.Split(' ')[0];
             reaction = first + (pts == LovedPoints ? " loves it." : pts == LikedPoints ? " likes it." : " thanks you.");
-            if (bonus > 0) reaction += " (" + tide.Value.name + ": one more.)";
+            if (bonus > 0) reaction += " (" + tide.Value.name + ": +1 bond.)";
             return true;
         }
 

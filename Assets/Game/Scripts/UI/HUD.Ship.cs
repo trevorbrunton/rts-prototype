@@ -204,7 +204,8 @@ namespace RTS
             }
             map.Append(ShipRules.Relit(log, m) ? "<color=#8cf5a0>" + m.gate + " is lit.</color>" : "<color=#9aa8b4>" + m.gate + " is dark.</color>");
             if (log.seamDamage > 0) map.Append("   <color=#ff8a80>Seam Damage ").Append(log.seamDamage).Append("</color>");
-            map.Append("\n<color=#9fd3ff>").Append(LanternTides.Line(LanternTides.Current)).Append("</color>");
+            var tide = LanternTides.Current;
+            map.Append("\n<color=#9fd3ff>").Append(LanternTides.Line(tide)).Append("</color>  <color=#9aa8b4>").Append(LanternTides.Blurb(tide)).Append("</color>");
             if (ShipRules.LoopComplete(gm.Progress, 1))
                 map.Append("\n<color=#ffd15e>The chapter 1 ring is held. Every sector's bonus is yours to keep, and nothing here wears off: a good place to stop.</color>");
             shipMap.text = map.ToString();

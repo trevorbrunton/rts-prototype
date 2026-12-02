@@ -22,7 +22,7 @@ namespace RTS
         public static readonly Tide[] All =
         {
             new Tide { id = "vigil", name = "Quiet Hour Vigil", crew = "mbeki",
-                blurb = "The ring keeps the 41 minutes of Quiet Hour in silence. Mbeki lights a lamp for each crew lost." },
+                blurb = "The ring keeps the 41 minutes of Quiet Hour in silence. Mbeki lights a lamp for each gate crew lost." },
             new Tide { id = "swap_meet", name = "Swap Meet", crew = "pike",
                 blurb = "Drift boats raft up and trade whatever the wrecks gave them. Pike knows every stall." },
             new Tide { id = "chorus_night", name = "Chorus Night", crew = "ledger",
@@ -39,11 +39,17 @@ namespace RTS
         /// <summary>Extra bond points this tide adds to a gift for <paramref name="crewId"/>.</summary>
         public static int GiftBonus(Tide t, string crewId) => t.crew == null || t.crew == crewId ? BonusPoints : 0;
 
-        /// <summary>One line for the ring map.</summary>
-        public static string Line(Tide t)
+        /// <summary>One short line for the ring map (the blurb goes on its own dim line, see <see cref="Blurb"/>).</summary>
+        public static string Line(Tide t) => "Lantern Tide: " + t.name + ". Gifts to " + Who(t) + " earn +1 bond.";
+
+        public static string Blurb(Tide t) => t.blurb;
+
+        /// <summary>Who the tide favours, as it reads mid-sentence ("the Ledger", not "The Ledger").</summary>
+        public static string Who(Tide t)
         {
-            string who = t.crew == null ? "every crew member" : Array.Find(Crew.All, m => m.id == t.crew).name;
-            return "This month's Lantern Tide: " + t.name + ". " + t.blurb + " Gifts to " + who + " count one more.";
+            if (t.crew == null) return "every crew member";
+            string name = Array.Find(Crew.All, m => m.id == t.crew).name ?? t.crew;
+            return name.StartsWith("The ") ? "the " + name.Substring(4) : name;
         }
     }
 }
