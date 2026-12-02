@@ -28,11 +28,10 @@ namespace RTS
             Expect(gm.StartGauntletNode(0, out var why), "start the first fight: " + why);
             yield return null;
             var w = World.I;
+            // the fight is marked on disk before it starts, so a run read back now (as after a crash) has lost it
             gm.ReloadGauntletForTests();
-            Expect(gm.GauntletNow.fighting == 0, "the fight is marked on disk before it starts");
-            gm.ReloadGauntletForTests();   // (reading it back resolves the mark; restore the live run below)
             run = gm.GauntletNow;
-            Expect(run.over && !run.won && run.fighting < 0, "a run read back mid-fight has lost that fight");
+            Expect(run.over && !run.won && run.fighting < 0 && gm.gauntletNotice != null, "a run read back mid-fight has lost that fight");
             run.over = false; run.step = 0; run.path.Clear(); run.fighting = 0;   // undo for the rest of the test
             var baseSoldier = w.local.faction.Unit(w.local.faction.Building(w.local.faction.barracks).trains[0]);
             int baseSoldiers = w.units.FindAll(u => u.owner == w.local && u.def == baseSoldier).Count;
