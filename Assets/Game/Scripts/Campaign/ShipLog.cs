@@ -19,6 +19,7 @@ namespace RTS
         public int missionsPlayed, salvage, seamDamage;
         public List<ItemStack> items = new List<ItemStack>();
         public List<string> bays = new List<string>(), manifests = new List<string>(), bought = new List<string>(), sectors = new List<string>();
+        public List<CrewBond> crew = new List<CrewBond>();
 
         public int Count(string id) { var s = items.Find(x => x.id == id); return s != null ? s.count : 0; }
 
@@ -51,7 +52,7 @@ namespace RTS
                 var l = JsonUtility.FromJson<ShipLog>(json);
                 if (l == null) { error = "The ship log is empty."; return null; }
                 if (l.version != CurrentVersion) { error = "The ship log is version " + l.version + "; this build reads " + CurrentVersion + "."; return null; }
-                l.items ??= new List<ItemStack>(); l.bays ??= new List<string>(); l.manifests ??= new List<string>(); l.bought ??= new List<string>(); l.sectors ??= new List<string>();
+                l.items ??= new List<ItemStack>(); l.bays ??= new List<string>(); l.manifests ??= new List<string>(); l.bought ??= new List<string>(); l.sectors ??= new List<string>(); l.crew ??= new List<CrewBond>(); foreach (var c in l.crew) c.giftAt ??= new List<int>();
                 return l;
             }
             catch (Exception e) { error = "The ship log could not be read (" + e.Message + ")."; return null; }
@@ -68,6 +69,12 @@ namespace RTS
             { "signal_coil", ("Signal coil", "Copper wound by hand. It still hums when you hold it near a gate.") },
             { "lattice_shard", ("Lattice shard", "A sliver of gate lattice. It glows faintly when no one is looking.") },
             { "gate_log_page", ("Gate log page", "A page torn from a gate log. The dates don't add up.") },
+            // keepsakes: gifts for the crew (Crew.cs)
+            { "old_photo", ("Old photo", "A gate crew squinting into a sun that isn't Ashfall's.") },
+            { "tally_stick", ("Tally stick", "Notched by someone counting days, or debts.") },
+            { "music_box", ("Music box", "It plays four notes, then stops, then plays them again.") },
+            { "drift_charm", ("Drift charm", "Braided wire and a washer. Drift crews wear them for luck.") },
+            { "seam_bell", ("Seam bell", "A tiny bell that rings a beat after you shake it.") },
         };
 
         public static bool Exists(string id) => defs.ContainsKey(id);
@@ -93,26 +100,39 @@ namespace RTS
 
         static readonly Dictionary<string, (string[] win, string[] loss)> drops = new Dictionary<string, (string[], string[])>
         {
-            { "landfall", (new[] { "lamp_glass", "anchor_bolt" }, new[] { "anchor_bolt" }) },
-            { "hold_the_line", (new[] { "signal_coil", "anchor_bolt", "lamp_glass" }, new[] { "signal_coil" }) },
-            { "first_light", (new[] { "lattice_shard", "lamp_glass" }, new[] { "lamp_glass" }) },
-            { "cold_salvage", (new[] { "lattice_shard", "gate_log_page" }, new[] { "gate_log_page" }) },
-            { "under_gate_3", (new[] { "lattice_shard", "signal_coil" }, new[] { "lattice_shard" }) },
+            { "landfall", (new[] { "lamp_glass", "anchor_bolt", "old_photo" }, new[] { "anchor_bolt" }) },
+            { "hold_the_line", (new[] { "signal_coil", "anchor_bolt", "lamp_glass", "tally_stick" }, new[] { "signal_coil" }) },
+            { "first_light", (new[] { "lattice_shard", "lamp_glass", "music_box" }, new[] { "lamp_glass" }) },
+            { "cold_salvage", (new[] { "lattice_shard", "gate_log_page", "drift_charm" }, new[] { "gate_log_page" }) },
+            { "under_gate_3", (new[] { "lattice_shard", "signal_coil", "seam_bell" }, new[] { "lattice_shard" }) },
         };
 
         public static bool HasDrops(string missionId) => drops.ContainsKey(missionId);
 
-        /// <param name="replay">A win of a mission already won: half the salvage and no items (they came home the first time).</param>
+        /// <param name="replay">A win of a mission already won: half the salvage and only the mission's keepsake (the gate parts came
+        /// home the first time), so crew bonds can keep growing on replays.</param>
         public static Tally For(MissionDef m, bool won, int kills, bool replay = false)
         {
             int k = Mathf.Clamp(kills, 0, KillCap);
             var t = new Tally { won = won, salvage = won ? 60 + k * 2 : 20 + k / 2, items = new List<(string, int)>() };
-            if (won && replay) t.salvage /= 2;
+            if (won && replay)
+            {
+                t.salvage /= 2;
+                if (m != null && drops.TryGetValue(m.id, out var rd))
+                    foreach (var id in rd.win) if (System.Array.IndexOf(Crew.Keepsakes, id) >= 0) t.items.Add((id, 1));
+            }
             else if (m != null && drops.TryGetValue(m.id, out var d))
                 foreach (var id in won ? d.win : d.loss) t.items.Add((id, 1));
             else t.items.Add(("anchor_bolt", 1));   // a mission without its own list still brings something home
             t.line = won ? "Varga: \"Good haul. The Lamplighter will put every piece of it to use.\""
                          : "Mbeki: \"We lost the ground, not the night. We kept what we could carry.\"";
+            return t;
+        }
+
+        /// <summary>The tally with the crew's salvage perk (Pike's bond) applied.</summary>
+        public static Tally WithCrew(Tally t, ShipLog log)
+        {
+            t.salvage = Mathf.RoundToInt(t.salvage * Crew.PerksFor(log).salvage);
             return t;
         }
 

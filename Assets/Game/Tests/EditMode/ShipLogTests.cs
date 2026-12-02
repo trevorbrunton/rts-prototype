@@ -37,13 +37,13 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void AReplayedWinPaysHalfTheSalvageAndNoItems()
+        public void AReplayedWinPaysHalfTheSalvageAndOnlyItsKeepsake()
         {
             var m = CampaignDefs.Missions[0];
             var first = Homecoming.For(m, true, 10);
             var again = Homecoming.For(m, true, 10, replay: true);
             Assert.AreEqual(first.salvage / 2, again.salvage);
-            Assert.AreEqual(0, again.items.Count);
+            foreach (var (id, _) in again.items) CollectionAssert.Contains(Crew.Keepsakes, id, "replays bring home only keepsakes");
         }
 
         [Test]

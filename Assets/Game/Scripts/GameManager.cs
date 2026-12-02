@@ -110,7 +110,7 @@ namespace RTS
             var k = ShipRules.PerksFor(Ship, Progress);
             shipPerks = k;
             me.gatherMultiplier *= k.gather;
-            me.ore = Mathf.Round(me.ore * k.oreShare); me.flux = Mathf.Round(me.flux * k.fluxShare);
+            me.ore = Mathf.Round(me.ore * k.oreShare); me.flux = Mathf.Round(me.flux * k.fluxShare * Crew.PerksFor(Ship).fluxShare);
             foreach (var u in world.units)
                 if (u.owner == me) { u.maxHp *= k.health; u.hp *= k.health; u.vision *= k.sight; u.shipBoosted = true; }
             var hq = world.MainBase(me);
@@ -126,6 +126,9 @@ namespace RTS
 
         /// <summary>The ship perks this campaign mission started with (saved with it, so a load keeps them as they were).</summary>
         public ShipRules.Perks shipPerks = new ShipRules.Perks { health = 1f, gather = 1f, sight = 1f, oreShare = 1f, fluxShare = 1f };
+
+        /// <summary>Mbeki's structure perk for this campaign mission (1: none), saved with it.</summary>
+        public float crewStructure = 1f;
 
         public bool SaveShip()
         {
@@ -351,6 +354,15 @@ namespace RTS
                 : new ShipRules.Perks { health = 1f, gather = 1f, sight = 1f, oreShare = 1f, fluxShare = 1f };
             if (restore != null && World.I != null && World.I.local != null && World.I.local.isHuman) World.I.local.gatherMultiplier *= shipPerks.gather;
             if (scenario == ScenarioId.Campaign) ApplyShipPerks(world, fresh: restore == null);
+            // Mbeki's bond: the player's structures are a little tougher in campaign missions, as the mission started with it
+            crewStructure = scenario != ScenarioId.Campaign ? 1f : restore != null ? (restore.crewStructure > 0f ? restore.crewStructure : 1f) : Crew.PerksFor(Ship).structureHealth;
+            if (crewStructure != 1f && world.local != null && world.local.isHuman)
+            {
+                var me = world.local; float f = crewStructure;
+                System.Action<Building> tough = b => { if (b.owner == me) { float share = b.hp / b.maxHp; b.maxHp *= f; b.hp = b.maxHp * share; } };
+                foreach (var b in world.buildings) tough(b);
+                world.buildingSpawned += tough;
+            }
             doctrinePending = false;
             if (restore != null) { doctrine = Doctrines.Parse(restore.doctrine); ApplyDoctrine(world); }   // before the saved units and structures come back
             else doctrine = Doctrine.None;
@@ -657,6 +669,7 @@ namespace RTS
             if (tallyNow)
             {
                 var tally = Homecoming.For(mission.def, mission.Won, w.local != null ? w.local.kills : 0, mission.Won && wonBefore);
+                tally = Homecoming.WithCrew(tally, Ship);   // Pike's bond: a little more salvage
                 Homecoming.Apply(Ship, tally);
                 if (!SaveShip()) detail += "\n<color=#ff8a80>" + SaveStore.ShipNotice + "</color>";
                 lastTally = tally;
