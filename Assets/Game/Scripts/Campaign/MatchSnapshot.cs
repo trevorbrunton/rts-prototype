@@ -53,6 +53,11 @@ namespace RTS
                 for (int k = gm.PendingPowersFor(p); k > 0 && uses > 0; k--) { uses--; power += FactionPowers.Cost(uses); }
                 s.players[p.id].power = Mathf.Min(FactionPowers.Cap, power); s.players[p.id].powerUses = uses;
             }
+            foreach (var p in w.players) if (p.id < s.players.Count) s.players[p.id].keystones = new List<string>(p.keystones);
+            // a keystone being dedicated isn't saved either: its cost comes back
+            foreach (var b in w.buildings)
+                if (b != null && b.alive && b.keystone != null && b.owner != null && b.owner.id < s.players.Count)
+                { s.players[b.owner.id].ore += b.keystone.ore; s.players[b.owner.id].flux += b.keystone.flux; }
             // research in progress isn't saved: give its cost back in the save so loading never loses resources
             foreach (var b in w.buildings)
             {
@@ -246,6 +251,14 @@ namespace RTS
                 // researched upgrade levels (older saves have none); research in progress isn't saved and restarts from zero
                 if (ps.upgrades != null)
                     for (int u = 0; u < p.upgradeLevel.Length && u < ps.upgrades.Length; u++) p.upgradeLevel[u] = Mathf.Max(0, ps.upgrades[u]);
+                p.keystones.Clear(); p.keystonePending.Clear();
+                if (ps.keystones != null)
+                    foreach (var id in ps.keystones)
+                    {
+                        var k = System.Array.Find(p.faction.keystones, x => x.id == id);   // an id this build doesn't know is skipped
+                        if (k != null && Keystones.ChosenAt(p, k.tier) == null) p.keystones.Add(id);   // one per tier, whatever the file says
+                    }
+                p.RefreshKeystones();
             }
 
             w.elapsed = s.elapsed;

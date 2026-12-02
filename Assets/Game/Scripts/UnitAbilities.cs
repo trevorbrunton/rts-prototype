@@ -67,12 +67,12 @@ namespace RTS
         /// <summary>Current attack range (longer while anchored).</summary>
         public float Range => AbilityRules.AttackRange(def, anchored);
         /// <summary>Current damage per shot including weapons research and a resonance field.</summary>
-        public float Damage => UpgradeRules.Damage(def, owner.WeaponLevel) * FieldRules.DamageFactor(owner.faction, inField);
+        public float Damage => UpgradeRules.Damage(def, owner.WeaponLevel) * FieldRules.DamageFactor(owner.faction, inField) * owner.KeystoneDamage;
         /// <summary>Current bonus damage against its bonus armour type, boosted by a resonance field like the rest of the shot.</summary>
         public float BonusDamage => def.bonusDamage * FieldRules.DamageFactor(owner.faction, inField);
         /// <summary>Damage of a Volley or Stomp (Dissonance, the Toll), boosted by a resonance field like a shot.</summary>
         public float AbilityDamage => Ability == null ? 0f : Ability.amount * FieldRules.DamageFactor(owner.faction, inField);
-        float Speed => def.speed * (slowTimer > 0f ? slowFactor : 1f);
+        float Speed => def.speed * owner.KeystoneSpeed * (slowTimer > 0f ? slowFactor : 1f);
 
         // ---------- Checks ----------
 

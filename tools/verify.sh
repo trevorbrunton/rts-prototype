@@ -120,6 +120,9 @@ run_player doctrine "RTS doctrine test: PASS" -batchmode -nographics -rts-doctri
 echo "== faction powers (Mandate by defending, Barrage and Hush on a group, rising cost)"
 run_player powers "RTS power test: PASS" -batchmode -nographics -rts-powertest
 
+echo "== keystones (one per tier, the other closes, effects apply, a load keeps them)"
+run_player keystones "RTS keystone test: PASS" -batchmode -nographics -rts-keystonetest
+
 echo "== campaign and save checks"
 RUN_TIMEOUT=360 run_player campaigntest "RTS campaign test: PASS" -batchmode -nographics -rts-campaigntest
 RUN_TIMEOUT=240 run_player savetest "RTS save test: PASS" -batchmode -nographics -rts-savetest

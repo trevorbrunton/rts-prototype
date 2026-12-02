@@ -13,6 +13,8 @@ namespace RTS
         /// <summary>The faction power currency and uses this match (missing in older saves: none).</summary>
         public float power;
         public int powerUses;
+        /// <summary>Keystones dedicated (KeystoneDef ids). One being dedicated isn't saved: its cost is refunded in the save.</summary>
+        public List<string> keystones = new List<string>();
         /// <summary>Squad games: seconds until this player's fallen commander returns (0: not waiting). Missing in older saves.</summary>
         public float commanderRespawn; }
 
