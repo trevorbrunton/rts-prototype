@@ -58,7 +58,7 @@ Step 3a turned the two placeholder factions into the outline's factions: the Dir
 | The Compact | Redoubts (turrets) reach 2 further (kept from the Directorate). | `turretRangeBonus = 2` |
 | The Drift | **Salvage**: destroying an enemy unit or structure returns 10% of its cost as ore. Replaces the Thornwild's regeneration, which suited an organic swarm, not a fleet. A half-built structure gives a share of what went into it. | `salvageShare = 0.10` (0.15 until balance round 3), rule in `SalvageRules` (`Entity.cs`) |
 
-## Models (no new art in this step)
+## Models
 
 The project keeps only the CC0 models it uses, so there was little to reassign. The Quaternius `Dino` (the Ravager's model) is unused on this branch but kept: story-3b gives it to the Seamkin Purl.
 
@@ -67,13 +67,22 @@ The project keeps only the CC0 models it uses, so there was little to reassign. 
 | Compact Rigger, Picket, Gantry | Quaternius rover, astronaut, mech | Unchanged. |
 | Compact Rimrider | Kenney `craft_speederA` | Its old model (it was the Lancer's). For a while it shared the Rigger's rover, so the raider and the worker looked the same; the review sent it back to the speeder. |
 | Compact structures | Kenney Space Kit hangars, generator, turret | Unchanged. |
-| Drift Scrapjack | Kenney `craft_speederA` | The one spare craft in the project, shared with the Rimrider; the owner's colour trims each. **Gap**: give one of them its own craft when more are imported. |
-| Drift Diver, Deckhand, Rambarge | Quaternius monsters (blob, cactus, spiky blob) | **Gap**: stand-ins until scrap-built craft are imported. |
-| Drift structures | Kenney Nature Kit mushrooms, stumps, cactus | **Gap**: stand-ins. |
+| Drift Diver | Kenney `craft_miner` | Imported from the Space Kit (3 Dec 2026), like every Drift model below. All are shaded rust (`Factions.DriftShade`) with the owner colour on the trim, so they read apart from the Compact's white metal. |
+| Drift Deckhand | Kenney `craft_racer` | |
+| Drift Scrapjack | Kenney `craft_speederD` | Its own craft now; the Rimrider keeps `craft_speederA`. |
+| Drift Rambarge | Kenney `craft_cargoA` | The biggest hull, for the heavy. |
+| Drift Mooring | Kenney `hangar_largeB` | The same hangar family as the Compact Gatehouse (`hangar_largeA`), told apart by its dark band and the rust. Kept over `structure_detailed`, an open frame that looked too much like the Berth and too thin at phone size. |
+| Drift Berth | Kenney `structure` | Open frame: crew bunks. |
+| Drift Slipway | Kenney `hangar_roundB` | |
+| Drift Wreckyard | Kenney `barrels` | A yard of salvage drums. Picked over `machine_barrel`, which is one tall drum and too narrow for a 3x3 footprint. |
+| Drift Gun Mast | Kenney `turret_single` | The Compact Redoubt has `turret_double`. |
+| Drift Captain Aldana | Quaternius Cactoro | **Gap**: still a stand-in. |
+
+How they look: [models-compact-vs-drift.png](../screenshots/models-compact-vs-drift.png) (Compact above, Drift below), and in a phone-layout skirmish as the Drift, [phone-drift-folded.png](../screenshots/phone-drift-folded.png) and [phone-drift-mooring.png](../screenshots/phone-drift-mooring.png).
 
 The model folders are still named `Models/Directorate` and `Models/Thornwild`. Renaming them means moving asset folders and their `.meta` files, which can wait for the art pass.
 
-**To close the gap without downloading anything:** `~/Downloads/kenney_space-kit.zip` (the full Kenney Space Kit, CC0, already credited) holds suitable models: `craft_miner` (Diver), `craft_speederB/C/D` or `craft_racer` (Deckhand, Scrapjack), `craft_cargoA/B` (Rambarge), `rover` (a second Compact vehicle, freeing the Rigger's model), and `structure`, `structure_detailed`, `hangar_largeB`, `hangar_roundB`, `machine_barrel`, `barrels`, `turret_single`, `satelliteDish` for Drift structures. Importing them was out of scope for this step.
+The Nature Kit mushrooms, stumps and cactus the Drift used before are removed; nothing else used them. The Quaternius monsters stay: the Seamkin and Captain Aldana use them. More of the Space Kit (`~/Downloads/kenney_space-kit.zip`, CC0) is still unused, for example `craft_cargoB`, `craft_speederB/C`, `rover` and `satelliteDish`.
 
 ## Decided (Trevor, 2 Dec 2026)
 
