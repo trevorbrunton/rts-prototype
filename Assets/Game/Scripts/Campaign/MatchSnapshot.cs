@@ -29,6 +29,7 @@ namespace RTS
                 factionIndex = gm.scenario == ScenarioId.Campaign ? FactionIndex(w.local?.faction, gm.factionIndex) : gm.factionIndex,
                 enemyFactionIndex = gm.scenario == ScenarioId.Campaign ? FactionIndex(gm.enemy?.faction, gm.enemyFactionIndex) : gm.enemyFactionIndex,
                 difficulty = (int)gm.difficulty,
+                shipHealth = gm.shipPerks.health, shipSight = gm.shipPerks.sight, shipGather = gm.shipPerks.gather,
                 doctrine = gm.doctrine.ToString(),
                 mutation = gm.mutation != null ? gm.mutation.id : null, mutationWeek = gm.mutation != null ? gm.mutationWeek : null,
                 armySize = (int)gm.armySize,
@@ -63,6 +64,7 @@ namespace RTS
                     wave = gm.waves != null && gm.waves.IsWaveUnit(u),
                     phaseLeft = u.PhaseTimeLeft, phaseX = u.PhaseTarget.x, phaseZ = u.PhaseTarget.z, abilityCd = u.AbilityCooldownLeft,
                     hasPhaseFrom = u.Phased, phaseFromX = u.Phased ? u.PhaseOrigin.x : 0f, phaseFromZ = u.Phased ? u.PhaseOrigin.z : 0f,
+                    shipBoosted = u.shipBoosted,
                     paid = u.paid, anchored = u.Anchored, heldBeforeAnchor = u.HeldBeforeAnchor,
                     follows = u.followsCommander,
                 };
@@ -169,6 +171,11 @@ namespace RTS
                 if (def == null) { skipped++; continue; }
                 var pos = new Vector3(Mathf.Clamp(us.x, 0.5f, w.width - 0.5f), 0f, Mathf.Clamp(us.z, 0.5f, w.height - 0.5f));
                 var u = w.SpawnUnit(def, owner, pos);
+                if (us.shipBoosted && s.shipHealth > 0f)
+                {
+                    // the ship's perks, as the mission started with them, before the saved health is put back
+                    u.maxHp *= s.shipHealth; u.vision *= Mathf.Max(1f, s.shipSight); u.shipBoosted = true;
+                }
                 u.transform.rotation = Quaternion.Euler(0f, us.rotY, 0f);
                 u.paid = us.paid;
                 u.hp = Mathf.Clamp(us.hp, 1f, u.maxHp);

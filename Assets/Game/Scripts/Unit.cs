@@ -17,6 +17,8 @@ namespace RTS
         public int carry;
         public ResourceType carryType;
         public bool moving;
+        /// <summary>Started a campaign mission with the ship's perks (health, sight), so a load can give them back.</summary>
+        public bool shipBoosted;
         /// <summary>Squad games: keeps a slot behind the commander and fights near it (CommanderDirector).</summary>
         public bool followsCommander;
 

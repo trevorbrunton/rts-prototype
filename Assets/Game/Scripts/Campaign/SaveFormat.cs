@@ -26,6 +26,8 @@ namespace RTS
         public int nodeX = -1, nodeY = -1;     // gather node cell
         public int buildX = -1, buildY = -1;   // structure being built
         public bool wave;                       // part of a raider wave
+        /// <summary>Started the mission with the ship's health and sight perks.</summary>
+        public bool shipBoosted;
         /// <summary>Squad games: follows its side's commander. Missing in older saves (false).</summary>
         public bool follows;
         /// <summary>Seconds left in the Seam (0: not phased) and where the unit re-emerges. Version 4.</summary>
@@ -91,6 +93,8 @@ namespace RTS
         /// <summary>The computer opponent's faction (index into Factions.All). Version 4; older saves get the other of the first two.</summary>
         public int enemyFactionIndex = 1;
         public bool fog = true;
+        /// <summary>The ship perks the campaign mission started with (0: none saved, older saves).</summary>
+        public float shipHealth, shipSight, shipGather;
         /// <summary>The weekly mutation (MutationDef id) and its week, for a holdout played as one. Missing: a plain holdout.</summary>
         public string mutation, mutationWeek;
         /// <summary>The opening doctrine card (Doctrine name). Missing or unknown: none.</summary>

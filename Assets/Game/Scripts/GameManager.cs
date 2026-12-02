@@ -98,6 +98,35 @@ namespace RTS
         public Tally? lastTally;
         bool lossTallied, wonBefore;
 
+        /// <summary>
+        /// The ship's perks for a campaign mission (ShipRules.PerksFor). A new mission gets them all; a loaded one already
+        /// has the starting ones in its save, so only the lasting rate (gathering) is put back.
+        /// </summary>
+        void ApplyShipPerks(World world, bool fresh)
+        {
+            var me = world.local;
+            if (me == null || !me.isHuman) return;
+            if (!fresh) return;   // a loaded mission brings back the perks it started with (MatchSnapshot)
+            var k = ShipRules.PerksFor(Ship, Progress);
+            shipPerks = k;
+            me.gatherMultiplier *= k.gather;
+            me.ore = Mathf.Round(me.ore * k.oreShare); me.flux = Mathf.Round(me.flux * k.fluxShare);
+            foreach (var u in world.units)
+                if (u.owner == me) { u.maxHp *= k.health; u.hp *= k.health; u.vision *= k.sight; u.shipBoosted = true; }
+            var hq = world.MainBase(me);
+            if (hq == null || k.extraSoldiers <= 0) return;
+            var f = me.faction;
+            var light = f.Building(f.barracks).trains.Count > 0 ? f.Unit(f.Building(f.barracks).trains[0]) : null;
+            for (int i = 0; light != null && i < k.extraSoldiers; i++)
+            {
+                var u = world.SpawnUnit(light, me, world.FreeSpotNear(hq, hq.Center + new Vector3(0, 0, -hq.def.size)));
+                u.maxHp *= k.health; u.hp *= k.health; u.vision *= k.sight; u.shipBoosted = true;
+            }
+        }
+
+        /// <summary>The ship perks this campaign mission started with (saved with it, so a load keeps them as they were).</summary>
+        public ShipRules.Perks shipPerks = new ShipRules.Perks { health = 1f, gather = 1f, sight = 1f, oreShare = 1f, fluxShare = 1f };
+
         public bool SaveShip()
         {
             if (SaveStore.SaveShip(Ship, out var error)) return true;
@@ -317,6 +346,11 @@ namespace RTS
             else Scenarios.BuildMission(this, world, missionIndex, restore);
             foreach (var p in world.players) p.armyCap = ArmyRules.CapFor(armySize);
             ApplyMutation(world);
+            shipPerks = restore != null && restore.shipGather > 0f
+                ? new ShipRules.Perks { health = restore.shipHealth, gather = restore.shipGather, sight = restore.shipSight, oreShare = 1f, fluxShare = 1f }
+                : new ShipRules.Perks { health = 1f, gather = 1f, sight = 1f, oreShare = 1f, fluxShare = 1f };
+            if (restore != null && World.I != null && World.I.local != null && World.I.local.isHuman) World.I.local.gatherMultiplier *= shipPerks.gather;
+            if (scenario == ScenarioId.Campaign) ApplyShipPerks(world, fresh: restore == null);
             doctrinePending = false;
             if (restore != null) { doctrine = Doctrines.Parse(restore.doctrine); ApplyDoctrine(world); }   // before the saved units and structures come back
             else doctrine = Doctrine.None;

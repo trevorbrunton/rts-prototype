@@ -403,6 +403,8 @@ namespace RTS
             Debug.Log("RTS campaign test: trial gate checked");
         }
 
+        bool shipPerksCheck, relayCheck;
+
         IEnumerator CampaignTest()
         {
             var gm = GameManager.I;
@@ -425,6 +427,30 @@ namespace RTS
                 Time.timeScale = 6f;
                 yield return new WaitForSecondsRealtime(0.5f);
                 Check(gm.mission != null && gm.mission.index == i, "mission " + (i + 1) + " director running");
+                if (shipPerksCheck)
+                {
+                    // the mission after the bays were repaired: +8% health on starting units and one extra soldier, kept through a load
+                    shipPerksCheck = false;
+                    var me = World.I.local;
+                    var u0 = World.I.units.Find(u => u.owner == me);
+                    Check(u0 != null && Mathf.Approximately(u0.maxHp, u0.def.hp * ShipRules.MedBayHealth), "med bay: starting units have more health");
+                    var f = me.faction;
+                    var soldier = f.Unit(f.Building(f.barracks).trains[0]);
+                    Check(World.I.units.Exists(u => u.owner == me && u.def == soldier && u.shipBoosted), "hangar: an extra soldier waits at the base");
+                    Check(Mathf.Approximately(me.gatherMultiplier, 1f) || Mathf.Approximately(me.gatherMultiplier, ShipRules.RelayGather), "no stray gathering bonus");
+                    // the perks survive a save and load
+                    Check(gm.SaveCurrentGame(out var msg), "save with ship perks: " + msg);
+                    gm.QuitToMenu();
+                    Check(gm.ContinueSavedGame(out msg), "load with ship perks: " + msg);
+                    yield return null;
+                    var r0 = World.I.units.Find(u => u.owner == World.I.local && u.shipBoosted);
+                    Check(r0 != null && Mathf.Approximately(r0.maxHp, r0.def.hp * ShipRules.MedBayHealth), "a load keeps the med bay's health on starting units");
+                }
+                if (relayCheck)
+                {
+                    relayCheck = false;
+                    Check(Mathf.Approximately(World.I.local.gatherMultiplier, ShipRules.RelayGather), "Gate 7 relay: +5% gathering (" + World.I.local.gatherMultiplier + ")");
+                }
                 Check(gm.SaveCurrentGame(out _) && SaveStore.HasSave, "mission " + (i + 1) + " saved mid-mission");
                 Check(World.I.local.faction == CampaignDefs.Missions[i].PlayerFaction && gm.enemy.faction == CampaignDefs.Missions[i].EnemyFaction,
                       "mission " + (i + 1) + ": the factions its definition names");
@@ -460,8 +486,23 @@ namespace RTS
                     gm.ReloadProgress();
                     Check(gm.Ship.salvage == salvage, "the ship log reloads from disk as it was (" + gm.Ship.salvage + ", " + salvage + ")");
                     HUD.ShowMainMenu();
+                    // the ship's bays: repaired with salvage, their perks on the next mission's starting units
+                    gm.Ship.salvage += 1000;
+                    string bayWhy = null;
+                    bool repaired = ShipRules.RepairBay(gm.Ship, "med_bay", out bayWhy) && ShipRules.RepairBay(gm.Ship, "hangar", out bayWhy) && gm.SaveShip();
+                    Check(repaired, "both bays repaired: " + bayWhy);
+                    shipPerksCheck = true;
                 }
                 else gm.QuitToMenu();
+                if (CampaignDefs.Missions[i].id == "first_light")
+                {
+                    // chapter 1's wins bring home the Gate 7 manifest's items; handing them in relights its service
+                    string why = "the manifest isn't complete";
+                    bool handed = ShipRules.CanHandIn(gm.Ship, ShipRules.Gate7) && ShipRules.HandIn(gm.Ship, ShipRules.Gate7, out why) && gm.SaveShip();
+                    Check(handed, "the Gate 7 manifest is complete after chapter 1 and hands in: " + why);
+                    Check(gm.Ship.seamDamage == 0, "handing in costs no Seam Damage");
+                    relayCheck = true;
+                }
                 yield return null;
             }
             Check(gm.scenario == ScenarioId.Holdout, "back in the menu the scenario choice is Holdout again, not " + gm.scenario);
