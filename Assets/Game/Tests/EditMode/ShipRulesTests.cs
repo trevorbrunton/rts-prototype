@@ -108,6 +108,32 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void StackedFluxStaysWithinTenPercent()
+        {
+            var log = new ShipLog();
+            var p = CampaignProgress.New();
+            for (int i = 0; i < CampaignDefs.Missions.Count; i++) p.RecordVictory(i, 300f, false);
+            var ship = ShipRules.PerksFor(log, p);
+            var crew = new Crew.Perks { structureHealth = 1f, salvage = 1f, fluxShare = 1.05f };   // the Ledger at bond 2
+            Assert.That(ship.fluxShare * crew.fluxShare, Is.GreaterThan(ShipRules.MaxPerk), "the two stack past 10% unheld");
+            Assert.AreEqual(ShipRules.MaxPerk, ShipRules.StartingFlux(ship, crew), 1e-5);
+            Assert.AreEqual(1.05f, ShipRules.StartingFlux(ShipRules.PerksFor(new ShipLog(), CampaignProgress.New()), crew), 1e-5, "alone it is untouched");
+        }
+
+        [Test]
+        public void TheRingLoopEndsWhenEverySectorIsClaimed()
+        {
+            var p = CampaignProgress.New();
+            var sectors = ShipRules.SectorsFor(1);
+            Assert.IsFalse(ShipRules.LoopComplete(p, 1));
+            for (int i = 0; i < sectors.Count - 1; i++) p.RecordVictory(sectors[i].mission, 300f, false);
+            Assert.IsFalse(ShipRules.LoopComplete(p, 1), "one sector still held by the enemy");
+            p.RecordVictory(sectors[sectors.Count - 1].mission, 300f, false);
+            Assert.IsTrue(ShipRules.LoopComplete(p, 1));
+            Assert.IsFalse(ShipRules.LoopComplete(p, 2), "no map for chapter 2 yet");
+        }
+
+        [Test]
         public void ChapterOnesFirstWinsBringHomeEnoughForTheManifest()
         {
             var log = new ShipLog();
