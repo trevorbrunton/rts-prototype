@@ -80,6 +80,29 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void DefendingWinsUnderEveryPreset()
+        {
+            var s = Calm(); s.threat = true; s.threatShare = 0f; s.edge = 0.3f; s.bank = 2f;
+            foreach (var id in new[] { "classic", "unsung", "dane", "rhee" })
+            {
+                var sc = Scores(s, StrategyPreset.For(id));
+                for (int i = 0; i < StrategyLayer.Count; i++)
+                    if (i != (int)Stance.Defend) Assert.Greater(sc[(int)Stance.Defend], sc[i], id + " " + (Stance)i);
+            }
+        }
+
+        [Test]
+        public void AMaxedArmyGoesWhateverTheOdds()
+        {
+            var s = Calm(); s.edge = 0.5f; s.armyFill = 1.5f;
+            var sc = Scores(s, StrategyPreset.Classic);
+            Assert.Greater(sc[(int)Stance.BuildUp], sc[(int)Stance.Attack], "outmatched: build up");
+            s.mustMoveOut = true;
+            sc = Scores(s, StrategyPreset.Classic);
+            Assert.Greater(sc[(int)Stance.Attack], sc[(int)Stance.BuildUp], "maxed out: go anyway");
+        }
+
+        [Test]
         public void PresetsTiltTheSameSituation()
         {
             var s = Calm(); s.edge = 1.1f; s.armyFill = 0.8f; s.saturation = 0.9f;

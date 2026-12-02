@@ -63,6 +63,7 @@ namespace RTS
             s.edge = enemyKnown > 0f ? tallyB.power / enemyKnown / ratio : 2f;
             s.winChance = profile.fightPredictor ? FightPredictor.WinChance(tallyB.power, enemyKnown, IntelUncertainty()) : -1f;
             s.armySupply = supply;
+            s.mustMoveOut = (me.supplyUsed >= Player.MaxSupply - 4 || me.ArmyCapped) && supply >= 10 || supply >= profile.moveOutSupply;
             s.minArmySupply = profile.moveOutMinSupply;
             s.armyFill = supply / (float)Mathf.Max(1, attackSupply);
             s.idle = homeIdle.Peek(now) / Mathf.Max(1f, profile.idleMoveOut);

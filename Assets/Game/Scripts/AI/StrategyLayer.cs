@@ -38,6 +38,8 @@ namespace RTS
         public string raidLock;
         /// <summary>Seconds since the last raid went out, over the profile's harassInterval.</summary>
         public float sinceRaid;
+        /// <summary>The army is maxed out or past moveOutSupply: it goes whatever the odds (as the classic AI does).</summary>
+        public bool mustMoveOut;
     }
 
     /// <summary>
@@ -124,10 +126,10 @@ namespace RTS
             else if (s.armySupply < s.minArmySupply) Set(scores, why, Stance.Attack, 0f, "army " + s.armySupply + " < " + s.minArmySupply + " supply");
             else
             {
-                float odds = s.winChance >= 0f ? WinAttack.Eval(s.winChance) : EdgeAttack.Eval(s.edge);
+                float odds = s.mustMoveOut ? 1f : s.winChance >= 0f ? WinAttack.Eval(s.winChance) : EdgeAttack.Eval(s.edge);
                 float size = Mathf.Max(Fill.Eval(s.armyFill), Boredom.Eval(s.idle) * 0.8f);
                 Set(scores, why, Stance.Attack, p.Weight(Stance.Attack) * Utility.Combine(odds, size),
-                    (s.winChance >= 0f ? "win " + Pct(s.winChance) : "edge " + F(s.edge)) + ", fill " + F(s.armyFill));
+                    (s.mustMoveOut ? "maxed out, goes whatever the odds" : s.winChance >= 0f ? "win " + Pct(s.winChance) : "edge " + F(s.edge)) + ", fill " + F(s.armyFill));
             }
 
             // expand: possible, then saturation or bank, and safety
@@ -149,6 +151,11 @@ namespace RTS
             // build up: always open; stronger when we are behind
             Set(scores, why, Stance.BuildUp, p.Weight(Stance.BuildUp) * Mathf.Clamp(0.25f + 0.5f * Behind.Eval(s.edge), 0.25f, 0.75f),
                 "edge " + F(s.edge));
+
+            // attacked at home, defending wins for every preset: what is still open (build up, tech) counts half
+            if (s.threat)
+                for (int i = 0; i < Count; i++)
+                    if (i != (int)Stance.Defend) scores[i] *= 0.5f;
         }
 
         static void Set(float[] scores, string[] why, Stance s, float score, string reason)

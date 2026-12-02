@@ -79,6 +79,7 @@ namespace RTS
             if (kind == LaunchKind.HoldForLook) RequestLook();
             else if (kind != LaunchKind.None && plans.TryLaunch(now, true, profile.attackCooldown, kind != LaunchKind.Attack))
             {
+                holdSince = -1f;
                 if (kind == LaunchKind.MoveOut) stats.moveOuts++;
                 if (kind == LaunchKind.Push) stats.pushes++;
                 if (stats.firstAttackAt < 0f) stats.firstAttackAt = now;
@@ -291,6 +292,10 @@ namespace RTS
             }
         }
 
+        // H5: when the attack started holding ground (-1: not holding), and the longest a stand-off lasts
+        float holdSince = -1f;
+        const float HoldLimit = 20f;
+
         void AttackTick()
         {
             if (attackers.Count == 0) { hurtAt = attackAim; hurtTime = now; plans.AttackSpent(now, profile.attackCooldown); return; }
@@ -303,7 +308,11 @@ namespace RTS
             float retreatRatio = AIKnobs.RetreatRatio(profile.retreatRatio, profile.salvageTrades, f.salvageShare);
             // H5 (fightPredictor): retreat on the predicted odds, and hold ground (no new target) while the odds are only even
             float odds = 0f;
-            var call = profile.fightPredictor ? Predict(ourPower, tallyB.power, out odds) : FightCall.Commit;
+            // nothing of theirs near the attack: press on (the group may just be strung out after a gate)
+            var call = profile.fightPredictor && tallyB.power > 0f ? Predict(ourPower, tallyB.power, out odds) : FightCall.Commit;
+            if (call != FightCall.Hold) holdSince = -1f;
+            else if (holdSince < 0f) holdSince = now;
+            else if (now - holdSince > HoldLimit) call = odds < 0.5f ? FightCall.Retreat : FightCall.Commit;   // a stand-off ends one way or the other
             bool beaten = profile.fightPredictor ? call == FightCall.Retreat : RetreatLogic.ShouldRetreat(ourPower, tallyB.power, retreatRatio);
             if (brain.Enabled && profile.fightPredictor)
                 brain.Board("fight", call.ToString().ToLowerInvariant() + ": win " + Pct(odds) + ", keep " + Pct(FightPredictor.Survivors(ourPower, tallyB.power)) + " (power " + N(ourPower) + " vs " + N(tallyB.power) + ")");
@@ -325,6 +334,7 @@ namespace RTS
                 attackTarget = noise.Misclick(noiseRng, attackAim);
                 foreach (var u in attackers) if (u.IsIdle) u.AttackMoveTo(attackTarget);
             }
+            else foreach (var u in attackers) if (u.IsIdle && Unit.Dist2D(u.Pos, c) > profile.fightRadius) u.AttackMoveTo(c);   // holding: stragglers close up
             // reinforcements gathered at home join the push (all but the home guard, if any)
             int keep = AIKnobs.ShareOf(army.Count, profile.homeGuardShare);
             if (profile.difficulty != Difficulty.Easy && !threat && home.Count - keep >= 4)
@@ -388,11 +398,13 @@ namespace RTS
             brain.Record(now, "launch", kind.ToString().ToLowerInvariant() + " at " + TargetName(attackAim), 0f, why, others.ToArray());
         }
 
+        readonly List<EnemyIntel.KnownStructure> nameScratch = new List<EnemyIntel.KnownStructure>();
+
         /// <summary>A known enemy structure at a point, by name ("their Hub"), or the grid cell searched.</summary>
         string TargetName(Vector3 p)
         {
-            intel.CopyStructures(knownStructures);
-            foreach (var k in knownStructures) if (Unit.Dist2D(k.pos, p) < 1f) return k.def.name;
+            intel.CopyStructures(nameScratch);   // its own list: logging leaves knownStructures alone
+            foreach (var k in nameScratch) if (Unit.Dist2D(k.pos, p) < 1f) return k.def.name;
             return "(" + Mathf.RoundToInt(p.x) + "," + Mathf.RoundToInt(p.z) + ")";
         }
 

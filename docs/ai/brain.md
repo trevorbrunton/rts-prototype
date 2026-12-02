@@ -30,8 +30,8 @@ Matches are deterministic by seed, so the log is also the replay: rerun the seed
 
 | Stance | Ruled out when | Scored on | What it does |
 | --- | --- | --- | --- |
-| Defend | no attack at home | how big the attack is | Always wins while attacked at home; attack, expand and raid are ruled out |
-| Attack | locked (first attack time, retreat lock, cooldown), or under `moveOutMinSupply` | odds (power edge, or the fight predictor's chance) x army size (or boredom after idling) | Launches the attack (looking first on old news, as before) |
+| Defend | no attack at home | how big the attack is | Always wins while attacked at home, for every preset: attack, expand and raid are ruled out and the rest count half |
+| Attack | locked (first attack time, retreat lock, cooldown), or under `moveOutMinSupply` | odds (power edge, or the fight predictor's chance) x army size (or boredom after idling); a maxed-out army, or one past `moveOutSupply`, counts full odds and goes whatever the odds, as the classic AI does | Launches the attack (looking first on old news, as before) |
 | Expand | a base on the way, at the base cap, too early, no free site, main base adrift | saturation or ore bank x safety | Starts the next base (replaces `ExpansionPlanner.ShouldExpand`) |
 | Tech | nothing left, no free research structure, too early | bank x safety | Holds production back for research (as `prioritiseResearch`) |
 | Raid | doesn't raid, a raid is out, too early, too few raiders, enemy base unknown | time since the last raid | Sends the raid (replaces the raid timer) |
@@ -54,7 +54,8 @@ The classic launch rules, ratio tests and raid timer are bypassed while the laye
 | --- | --- | --- |
 | Ready to attack | power >= known enemy x `attackPowerRatio` | chance >= `predictCommit` (0.6) |
 | Attack force retreats | power < enemy x `retreatRatio` | chance < `predictRetreat` (0.25; lower for the Drift's salvage) |
-| Between the two | keeps pushing to the next target | **holds**: fights where it stands, picks no new target, reinforcements still join |
+| Between the two | keeps pushing to the next target | **holds**: fights where it stands, picks no new target, stragglers close up, reinforcements still join; after 20 s it retreats below 50% or pushes on |
+| No enemy near the attack | pushes on | pushes on (even if the group is strung out) |
 | Flank group | ratio test | same retreat bar |
 | Strategy layer's attack odds | power edge curve | the chance |
 
