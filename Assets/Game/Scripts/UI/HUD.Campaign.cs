@@ -14,7 +14,7 @@ namespace RTS
     /// </summary>
     public partial class HUD
     {
-        public enum MenuScreen { Main, Campaign, Briefing, Ship, Drills }
+        public enum MenuScreen { Main, Campaign, Briefing, Ship, Drills, Gauntlet }
 
         /// <summary>Which menu page shows while the game is in the Menu state.</summary>
         public static MenuScreen MenuPage = MenuScreen.Main;
@@ -53,6 +53,7 @@ namespace RTS
             BuildDebrief();
             BuildShip();
             BuildDrills();
+            BuildGauntlet();
         }
 
         void RefreshCampaignScreens(GameManager gm)
@@ -66,6 +67,9 @@ namespace RTS
             bool drillsPage = inMenu && MenuPage == MenuScreen.Drills;
             SetActive(drillsScreen, drillsPage);
             if (drillsPage) RefreshDrills();
+            bool gauntletPage = inMenu && MenuPage == MenuScreen.Gauntlet;
+            SetActive(gauntletScreen, gauntletPage);
+            if (gauntletPage) RefreshGauntlet(gm);
             SetActive(shipScreen, shipPage);
             if (shipPage) RefreshShip(gm);
             SetActive(campaignScreen, camp);

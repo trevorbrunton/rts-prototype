@@ -160,7 +160,7 @@ namespace RTS
         public static float GatherScale(GauntletRun r) => r != null && r.Has(Boon.DeepSeams) ? 1.1f : 1f;
         public static float HealthScale(GauntletRun r) => r != null && r.Has(Boon.Plating) ? 1.1f : 1f;
         public static float VisionScale(GauntletRun r) => r != null && r.Has(Boon.KeenEyes) ? 1.15f : 1f;
-        public static float TrainTimeScale(GauntletRun r) => r != null && r.Has(Boon.QuickHands) ? 0.9f : 1f;
+        public static float TrainSpeed(GauntletRun r) => r != null && r.Has(Boon.QuickHands) ? 1.1f : 1f;
         public static int ExtraOre(GauntletRun r) => r != null && r.Has(Boon.WarChest) ? 150 : 0;
         public static int ExtraSoldiers(GauntletRun r) => r != null && r.Has(Boon.Muster) ? 3 : 0;
 

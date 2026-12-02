@@ -16,6 +16,8 @@ namespace RTS
         /// <summary>Combat units alive plus those queued; recounted with supply every frame.</summary>
         public int armyCount;
         public float gatherMultiplier = 1f;
+        /// <summary>How fast this player's buildings train (a Gauntlet boon raises it).</summary>
+        public float trainSpeed = 1f;
         /// <summary>Keystones dedicated this match (KeystoneDef ids) and tiers being dedicated now.</summary>
         public readonly System.Collections.Generic.List<string> keystones = new System.Collections.Generic.List<string>();
         public readonly System.Collections.Generic.HashSet<int> keystonePending = new System.Collections.Generic.HashSet<int>();
