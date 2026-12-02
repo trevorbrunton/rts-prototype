@@ -21,9 +21,4 @@ Every drop in the [live game plan](../live-ops.md) gets checked against the page
 - **Powers follow one template.** Each faction earns its own currency, capped at 300, and spends it on one area power. It costs 100, then 1.5 times more per use, up to 300.
 - **Every faction can lose.** Each page lists the faction's weakness. A drop may soften it for one mission, never for good.
 - **Names are checked** against StarCraft, Warcraft, Command and Conquer, Age of Empires, Halo, Warhammer 40k, Supreme Commander, Homeworld, Stellaris, Mass Effect, Gears of War, Destiny and Overwatch, as in [names.md](../../story/names.md). Plain English words are fine. A distinctive coined term or a famous unit or hero name is not. A mechanic that copies another game's signature (a Nydus-style tunnel, Terran lift-off) needs its own shape and its own name.
-- **Tests cover part of this.** `FactionTests.RetiredNamesAreGoneFromTheFactions` and `RetiredNamesAreGoneFromTheCampaignText` keep retired names out of faction, unit, building, ability and upgrade text and campaign text ("Anchor" is only allowed inside "Gate Anchor"). `SeamkinTests.SeamkinNamesAvoidBorrowedTerms` does the same for Seamkin borrowed terms. Neither checks keystone, commander or power names yet, so check those by hand.
-
-## Known gaps on `main`
-
-- The Compact keystone **Bastion** is a retired name (an Overwatch hero, see names.md) that slipped in because the tests don't read keystones. It should be renamed and the tests extended.
-- The Drift's Cast Off button says "lift off" in its subtitle and tooltip. The ability name is fine; that wording echoes Terran lift-off and should change.
+- **Tests cover part of this.** `FactionTests.RetiredNamesAreGoneFromTheFactions` and `RetiredNamesAreGoneFromTheCampaignText` keep retired names out of faction, unit, building, ability and upgrade text and campaign text ("Anchor" is only allowed inside "Gate Anchor"). `SeamkinTests.SeamkinNamesAvoidBorrowedTerms` does the same for Seamkin borrowed terms. Both also read keystone, commander and power names.

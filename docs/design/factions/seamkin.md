@@ -37,5 +37,5 @@ From the story outline: lit gates damaging the Seamkin, and collapsing a gate fo
 
 - Music and cloth. Sound words (Thrum, Bourdon, Toll, Knell, Belfry, Keener Pitch, Dissonance) and textile words (Carder, Purl, Tenter, Darning, Close Weave, Swift Thread).
 - Quiet over loud: names suggest stillness and hush (Quietfold, Still Point, Hush).
-- Borrowed terms are banned, including creep, warp, blink, psi, brood, hive, overmind, nexus, pylon, swarm and queen. The full list is in `SeamkinTests.SeamkinNamesAvoidBorrowedTerms`, which checks unit, building, ability and upgrade text. Check keystone, commander and power names by hand, and add a term to the test when a new near miss turns up.
+- Borrowed terms are banned, including creep, warp, blink, psi, brood, hive, overmind, nexus, pylon, swarm and queen. The full list is in `SeamkinTests.SeamkinNamesAvoidBorrowedTerms`, which checks unit, building, ability, upgrade, keystone, commander and power text. Add a term to the test when a new near miss turns up.
 - No names from the checked games, and no "void", "shadow" or "dark" clichés.
