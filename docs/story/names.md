@@ -149,7 +149,7 @@ Same checking method as above (general knowledge of the games listed at the top,
 |---|---|---|---|---|
 | The Compact | **Gate Anchor** | `gate_anchor` | A structure; two linked anchors move units between bases | From the outline. No game unit or structure of that name known. "Anchor" alone was retired from the Gantry's ability (now Brace) for this reason; `FactionTests.RetiredNamesAreGone` still bans "Anchor" anywhere except inside "Gate Anchor". ("Gateway" was avoided: StarCraft Protoss structure. "Warp Gate", "Nydus" and "Recall" also avoided: StarCraft.) |
 | The Compact | **Transit** (command) | | Sends the selection through the nearest linked anchor | Generic word. |
-| The Drift | **Moorings** (signature) | | The Drift's structures cast off, drift and moor elsewhere | From the outline. |
+| The Drift | **Moorings** (signature) | | The Drift's Mooring (main base) casts off, drifts and moors elsewhere | From the outline. |
 | The Drift | **Cast Off** (command) | | Lifts a structure off | Nautical term. StarCraft's Terran buildings do something similar with "Lift Off" and "Land"; those words were avoided. |
 | The Drift | **Moor** (command) | | Chooses open ground to settle on | Nautical term; ties in with the Mooring main base. |
 

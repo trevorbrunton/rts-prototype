@@ -156,6 +156,13 @@ namespace RTS
             var ordered = new List<BuildingSave>(s.buildings.Count);
             foreach (var bs in s.buildings) if (!bs.adrift || !SaveMigration.FormerlyLifted(bs.def)) ordered.Add(bs);
             foreach (var bs in s.buildings) if (bs.adrift && SaveMigration.FormerlyLifted(bs.def)) ordered.Add(bs);
+            // ground saved hulks are heading for, kept clear so a stranded structure doesn't take a Mooring's site
+            var reserved = new List<RectInt>();
+            foreach (var bs in s.buildings)
+                if (bs.adrift && bs.moorX >= 0 && bs.moorY >= 0 && bs.owner >= 0 && bs.owner < w.players.Count
+                    && w.players[bs.owner].faction.buildings.TryGetValue(bs.def, out var hd) && hd.liftSpeed > 0f)
+                    reserved.Add(new RectInt(bs.moorX, bs.moorY, hd.size, hd.size));
+            int noRoom = 0;
             foreach (var bs in ordered)
             {
                 if (bs.owner < 0 || bs.owner >= w.players.Count) { skipped++; continue; }
@@ -164,8 +171,11 @@ namespace RTS
                 var cell = new Vector2Int(bs.cellX, bs.cellY);
                 if (bs.adrift && bs.complete && def.liftSpeed <= 0f)
                 {
-                    var site = NearestOpenSite(w, def.size, new Vector3(bs.x, 0f, bs.z));
-                    if (site == null) { skipped++; continue; }
+                    // where it was told to moor, if that is still good ground, else the nearest good ground to where it hovered
+                    var moor = new Vector2Int(bs.moorX, bs.moorY);
+                    var site = bs.moorX >= 0 && bs.moorY >= 0 && OpenSite(w, def.size, moor, reserved) ? moor
+                        : NearestOpenSite(w, def.size, new Vector3(bs.x, 0f, bs.z), reserved);
+                    if (site == null) { noRoom++; continue; }
                     cell = site.Value;
                 }
                 // a hulk adrift claims no cells: it may hover over rocks or other structures
@@ -297,6 +307,7 @@ namespace RTS
             var hq = w.MainBase(w.local);
             if (hq != null && CameraRig.I != null) CameraRig.I.JumpTo(hq.Center);
             if (skipped > 0) warning = (warning == null ? "" : warning + " ") + skipped + " saved item(s) were not recognised and were left out.";
+            if (noRoom > 0) warning = (warning == null ? "" : warning + " ") + noRoom + " saved structure(s) adrift that can no longer cast off found no open ground to moor on and were left out.";
             return warning;
         }
 
@@ -310,10 +321,24 @@ namespace RTS
         static bool InMap(World w, int x, int y) => x >= 0 && y >= 0 && x < w.width && y < w.height;
 
         /// <summary>
-        /// The corner cell of the open footprint (size x size, inside the map) nearest a hulk centred at
-        /// <paramref name="center"/>, searched in rings up to 24 cells out; null if there is none.
+        /// Whether a size x size footprint with its corner on <paramref name="c"/> is good ground to put a structure down on
+        /// while loading: inside the map's 1-cell margin, open, joined to the main ground (not a sealed pocket) and clear
+        /// of <paramref name="reserved"/> (the sites saved hulks are heading for). The same tests as World.CanLand.
         /// </summary>
-        internal static Vector2Int? NearestOpenSite(World w, int size, Vector3 center)
+        internal static bool OpenSite(World w, int size, Vector2Int c, List<RectInt> reserved)
+        {
+            if (c.x < 1 || c.y < 1 || c.x + size > w.width - 1 || c.y + size > w.height - 1) return false;
+            if (!w.grid.IsRectFree(c.x, c.y, size, size) || !w.grid.OnMainGround(c)) return false;
+            var r = new RectInt(c.x, c.y, size, size);
+            if (reserved != null) foreach (var o in reserved) if (o.Overlaps(r)) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// The corner cell of the OpenSite footprint nearest a hulk centred at <paramref name="center"/>, searched in rings
+        /// up to 24 cells out; null if there is none.
+        /// </summary>
+        internal static Vector2Int? NearestOpenSite(World w, int size, Vector3 center, List<RectInt> reserved = null)
         {
             var c0 = new Vector2Int(Mathf.RoundToInt(center.x - size * 0.5f), Mathf.RoundToInt(center.z - size * 0.5f));
             for (int r = 0; r <= 24; r++)
@@ -322,8 +347,7 @@ namespace RTS
                     {
                         if (Mathf.Abs(dx) != r && Mathf.Abs(dy) != r) continue;
                         var c = new Vector2Int(c0.x + dx, c0.y + dy);
-                        if (c.x < 0 || c.y < 0 || c.x + size > w.width || c.y + size > w.height) continue;
-                        if (w.grid.IsRectFree(c.x, c.y, size, size)) return c;
+                        if (OpenSite(w, size, c, reserved)) return c;
                     }
             return null;
         }

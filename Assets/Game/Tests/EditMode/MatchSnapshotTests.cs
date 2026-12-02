@@ -325,13 +325,13 @@ namespace RTS.Tests
             var w2 = DriftWorld();
             Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
             var back = w2.buildings.Find(b => b.def.id == f.hq && b.Adrift);
+            Assert.IsNotNull(back, "the first Mooring comes back adrift");
             Assert.IsTrue(back.Adrift);
             Assert.AreEqual(at.x, back.Center.x, 1e-3); Assert.AreEqual(at.z, back.Center.z, 1e-3);
             Assert.IsTrue(back.HasMoorSite);
             Assert.AreEqual(new Vector2Int(26, 24), back.MoorSite);
             Assert.AreEqual(1, back.queue.Count, "the paused queue is kept");
             Assert.AreEqual(3f, back.prodTimer, 1e-3);
-            Assert.IsNotNull(back, "the first Mooring comes back adrift");
             Assert.IsFalse(w2.grid.IsBlocked(5, 5), "the old footprint stays open");
             for (int y = 0; y < 40; y++)
                 for (int x = 0; x < 40; x++)
@@ -404,6 +404,35 @@ namespace RTS.Tests
                 }
             Assert.Less(Unit.Dist2D(back.Center, new Vector3(20f, 0, 20f)), 5f, "near where it hovered, at " + back.Center);
             Assert.IsFalse(w2.grid.IsBlocked(31, 5), "its old ground stays open");
+        }
+
+        [Test]
+        public void AnOlderSavesStrandedStructureNeverMoorsInASealedPocketOrOnAMooringsSite()
+        {
+            var w = DriftWorld();
+            var me = w.players[0]; var f = me.faction;
+            var hq = w.SpawnBuilding(f.Building(f.hq), me, new Vector2Int(2, 30), true);
+            w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(30, 4), true);
+            Assert.IsTrue(hq.MoorAt(new Vector2Int(14, 14), out var why), why);   // the Mooring is heading for open ground by the pocket
+            hq.Step(0.5f);
+            var save = RoundTrip(w);
+            var bs = save.buildings.Find(b => b.def == f.supply);
+            // a Berth hovering over a sealed rock pocket (4x4 inside, rock ring 20-25)
+            bs.adrift = true; bs.x = 23f; bs.z = 23f; bs.driftX = 23f; bs.driftZ = 23f;
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(save), out var old, out var error), error);
+
+            var w2 = DriftWorld();
+            w2.grid.SetRect(20, 20, 6, 1, 1); w2.grid.SetRect(20, 25, 6, 1, 1);
+            w2.grid.SetRect(20, 20, 1, 6, 1); w2.grid.SetRect(25, 20, 1, 6, 1);
+            Assert.IsNull(MatchSnapshot.Restore(gm, w2, old));
+            var berth = w2.buildings.Find(b => b.def.id == f.supply);
+            Assert.IsNotNull(berth);
+            Assert.IsTrue(w2.grid.OnMainGround(berth.cell), "not inside the pocket: " + berth.cell);
+            Assert.IsFalse(new RectInt(berth.cell.x, berth.cell.y, 2, 2).Overlaps(new RectInt(14, 14, 4, 4)), "clear of the Mooring's saved site");
+            var back = w2.buildings.Find(b => b.def.id == f.hq);
+            for (int i = 0; i < 400 && back.Adrift; i++) back.Step(0.1f);
+            Assert.IsFalse(back.Adrift, "the Mooring still moors where it was going");
+            Assert.AreEqual(new Vector2Int(14, 14), back.cell);
         }
 
         [Test]

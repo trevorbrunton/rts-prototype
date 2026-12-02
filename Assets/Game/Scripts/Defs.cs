@@ -261,9 +261,8 @@ namespace RTS
             return f;
         }
 
-        // Model gap: the project only holds the space models the Compact already uses, so both raiders share the one spare
-        // craft (craft_speederA, trimmed in the owner's colour) and the Drift's other units and structures keep the old
-        // organic stand-ins until scrap-built craft are imported (docs/story/names.md lists candidates).
+        // Models: scrap-built Kenney Space Kit craft and structures in a rust shade (DriftShade), trimmed in the owner's
+        // colour; the Scrapjack has its own speeder, apart from the Compact Rimrider's (docs/story/names.md).
         static FactionDef BuildDrift()
         {
             var f = new FactionDef
