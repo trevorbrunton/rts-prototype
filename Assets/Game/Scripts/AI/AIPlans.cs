@@ -220,6 +220,27 @@ namespace RTS
         /// <summary>A point a scout failed to reach is left alone for this long.</summary>
         public const float FailedLookSeconds = 45f;
 
+        /// <summary>
+        /// A scout killed on its way counts as a look that failed, for longer than one that stopped short: something
+        /// out there kills lone scouts, so a held attack goes on what we know (the army itself is the next look) instead
+        /// of feeding it another single unit.
+        /// </summary>
+        public const float LostLookSeconds = 120f;
+
+        /// <summary>Units at least this share of the fastest one's speed count as fast enough; the cheapest of those scouts.</summary>
+        public const float ScoutSpeedShare = 0.9f;
+
+        /// <summary>
+        /// Whether candidate (speed, cost) makes a better scout than the current pick: clearly faster wins, otherwise the
+        /// cheaper one (a lone slow unit dies on the way to a faster enemy's base; the old rule took the cheapest only).
+        /// </summary>
+        public static bool BetterScout(float speed, float cost, float bestSpeed, float bestCost)
+        {
+            if (speed * ScoutSpeedShare > bestSpeed) return true;    // clearly faster
+            if (bestSpeed * ScoutSpeedShare > speed) return false;   // clearly slower
+            return cost < bestCost || cost == bestCost && speed > bestSpeed;
+        }
+
         /// <summary>Where a scout is with its current waypoint. Stopping short of it means the point can't be reached.</summary>
         public static ScoutProgress Check(float distance, bool idle, float arriveRadius) =>
             distance < arriveRadius ? ScoutProgress.Arrived : idle ? ScoutProgress.Failed : ScoutProgress.Travelling;

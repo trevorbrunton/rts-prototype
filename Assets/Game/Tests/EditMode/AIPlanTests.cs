@@ -240,6 +240,30 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void ALostScoutLetsTheArmyLookForLongerThanAScoutThatStoppedShort()
+        {
+            // round 3: Normal sides fed single Pickets to the Drift and held the attack for a look that never came
+            var home = new Vector3(100f, 0f, 100f);
+            var looks = new LookMemory();
+            looks.RecordFailed(home, 100f, ScoutLogic.LostLookSeconds);
+            Assert.Greater(ScoutLogic.LostLookSeconds, ScoutLogic.FailedLookSeconds);
+            Assert.IsFalse(ScoutLogic.HoldAttackForLook(false, looks.At(home, 100f + ScoutLogic.FailedLookSeconds + 1f)),
+                "still no hold after a stopped-short look would have expired");
+            Assert.IsTrue(ScoutLogic.HoldAttackForLook(false, looks.At(home, 100f + ScoutLogic.LostLookSeconds + 1f)), "forgotten in the end");
+        }
+
+        [Test]
+        public void TheScoutIsTheCheapestOfTheFastestUnits()
+        {
+            Assert.IsTrue(ScoutLogic.BetterScout(5f, 100f, 3.5f, 50f), "clearly faster beats cheaper");
+            Assert.IsFalse(ScoutLogic.BetterScout(3.5f, 50f, 5f, 100f), "clearly slower loses even when cheaper");
+            Assert.IsTrue(ScoutLogic.BetterScout(4.6f, 50f, 5f, 100f), "about as fast and cheaper");
+            Assert.IsFalse(ScoutLogic.BetterScout(5f, 100f, 4.6f, 50f));
+            Assert.IsTrue(ScoutLogic.BetterScout(5f, 50f, 4.8f, 50f), "same cost: the faster");
+            Assert.IsFalse(ScoutLogic.BetterScout(4f, 50f, 4f, 50f), "a tie keeps the first");
+        }
+
+        [Test]
         public void LookMemoryKeepsArrivedUnreachableAndNotLookedApart()
         {
             var site = new Vector3(100f, 0f, 100f);

@@ -144,7 +144,7 @@ To try the phone controls on your Mac, turn **Touch controls** on in the menu. T
 
 The skirmish AI (`AIController.cs`, with its rules in `AI/`) plays any faction from either slot, so two of them can play each other.
 
-- **Scouts** early with a worker, then checks base sites now and then with a cheap unit. It knows only what its own units and structures have seen: structures stay in its memory until it sees them gone, units fade after two minutes. Normal and Hard won't attack on stale news: they send a unit to look at the enemy base first.
+- **Scouts** early with a worker, then checks base sites now and then with the cheapest of its fastest units. A scout killed on the way counts as a failed look for two minutes, so the army goes on what it knows rather than feed the enemy another lone scout. It knows only what its own units and structures have seen: structures stay in its memory until it sees them gone, units fade after two minutes. Normal and Hard won't attack on stale news: they send a unit to look at the enemy base first.
 - **Adapts:** picks units against the army it has seen. Against armour it builds more heavy units and a second foundry; against light units its raider gets the nod.
 - **Expands** when its workers are saturated and nothing hostile is near the site, and spreads miners across its bases.
 - **Defends** any structure under attack, calling the attack force home if the base can't hold.
