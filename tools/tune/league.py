@@ -233,11 +233,11 @@ def score(played, planned=None):
     """Fitness and its parts for one version's [(opponent, match)]. Any exception in a match, or too few finished
     matches (of planned), disqualifies it."""
     if not played:
-        return {"fitness": -1.0, "matches": 0, "why": "no matches"}
+        return {"fitness": -1.0, "ok": False, "matches": 0, "why": "no matches"}
     if planned and len(played) < COMPLETE_SHARE * planned:
-        return {"fitness": -1.0, "matches": len(played), "why": f"only {len(played)} of {planned} matches finished"}
+        return {"fitness": -1.0, "ok": False, "matches": len(played), "why": f"only {len(played)} of {planned} matches finished"}
     if any(m.exceptions for _, m in played):
-        return {"fitness": -1.0, "matches": len(played), "why": "exceptions"}
+        return {"fitness": -1.0, "ok": False, "matches": len(played), "why": "exceptions"}
     by = {}
     for op, m in played:
         by.setdefault(op.kind, []).append(m)
@@ -251,7 +251,7 @@ def score(played, planned=None):
         pen += max(0.0, PAST_FLOOR - rp)
     if rx is not None:
         pen += max(0.0, EXPLOIT_FLOOR - rx)
-    return {"fitness": round(fun - PENALTY * pen, 4), "fun": round(fun, 4), "classic": rc, "past": rp, "exploit": rx,
+    return {"fitness": round(fun - PENALTY * pen, 4), "ok": True, "fun": round(fun, 4), "classic": rc, "past": rp, "exploit": rx,
             "vs_rivals": rate(by.get("rival")), "matches": len(played)}
 
 
@@ -311,6 +311,14 @@ def save_state(path, st):
     os.replace(tmp, path)
 
 
+def beats(challenger, champion):
+    """A disqualified version (exceptions, unfinished matches) never wins, and always loses to a qualified one; a
+    fitness can fall below the -1 a disqualification is given, so the number alone can't decide."""
+    if not challenger.get("ok"):
+        return False
+    return not champion.get("ok") or challenger["fitness"] > champion["fitness"] + PROMOTE_MARGIN
+
+
 def generation(cfg, st, params, runner, exploits, log=print):
     """One generation: candidates and the champion on the same seeds, then a confirm for a challenger."""
     g = st["gen"] + 1
@@ -328,7 +336,7 @@ def generation(cfg, st, params, runner, exploits, log=print):
     if not any(m.fun for ms in played.values() for _, m in ms):
         log("warning: no match has a fun line (an old player?): fitness is the win-rate penalties only")
     champ = score(played.get("champ", []), planned)
-    scored = sorted(((score(played.get(f"c{i}", []), planned), i) for i in range(len(cands))), key=lambda t: -t[0]["fitness"])
+    scored = sorted(((score(played.get(f"c{i}", []), planned), i) for i in range(len(cands))), key=lambda t: (not t[0]["ok"], -t[0]["fitness"]))   # disqualified versions last, whatever their number
 
     # move the mean toward the best half (weighted), in the unit cube
     mu = max(1, cfg.population // 2)
@@ -338,7 +346,7 @@ def generation(cfg, st, params, runner, exploits, log=print):
     best, bi = scored[0]
     rec = {"gen": g, "seed": seed, "sigma": st["sigma"], "champion": champ, "best": best, "best_values": cands[bi],
            "opponents": [o.name for o in ops], "promoted": False}
-    if best["fitness"] > champ["fitness"] + PROMOTE_MARGIN:
+    if beats(best, champ):
         # confirm on seeds no generation uses, champion and challenger paired
         cseed = plan.FIRST_SEED + 50000 + 100 * g
         cgs = games("champ", cfg.rival, st["champion"], ops, cseed, cfg.confirm_per_pairing)
@@ -347,7 +355,7 @@ def generation(cfg, st, params, runner, exploits, log=print):
         cplanned = sum(x.job.count for x in cgs if x.tag == "champ")
         cc, ch = score(cp.get("champ", []), cplanned), score(cp.get("chal", []), cplanned)
         rec["confirm"] = {"champion": cc, "challenger": ch}
-        if ch["fitness"] > cc["fitness"] + PROMOTE_MARGIN:
+        if beats(ch, cc):
             st["hall"].append(st["champion"])
             st["champion"], st["champion_fitness"] = cands[bi], ch["fitness"]
             rec["promoted"] = True
@@ -365,6 +373,8 @@ def run(cfg, runner, catalog_text, exploits, log=print, clock=time.monotonic):
     params = space(parse_rival_catalog(catalog_text, cfg.rival), cfg.span, cfg.only or None)
     sp = os.path.join(cfg.out_dir, "state.json")
     st = load_state(sp) or new_state(cfg, params)
+    if st.get("rival") != cfg.rival:
+        raise RuntimeError(f"{sp} is a search for {st.get('rival')}, not {cfg.rival}; use another --out")
     if [p["key"] for p in st["params"]] != [p.key for p in params]:
         raise RuntimeError(f"{sp} searches other numbers; move it away to start a new search")
     params = [Param(**p) for p in st["params"]]   # the ranges the search started with

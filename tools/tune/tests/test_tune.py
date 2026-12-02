@@ -552,6 +552,13 @@ class LeagueTest(unittest.TestCase):
         self.assertEqual(league.score(broken)["fitness"], -1.0)
         self.assertEqual(league.score(played("classic", 5), planned=12)["fitness"], -1.0, "games that never finished")
         self.assertAlmostEqual(league.score(played("classic", 5), planned=10)["fitness"], 0.4)
+        # a disqualified version never beats a champion, even one whose fitness is below -1
+        low = league.score(played("classic", 0, close=0) + played("past", 0, close=0))
+        self.assertTrue(low["ok"])
+        self.assertLess(low["fitness"], -1.0)
+        self.assertFalse(league.beats(league.score(broken), low))
+        self.assertTrue(league.beats(good, league.score(broken)))
+        self.assertFalse(league.beats(good, good))
 
     def test_search_promotes_a_better_version_and_resumes(self):
         with tempfile.TemporaryDirectory() as d:
@@ -574,7 +581,10 @@ class LeagueTest(unittest.TestCase):
             if any(h["promoted"] for h in st["history"]):
                 self.assertNotEqual(st["champion"]["holdBar"], 0.45)
                 self.assertTrue(st["hall"])
-            # a state for other numbers is refused, not mixed up
+            # a state for another rival, or for other numbers, is refused, not mixed up
+            other = league.SearchConfig(rival="dane", out_dir=d, population=4, generations=4, only=["holdBar"], others=False)
+            with self.assertRaises(RuntimeError):
+                league.run(other, runner, RIVAL_CATALOG, {}, log=lambda *a: None)
             cfg.only = ["greed"]
             with self.assertRaises(RuntimeError):
                 league.run(cfg, runner, RIVAL_CATALOG, {}, log=lambda *a: None)
