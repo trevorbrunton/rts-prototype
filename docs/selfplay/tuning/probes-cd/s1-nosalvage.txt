@@ -1,0 +1,2 @@
+# probe: no salvage for the Drift
+drift.salvageShare = 0

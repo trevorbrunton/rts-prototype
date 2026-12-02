@@ -1,0 +1,2 @@
+# probe: Divers as slow as Riggers
+drift.diver.speed = 3.4
