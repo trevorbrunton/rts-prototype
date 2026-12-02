@@ -231,15 +231,22 @@ namespace RTS
         public const float ScoutSpeedShare = 0.9f;
 
         /// <summary>
-        /// Whether candidate (speed, cost) makes a better scout than the current pick: clearly faster wins, otherwise the
-        /// cheaper one (a lone slow unit dies on the way to a faster enemy's base; the old rule took the cheapest only).
+        /// Whether a unit of this speed is fast enough to scout, given the fastest unit available. The scout is then the
+        /// cheapest of those (a lone slow unit dies on the way to a faster enemy's base; the old rule took the cheapest only).
         /// </summary>
-        public static bool BetterScout(float speed, float cost, float bestSpeed, float bestCost)
-        {
-            if (speed * ScoutSpeedShare > bestSpeed) return true;    // clearly faster
-            if (bestSpeed * ScoutSpeedShare > speed) return false;   // clearly slower
-            return cost < bestCost || cost == bestCost && speed > bestSpeed;
-        }
+        public static bool FastEnough(float speed, float maxSpeed) => speed >= maxSpeed * ScoutSpeedShare;
+
+        /// <summary>Among fast-enough units: the cheaper, then the faster; a full tie keeps the first.</summary>
+        public static bool BetterScout(float speed, float cost, float bestSpeed, float bestCost) =>
+            cost < bestCost || cost == bestCost && speed > bestSpeed;
+
+        /// <summary>
+        /// How long a scout's death keeps the look at its destination marked failed: the full
+        /// <see cref="LostLookSeconds"/> once it was killed past halfway there, else only <see cref="FailedLookSeconds"/>
+        /// (killed near home, by a raid say, tells us little about the far point).
+        /// </summary>
+        public static float LostHoldSeconds(float distFromHome, float homeToTarget) =>
+            homeToTarget > 0f && distFromHome >= homeToTarget * 0.5f ? LostLookSeconds : FailedLookSeconds;
 
         /// <summary>Where a scout is with its current waypoint. Stopping short of it means the point can't be reached.</summary>
         public static ScoutProgress Check(float distance, bool idle, float arriveRadius) =>

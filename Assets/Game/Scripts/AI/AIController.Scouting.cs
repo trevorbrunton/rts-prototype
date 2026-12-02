@@ -21,11 +21,16 @@ namespace RTS
         /// plain null check skipped the death check and the lost look was never recorded.
         /// </summary>
         bool HasScout => !ReferenceEquals(scout, null);
+        Vector3 scoutLastPos;   // where the scout was at the last think, for how far it got if it dies
 
         /// <summary>The scout died on its way: record the point it was heading for as a lost look, then let it go.</summary>
         void ScoutLost()
         {
-            if (scoutStep < scoutRoute.Count) looks.RecordFailed(scoutRoute[scoutStep], now, ScoutLogic.LostLookSeconds);
+            if (scoutStep < scoutRoute.Count)
+            {
+                var target = scoutRoute[scoutStep];
+                looks.RecordFailed(target, now, ScoutLogic.LostHoldSeconds(Unit.Dist2D(scoutLastPos, homePos), Unit.Dist2D(target, homePos)));
+            }
             stats.scoutsLost++;
             scout = null;
         }
@@ -33,12 +38,13 @@ namespace RTS
         /// <summary>The scout for a look from home: the cheapest of the fastest units (never a commander).</summary>
         Unit PickScout()
         {
+            float maxSpeed = 0f;
+            foreach (var u in home) if (!u.def.isCommander) maxSpeed = Mathf.Max(maxSpeed, u.def.speed);   // a commander costs nothing but never scouts
             Unit best = null;
             foreach (var u in home)
             {
-                if (u.def.isCommander) continue;   // a commander costs nothing but never scouts
-                float cost = u.def.ore + u.def.flux;
-                if (best == null || ScoutLogic.BetterScout(u.def.speed, cost, best.def.speed, best.def.ore + best.def.flux)) best = u;
+                if (u.def.isCommander || !ScoutLogic.FastEnough(u.def.speed, maxSpeed)) continue;
+                if (best == null || ScoutLogic.BetterScout(u.def.speed, u.def.ore + u.def.flux, best.def.speed, best.def.ore + best.def.flux)) best = u;
             }
             return best;
         }
@@ -47,6 +53,7 @@ namespace RTS
         {
             if (HasScout)
             {
+                if (scout != null && scout.alive) scoutLastPos = scout.Pos;
                 if (scout == null || !scout.alive) ScoutLost();
                 else if (scoutStep >= scoutRoute.Count) ReleaseScout();
                 else if (ScoutLogic.Check(Unit.Dist2D(scout.Pos, scoutRoute[scoutStep]), scout.IsIdle, 5f) is var progress && progress != ScoutProgress.Travelling)
@@ -121,6 +128,7 @@ namespace RTS
         void StartScout(Unit u, bool soldier)
         {
             scout = u; scoutIsSoldier = soldier; scoutStep = 0;
+            scoutLastPos = u.Pos;
             workers.Remove(u); army.Remove(u); home.Remove(u);
             u.MoveTo(scoutRoute[0]);
             stats.scoutsSent++;

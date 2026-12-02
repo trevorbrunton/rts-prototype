@@ -255,12 +255,27 @@ namespace RTS.Tests
         [Test]
         public void TheScoutIsTheCheapestOfTheFastestUnits()
         {
-            Assert.IsTrue(ScoutLogic.BetterScout(5f, 100f, 3.5f, 50f), "clearly faster beats cheaper");
-            Assert.IsFalse(ScoutLogic.BetterScout(3.5f, 50f, 5f, 100f), "clearly slower loses even when cheaper");
-            Assert.IsTrue(ScoutLogic.BetterScout(4.6f, 50f, 5f, 100f), "about as fast and cheaper");
-            Assert.IsFalse(ScoutLogic.BetterScout(5f, 100f, 4.6f, 50f));
+            // three units, any order: only those within 90% of the fastest count, then the cheapest of them
+            float[] speed = { 5f, 4.6f, 4.2f }, cost = { 100f, 50f, 30f };
+            foreach (var order in new[] { new[] { 0, 1, 2 }, new[] { 2, 1, 0 }, new[] { 1, 2, 0 } })
+            {
+                float max = 0f; foreach (var i in order) max = Mathf.Max(max, speed[i]);
+                int best = -1;
+                foreach (var i in order)
+                    if (ScoutLogic.FastEnough(speed[i], max) && (best < 0 || ScoutLogic.BetterScout(speed[i], cost[i], speed[best], cost[best]))) best = i;
+                Assert.AreEqual(1, best, "4.6 is fast enough and cheaper; 4.2 is too slow whatever the order");
+            }
+            Assert.IsFalse(ScoutLogic.FastEnough(3f, 4.4f), "a Picket beside a faster unit");
             Assert.IsTrue(ScoutLogic.BetterScout(5f, 50f, 4.8f, 50f), "same cost: the faster");
             Assert.IsFalse(ScoutLogic.BetterScout(4f, 50f, 4f, 50f), "a tie keeps the first");
+        }
+
+        [Test]
+        public void AScoutKilledNearHomeHoldsTheLookOnlyBriefly()
+        {
+            Assert.AreEqual(ScoutLogic.LostLookSeconds, ScoutLogic.LostHoldSeconds(60f, 100f), "killed past halfway");
+            Assert.AreEqual(ScoutLogic.FailedLookSeconds, ScoutLogic.LostHoldSeconds(10f, 100f), "killed by a raid near home");
+            Assert.AreEqual(ScoutLogic.FailedLookSeconds, ScoutLogic.LostHoldSeconds(0f, 0f));
         }
 
         [Test]
