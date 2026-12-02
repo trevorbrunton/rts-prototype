@@ -164,3 +164,15 @@ Chapter titles, characters and places are the outline's. The new mission titles 
 - **Seamkin or Drift in chapter 1?** Default: the Seamkin. Flip `ChapterOneAttacker` to `DriftId` for the Drift.
 - **The song of Quiet Hour** (chapter 3 debrief): "the Seam was hurt from one point, in the middle of the ring". It points at the Spindle without saying what happened there. The outline only says the song is the clue, so this wording is new.
 - **Chapters 4 to 8** show only as a "story only for now" line on the Campaign screen, without their summaries (chapter 7's would give away Dane).
+
+## Home ship and Lantern Tides
+
+Trevor chose these on 2 December 2026 (the Stardew report's recommendations).
+
+| Thing | Name | Id | What it is | Clash check |
+|---|---|---|---|---|
+| Home ship | **the Lamplighter** | | Varga's gate-tender ship between missions | Plain English word (a person who lights lamps), which fits a crew that relights gates. No ship, unit or hero of that name known in the checked games. |
+| Lantern Tide | **Quiet Hour Vigil** | `vigil` | Remembrance of Quiet Hour; Mbeki's gifts count one more | Plain words, and the outline's Quiet Hour. |
+| Lantern Tide | **Swap Meet** | `swap_meet` | Drift boats trade salvage; Pike's gifts count one more | Plain words. |
+| Lantern Tide | **Chorus Night** | `chorus_night` | The Seam hums through the hull; the Ledger's gifts count one more | Plain words. |
+| Lantern Tide | **Spindle Run** | `spindle_run` | A race to the Spindle and back; every crew member's gifts count one more | Plain words, and the outline's Spindle. |

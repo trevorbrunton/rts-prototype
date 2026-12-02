@@ -81,7 +81,10 @@ namespace RTS
         }
 
         /// <summary>Gives a keepsake (it leaves the hold). A reaction line, or why not.</summary>
-        public static bool Give(ShipLog log, string id, string keepsake, out string reaction)
+        public static bool Give(ShipLog log, string id, string keepsake, out string reaction) => Give(log, id, keepsake, null, out reaction);
+
+        /// <summary>As above, during a Lantern Tide: a gift to that tide's crew member earns one more bond point.</summary>
+        public static bool Give(ShipLog log, string id, string keepsake, LanternTides.Tide? tide, out string reaction)
         {
             reaction = null;
             int mi = Array.FindIndex(All, m => m.id == id);
@@ -94,9 +97,11 @@ namespace RTS
             b.giftAt.Add(log.missionsPlayed);
             log.Take(keepsake, 1);
             int pts = keepsake == m.loves ? LovedPoints : keepsake == m.likes ? LikedPoints : OtherPoints;
-            b.points += pts;
+            int bonus = tide.HasValue ? LanternTides.GiftBonus(tide.Value, id) : 0;
+            b.points += pts + bonus;
             string first = m.name.StartsWith("The ") ? m.name : m.name.Split(' ')[0];
             reaction = first + (pts == LovedPoints ? " loves it." : pts == LikedPoints ? " likes it." : " thanks you.");
+            if (bonus > 0) reaction += " (" + tide.Value.name + ": one more.)";
             return true;
         }
 
