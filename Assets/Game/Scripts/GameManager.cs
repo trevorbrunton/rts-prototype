@@ -59,6 +59,14 @@ namespace RTS
         public bool HasCheckpoint => checkpoint != null && (scenario == ScenarioId.Campaign || scenario == ScenarioId.Holdout);
         /// <summary>The weekly mutation being played (a holdout with two mutators), or null.</summary>
         public MutationDef mutation;
+        /// <summary>The medal drill being played (a skirmish map with the opponent off), or null.</summary>
+        public DrillDef drill;
+        float drillStart;
+        /// <summary>Seconds on the drill's clock.</summary>
+        /// <summary>Automated checks only: put the drill's clock at this many seconds.</summary>
+        public void ForceDrillClock(float seconds) { if (World.I != null) drillStart = World.I.elapsed - seconds; }
+
+        public float DrillTime => World.I != null ? World.I.elapsed - drillStart : 0f;
         /// <summary>The opening doctrine card the player picked for this match (Doctrine.None until picked, or when skipped).</summary>
         public Doctrine doctrine;
         /// <summary>Waiting for the player to pick a doctrine: the match is held until then.</summary>
@@ -180,7 +188,7 @@ namespace RTS
         /// <summary>What the playtest log records about the running match.</summary>
         (string, string)[] MatchFields() => new[]
         {
-            ("scenario", scenario.ToString()), ("mission", mission != null ? mission.def.id : ""), ("index", mission != null ? mission.index.ToString() : ""),
+            ("scenario", scenario.ToString()), ("mission", mission != null ? mission.def.id : ""), ("drill", drill != null ? drill.id : ""), ("index", mission != null ? mission.index.ToString() : ""),
             ("difficulty", difficulty.ToString()), ("army", armySize.ToString()), ("faction", PlayerFaction != null ? PlayerFaction.id : ""),
             ("seconds", World.I != null ? Mathf.RoundToInt(World.I.elapsed).ToString() : "0"),
             ("objective", mission != null && mission.tracker.Current != null ? mission.tracker.Current.id : ""),
@@ -220,7 +228,69 @@ namespace RTS
         public FactionDef PlayerFaction => Factions.All[SelfPlaySetup.ClampFaction(factionIndex)];
         public FactionDef EnemyFaction => Factions.All[SelfPlaySetup.ClampFaction(enemyFactionIndex)];
 
-        public void StartGame() { mutation = null; BeginMatch(null); OfferDoctrine(); }
+        public void StartGame() { mutation = null; drill = null; BeginMatch(null); OfferDoctrine(); }
+
+        /// <summary>Starts a medal drill: the skirmish map, the opponent switched off, the drill's own setup and clock.</summary>
+        public void StartDrill(DrillDef d)
+        {
+            RememberMenuChoice();
+            scenario = ScenarioId.Skirmish;
+            mutation = null; drill = d;
+            armySize = ArmySize.Full; fogEnabled = true;   // medal times compare like for like (the menu's choice comes back on quit)
+            BeginMatch(null);
+            SetupDrill(World.I);
+        }
+
+        void SetupDrill(World w)
+        {
+            ai = null;   // nobody plays the other side; the drill decides what stands there
+            // cleared quietly: no explosions, no losses counted
+            foreach (var u in w.units.ToArray()) if (u.owner == enemy) { w.Remove(u); Destroy(u.gameObject); }
+            foreach (var b in w.buildings.ToArray())
+                if (b.owner == enemy) { if (!b.Adrift) w.grid.SetRect(b.cell.x, b.cell.y, b.def.size, b.def.size, 0); w.Remove(b); Destroy(b.gameObject); }
+            objective = drill.goal;
+            drillStart = w.elapsed;
+            if (drill.kind != DrillGoal.ClearCamp) { HUD.Message(drill.name + ": " + drill.goal); return; }
+            // the camp: a barracks, two turrets and six soldiers mid-map; the player's squad by their base
+            var ef = enemy.faction; var mf = w.local.faction;
+            var mid = new Vector2Int(w.width / 2 - 2, w.height / 2 - 2);
+            w.SpawnBuilding(ef.Building(ef.barracks), enemy, w.grid.NearestFree(mid, 12), true);
+            w.SpawnBuilding(ef.Building(ef.turret), enemy, w.grid.NearestFree(mid + new Vector2Int(-5, -4), 12), true);
+            w.SpawnBuilding(ef.Building(ef.turret), enemy, w.grid.NearestFree(mid + new Vector2Int(5, -4), 12), true);
+            var light = ef.Unit(ef.Building(ef.barracks).trains[0]);
+            for (int i = 0; i < 6; i++) w.SpawnUnit(light, enemy, MapGrid.CellCenter(w.grid.NearestFree(mid + new Vector2Int(-2 + i, 4), 12)));
+            var hq = w.MainBase(w.local);
+            var squad = new System.Collections.Generic.List<UnitDef>();
+            foreach (var u in mf.units.Values) if (!u.IsWorker) { int n = u.role == UnitRole.Light ? 6 : 2; for (int i = 0; i < n; i++) squad.Add(u); }
+            foreach (var d in squad) w.SpawnUnit(d, w.local, w.FreeSpotNear(hq, MapGrid.CellCenter(mid)));
+            HUD.Message(drill.name + ": " + drill.goal);
+        }
+
+        /// <summary>A drill's goal and clock (checked a few times a second).</summary>
+        void TickDrill()
+        {
+            var w = World.I;
+            float t = w.elapsed - drillStart;
+            bool done = false;
+            if (drill.kind == DrillGoal.ClearCamp) done = !w.HasAnyBuilding(enemy);
+            else
+            {
+                int n = 0;
+                foreach (var u in w.units) if (u != null && u.alive && u.owner == w.local && (drill.kind == DrillGoal.Workers ? u.IsWorker : !u.IsWorker && !u.def.isCommander)) n++;
+                done = n >= drill.target;
+            }
+            if (done)
+            {
+                var medal = Drills.MedalFor(drill, t);
+                string fid = w.local.faction.id;
+                bool best = Drills.Record(Drills.Store, drill, medal, fid);
+                var had = Drills.Best(Drills.Store, drill, fid);
+                End(medal != Medal.None, drill.name + " in " + Mathf.FloorToInt(t / 60f) + ":" + Mathf.FloorToInt(t % 60f).ToString("00") + ": " + Drills.Name(medal) +
+                                         (best ? ", your best" : had == Medal.None ? ", no best yet" : ", your best is " + Drills.Name(had)));
+            }
+            else if (t >= drill.bronze + 1f) End(false, drill.name + ": out of time. Bronze is " + Mathf.FloorToInt(drill.bronze / 60f) + ":" + Mathf.FloorToInt(drill.bronze % 60f).ToString("00") + ".");
+            else if (!w.HasAnyBuilding(w.local)) End(false, "All your structures were destroyed.");
+        }
 
         /// <summary>A new match (not a load, not the gathering tutorial, not self-play) opens on the doctrine pick.</summary>
         void OfferDoctrine()
@@ -266,7 +336,7 @@ namespace RTS
             scenario = ScenarioId.Holdout;
             factionIndex = def.playerFaction; enemyFactionIndex = def.raiderFaction;
             difficulty = Difficulty.Normal;
-            mutation = def; mutationWeek = week;
+            mutation = def; mutationWeek = week; drill = null;
             BeginMatch(null);
             OfferDoctrine();
         }
@@ -325,7 +395,7 @@ namespace RTS
             }
             RememberMenuChoice();
             scenario = ScenarioId.Campaign;
-            mutation = null;
+            mutation = null; drill = null;
             missionIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1);
             lossTallied = false;   // a new attempt
             wonBefore = Progress.IsCompleted(missionIndex);
@@ -447,6 +517,7 @@ namespace RTS
         public bool SaveCurrentGame(out string message)
         {
             if (World.I == null || (state != GameState.Playing && state != GameState.Paused)) { message = "Nothing to save."; return false; }
+            if (drill != null) { message = "Drills aren't saved: they're only a few minutes."; return false; }
             if (doctrinePending) { message = "Pick a doctrine first."; return false; }
             if (heldActions.Count > 0) { message = "Resume time first: " + heldActions.Count + " held " + (heldActions.Count == 1 ? "ability is" : "abilities are") + " waiting."; return false; }
             var save = MatchSnapshot.Capture(this, World.I);
@@ -466,6 +537,7 @@ namespace RTS
         public bool LoadGame(SaveGame save, out string message)
         {
             System.Enum.TryParse(save.scenario, out ScenarioId sc);
+            drill = null;   // drills are never saved
             int mi = sc == ScenarioId.Campaign ? CampaignDefs.IndexOf(save.missionId) : 0;
             if (sc == ScenarioId.Campaign && !Progress.IsUnlocked(mi))
             {
@@ -589,6 +661,7 @@ namespace RTS
 
         public void QuitToMenu()
         {
+            drill = null;
             doctrinePending = false;
             if ((state == GameState.Playing || state == GameState.Paused) && World.I != null) PlaytestLog.Write("match_quit", MatchFields());
             speed.Reset();
@@ -625,7 +698,7 @@ namespace RTS
             won = victory;
             var fields = new System.Collections.Generic.List<(string, string)>(MatchFields()) { ("result", victory ? "victory" : "defeat"), ("claimed", claimedWin ? "1" : "") };
             PlaytestLog.Write("match_end", fields.ToArray());
-            if (!victory && World.I != null && World.I.local != null && World.I.local.isHuman)
+            if (!victory && drill == null && World.I != null && World.I.local != null && World.I.local.isHuman)
             {
                 // one plain-language tip with every defeat: the biggest problem first
                 var me = World.I.local;
@@ -714,7 +787,8 @@ namespace RTS
 
             checkTimer -= dt;
             if (checkTimer > 0f) return;
-            checkTimer = 1f;
+            checkTimer = drill != null ? 0.25f : 1f;
+            if (drill != null) { TickDrill(); return; }
             var w = World.I;
             if (scenario == ScenarioId.Skirmish)
             {

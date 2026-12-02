@@ -21,7 +21,7 @@ namespace RTS
         public MatchPacing(GameManager gm, World w, bool restored = false) { this.gm = gm; this.w = w; silent = restored; }
 
         /// <summary>Skirmish and the plain holdout: missions and weekly mutations keep their tuned economies and scores.</summary>
-        bool MilestonesHere => gm.scenario == ScenarioId.Skirmish || gm.scenario == ScenarioId.Holdout && gm.mutation == null;
+        bool MilestonesHere => gm.drill == null && (gm.scenario == ScenarioId.Skirmish || gm.scenario == ScenarioId.Holdout && gm.mutation == null);   // a drill's clock is its own
 
         public void Tick(float dt)
         {
@@ -33,7 +33,7 @@ namespace RTS
             timer = 0.5f;
             if (w.elapsed <= OpeningMilestones.Window && MilestonesHere) CheckMilestones(me);
             silent = false;
-            if (gm.scenario == ScenarioId.Skirmish && gm.mission == null && gm.enemy != null)
+            if (gm.scenario == ScenarioId.Skirmish && gm.mission == null && gm.drill == null && gm.enemy != null)
             {
                 var mine = new ArmyTally(); var theirs = new ArmyTally();
                 foreach (var u in w.units)
