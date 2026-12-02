@@ -10,7 +10,7 @@ namespace RTS
     /// Entry point. Creates itself when any scene starts, so the game needs no scene setup:
     /// open the project, press Play.
     /// </summary>
-    public class GameManager : MonoBehaviour
+    public partial class GameManager : MonoBehaviour
     {
         public static GameManager I;
 
@@ -228,14 +228,14 @@ namespace RTS
         public FactionDef PlayerFaction => Factions.All[SelfPlaySetup.ClampFaction(factionIndex)];
         public FactionDef EnemyFaction => Factions.All[SelfPlaySetup.ClampFaction(enemyFactionIndex)];
 
-        public void StartGame() { mutation = null; drill = null; BeginMatch(null); OfferDoctrine(); }
+        public void StartGame() { mutation = null; drill = null; EndGauntletContext(); BeginMatch(null); OfferDoctrine(); }
 
         /// <summary>Starts a medal drill: the skirmish map, the opponent switched off, the drill's own setup and clock.</summary>
         public void StartDrill(DrillDef d)
         {
             RememberMenuChoice();
             scenario = ScenarioId.Skirmish;
-            mutation = null; drill = d;
+            mutation = null; drill = d; EndGauntletContext();
             armySize = ArmySize.Full; fogEnabled = true;   // medal times compare like for like (the menu's choice comes back on quit)
             BeginMatch(null);
             SetupDrill(World.I);
@@ -336,7 +336,7 @@ namespace RTS
             scenario = ScenarioId.Holdout;
             factionIndex = def.playerFaction; enemyFactionIndex = def.raiderFaction;
             difficulty = Difficulty.Normal;
-            mutation = def; mutationWeek = week; drill = null;
+            mutation = def; mutationWeek = week; drill = null; EndGauntletContext();
             BeginMatch(null);
             OfferDoctrine();
         }
@@ -395,7 +395,7 @@ namespace RTS
             }
             RememberMenuChoice();
             scenario = ScenarioId.Campaign;
-            mutation = null; drill = null;
+            mutation = null; drill = null; EndGauntletContext();
             missionIndex = Mathf.Clamp(index, 0, CampaignDefs.Missions.Count - 1);
             lossTallied = false;   // a new attempt
             wonBefore = Progress.IsCompleted(missionIndex);
@@ -519,6 +519,7 @@ namespace RTS
         {
             if (World.I == null || (state != GameState.Playing && state != GameState.Paused)) { message = "Nothing to save."; return false; }
             if (drill != null) { message = "Drills aren't saved: they're only a few minutes."; return false; }
+            if (gauntletLane >= 0) { message = "Gauntlet fights aren't saved: the run is saved between fights."; return false; }
             if (doctrinePending) { message = "Pick a doctrine first."; return false; }
             if (heldActions.Count > 0) { message = "Resume time first: " + heldActions.Count + " held " + (heldActions.Count == 1 ? "ability is" : "abilities are") + " waiting."; return false; }
             var save = MatchSnapshot.Capture(this, World.I);
@@ -555,6 +556,7 @@ namespace RTS
                 message = Entitlements.LockedReason(CampaignDefs.Missions[mi]);
                 return false;
             }
+            EndGauntletContext();   // Gauntlet fights are never saved; loading over one loses it
             RememberMenuChoice();
             var prev = (scenario, missionIndex, factionIndex, enemyFactionIndex, difficulty, fogEnabled, armySize);
             scenario = sc; missionIndex = mi; factionIndex = save.factionIndex; enemyFactionIndex = save.enemyFactionIndex;
@@ -663,6 +665,7 @@ namespace RTS
         public void QuitToMenu()
         {
             drill = null;
+            LeaveGauntletFight();
             doctrinePending = false;
             if ((state == GameState.Playing || state == GameState.Paused) && World.I != null) PlaytestLog.Write("match_quit", MatchFields());
             speed.Reset();
@@ -775,6 +778,7 @@ namespace RTS
                 var tip = TipBook.ForDefeat(peak, me.ore, tips != null ? tips.supplyBlockedSeconds : 0f);
                 detail += "\n<color=#ffd15e>" + TipBook.Text(tip, me.faction.Building(me.faction.supply).name, me.faction.Building(me.faction.barracks).name) + "</color>";
             }
+            if (gauntletLane >= 0 && !gauntletResolved) detail += GauntletFightEnded(victory);
             if (mutation != null && World.I != null)
             {
                 int score = WeeklyMutations.Score(victory, World.I.elapsed, World.I.local.kills);

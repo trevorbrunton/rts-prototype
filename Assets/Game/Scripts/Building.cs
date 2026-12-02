@@ -221,7 +221,7 @@ namespace RTS
 
             if (queue.Count > 0)
             {
-                prodTimer += dt;
+                prodTimer += dt * (owner != null ? owner.trainSpeed : 1f);
                 if (prodTimer >= queue[0].buildTime) SpawnFromQueue();
             }
             TickResearch(dt);
