@@ -23,3 +23,6 @@
 .vscode/
 .claude/
 __pycache__/
+
+# arXiv papers we may not redistribute (tools/fetch_papers.sh)
+docs/research/arxiv/pdf/*.local.pdf
