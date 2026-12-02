@@ -103,7 +103,7 @@ namespace RTS.Tests
             foreach (var k in new[] { "leadChanges=1", "close=", "comeback=", "winnerLowest=", "lead75=", "peak0=0.30", "peak1=0.30", "firstLoss=" })
                 StringAssert.Contains(k, line);
         }
-    
+
         static FunMeter PlayedArmy(params float[] armyLeads)
         {
             var m = new FunMeter();
@@ -137,5 +137,5 @@ namespace RTS.Tests
             StringAssert.DoesNotContain("armyComeback", s.ToString());
             StringAssert.Contains("armyComeback=1", PlayedArmy(0f, -0.5f, -0.6f, -0.45f, 0.7f).Summarise("p0", 200f).ToString());
         }
-}
+    }
 }

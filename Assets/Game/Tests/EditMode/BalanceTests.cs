@@ -76,7 +76,7 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void LightUnitsTradeRoughlyEvenlyForTheirCost()
+        public void ThePicketOutTradesTheDeckhandOnPaperWithinABand()
         {
             // per unit of cost, hit points times damage per second against each other (armour counted). On paper the Picket
             // is ahead: since balance round 4 (Picket 45 ore) by about a third. The sum leaves out what the Deckhand has that

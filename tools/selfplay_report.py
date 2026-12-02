@@ -126,7 +126,10 @@ def fun_section(matches, w):
     w("From the `RTS aitest fun:` lines (FunMeter.cs). The lead is (score0 - score1) / (score0 + score1), sampled every 10 s "
       "(lead changes, comebacks and peak leads count from 2 minutes on), where a score is supply x 10 plus the cost of standing structures. **Close**: the winner led by "
       "0.25 or less three quarters of the way through. **Comeback**: the winner was behind by 0.2 or more at some point. "
-      "**Lead changes**: times the lead (outside a 0.1 dead band) passed from one side to the other. First attack is the median "
+      "**Lead changes**: times the lead (outside a 0.1 dead band) passed from one side to the other. **Army comebacks** and "
+      "**army lead changes** use fighting power on the field alone (units, no workers or structures): an army comeback is a winner "
+      "whose army was behind by 0.4 or more (outgunned about 2.3 to 1) for 30 s in a row; army lead changes use a 0.25 dead band. "
+      "First attack is the median "
       "game time of each side's first launched attack; first loss is when either side first lost a unit.")
     w("")
     keyed = {"pairing": lambda s: f"{s['p0']['difficulty']} vs {s['p1']['difficulty']}"}
