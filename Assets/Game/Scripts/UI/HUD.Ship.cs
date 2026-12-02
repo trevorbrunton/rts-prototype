@@ -51,7 +51,7 @@ namespace RTS
             var k = PickedKeepsake(log, keepsakePick);
             int before = Crew.LevelFor(Crew.Bond(log, crewId).points);
             if (k == null) { ShipAction(false, "No keepsakes in the hold. They come home from missions."); return; }
-            bool ok = Crew.Give(log, crewId, k, out var reaction);
+            bool ok = Crew.Give(log, crewId, k, LanternTides.Current, out var reaction);
             ShipAction(ok, reaction);
             if (!ok) return;
             var b = Crew.Bond(log, crewId);
@@ -204,6 +204,8 @@ namespace RTS
             }
             map.Append(ShipRules.Relit(log, m) ? "<color=#8cf5a0>" + m.gate + " is lit.</color>" : "<color=#9aa8b4>" + m.gate + " is dark.</color>");
             if (log.seamDamage > 0) map.Append("   <color=#ff8a80>Seam Damage ").Append(log.seamDamage).Append("</color>");
+            var tide = LanternTides.Current;
+            map.Append("\n<color=#9fd3ff>").Append(LanternTides.Line(tide)).Append("</color>  <color=#9aa8b4>").Append(LanternTides.Blurb(tide)).Append("</color>");
             if (ShipRules.LoopComplete(gm.Progress, 1))
                 map.Append("\n<color=#ffd15e>The chapter 1 ring is held. Every sector's bonus is yours to keep, and nothing here wears off: a good place to stop.</color>");
             shipMap.text = map.ToString();
