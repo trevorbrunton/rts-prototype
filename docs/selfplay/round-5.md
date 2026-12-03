@@ -64,7 +64,7 @@ Wins of 20 for the Seamkin's opponent, same seeds. "d" is a draw.
 | d3 | c3 + Phase cooldown 10 | 9 | 11 | 14 | 15 |
 | d4 | debris 0, Dissonance 5 | 9 (+2d) | 7 | 10 | 13 |
 
-- No single change moved Easy past 5 of 20. The Easy gap was several small edges added together.
+- No single change moved the Easy Compact past 4 of 20. The best single change for the Easy Drift was Thrum damage 5 (k10, 7 of 20), and it cost the Compact at Normal. The Easy gap was several small edges added together.
 - Debris ore only matters at 0: at 0.1 (c1, c4), Easy stays near the baseline.
 - The Purl's bonus is what keeps Normal even. Cutting it to 3 (c3, d1) made the Seamkin lose at Normal.
 - A higher Thrum price (k8) backfired at Normal: the Normal AI swapped to Purls and the Compact won 2 of 20.
