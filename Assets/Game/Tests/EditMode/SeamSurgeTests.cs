@@ -122,7 +122,7 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void TheAIContestsOnlyWhenItIsSafeAndNotHopelesslyOutgunned()
+        public void TheAIContestsWhenSafeAndNeitherOutgunnedNorClearlyAhead()
         {
             var r = Rules();
             Assert.IsTrue(r.Contest(true, false, 10, 100f, 150f));
@@ -131,6 +131,8 @@ namespace RTS.Tests
             Assert.IsFalse(r.Contest(true, false, r.contestMinSupply - 1, 100f, 10f), "too small an army");
             Assert.IsFalse(r.Contest(true, false, 10, 40f, 100f), "outgunned more than 2 to 1");
             Assert.IsTrue(r.Contest(true, false, 10, 40f, 0f), "nothing known: go");
+            Assert.IsFalse(r.Contest(true, false, 10, 200f, 100f), "clearly ahead: the leader keeps to its attack plan");
+            Assert.IsTrue(r.Contest(true, false, 10, 120f, 100f), "a little ahead still holds it");
         }
 
         [Test]

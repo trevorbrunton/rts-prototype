@@ -8,7 +8,7 @@ An opt-in skirmish rule from arXiv paper 2405.19843 (see [the build plan](../res
 - A side **captures** it by holding it alone for 6 s with fighting units within 4.5 cells (workers, phased and gated units don't count). If both sides are on it, progress waits. If it is left empty, progress starts again.
 - The capturer gets an ore burst: **75 + 250 × army gap**, where the gap is how far the capturer's army was behind at that moment (the FunMeter army lead, 0 to 1). A side that is ahead or even gets the 75 alone, so the node never widens a lead by more than 75 ore, and it still matters between even sides.
 - After a capture the node closes for 75 s, then opens again.
-- Once it has opened, the computer players keep their home army by it instead of at the rally point, also while it is closed between captures (so they don't march home and back). They don't when attacked at home, with under 6 supply at home, straight after a retreat (while regrouping), or when their whole home army has under half the power of what they know of the enemy (its army plus known turrets at part weight). A rival's home guard stays at home. Attacks, retreats and raids work as before, and attacks launch from the node.
+- Once it has opened, the computer players keep their home army by it instead of at the rally point, also while it is closed between captures (so they don't march home and back). They don't when attacked at home, with under 6 supply at home, straight after a retreat (while regrouping), when their whole home army has under half the power of what they know of the enemy (its army plus known turrets at part weight), or when it has over 1.3 times that power (a clear leader keeps to its attack plan, so the node goes to the side that needs it). Time spent waiting by the node counts toward the idle move-out, so an army there still launches attacks. A rival's home guard stays at home. Attacks, retreats and raids work as before, and attacks launch from the node.
 - A ring marks the node: grey while closed, violet when open, and the holder's colour while a side is capturing it.
 
 Not in this version: a menu switch for human skirmishes (the rule is turned on by tuning lines only), saving the node's state (a skirmish loaded from a save plays without it), and the wave-mission version (decided later, from these results).
@@ -24,7 +24,7 @@ Not in this version: a menu switch for human skirmishes (the rule is turned on b
 | `objective.radius` | 4.5 | capture area |
 | `objective.afterClash`, `objective.earliest`, `objective.fallback` | 20, 180, 330 | when it first opens |
 | `objective.respawn` | 75 | seconds closed after a capture |
-| `objective.contestRatio`, `objective.contestMinSupply` | 0.5, 6 | when the AI goes for it |
+| `objective.contestRatio`, `objective.contestAhead`, `objective.contestMinSupply` | 0.5, 1.3, 6 | when the AI goes for it |
 
 The LLM tuning rounds never see or accept `objective.*` keys (tools/tune/proposals.py): a balance round must not switch a game rule on.
 
@@ -37,3 +37,9 @@ TUNING=docs/selfplay/tuning/seam-surge.tuning PERTURB=eval tools/selfplay.sh sur
 The report gains a **Seam Surge** section (captures per match, the share taken by the side behind, ore paid, when it first opened, and how often the side that took it more often won). Compare the Fun proxies with the same run without `TUNING`.
 
 **Done when** (build plan): army comebacks above the 22% baseline, Normal faction balance still inside 45 to 55%, and the side that takes the node more often wins no more than about 65% of matches. If it misses, tune `baseOre` and `gapOre` (the balance search in `tools/tune.sh balance` can move them with `--base` set to a copy of `accepted.tuning` with `objective.seamSurge = 1` added: `--base` replaces the accepted file, so a file with the switch alone would drop the accepted balance numbers).
+
+## Results
+
+**Run 1 (4 Dec, 46683d5, 360 matches with `PERTURB=eval`, the same seeds off and on): not done.** The node went to the side already ahead. Only 8 to 18% of captures were by the side behind, and the side that took it more often won 77 to 93% of matches (the guard is about 65%). Army comebacks rose in some pairings (hard vs normal 32% to 65%, normal mirrors 25% to 33%). However, Normal Drift fell from 55% to 35%, and sides that never launched an attack jumped (normal mirrors 0 to 19 sides). Waiting by the node reset the idle move-out timer, because units on it skirmish and get shoved about.
+
+Changes for run 2: a clear leader (over 1.3 times the known enemy power) no longer goes for the node, and waiting by the node counts toward the idle move-out.

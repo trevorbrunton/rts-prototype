@@ -25,6 +25,7 @@ namespace RTS
         public float respawn = 75f;          // seconds closed after a capture before it opens again
         public float contestRatio = 0.5f;    // the AI contests it with a home army of at least this share of the enemy army it knows
         public int contestMinSupply = 6;     // ...and at least this much supply at home
+        public float contestAhead = 1.3f;    // ...but not when its home army has over this many times the enemy army it knows (the leader attacks instead)
 
         /// <summary>
         /// The burst for a capture. <paramref name="capturerLead"/> is the capturer's army lead at that moment (FunMeter.Lead
@@ -34,11 +35,11 @@ namespace RTS
 
         /// <summary>
         /// Whether a computer player sends its home army to the open node: not while attacked at home, with enough supply,
-        /// and not hopelessly outgunned by what it knows of the enemy army (unknown counts as even).
+        /// not hopelessly outgunned by what it knows of the enemy army, and not clearly ahead of it (unknown counts as even).
         /// </summary>
         public bool Contest(bool open, bool threat, int homeSupply, float homePower, float enemyKnown) =>
             open && !threat && homeSupply >= contestMinSupply && homeSupply > 0 &&
-            (enemyKnown <= 0f || homePower >= contestRatio * enemyKnown);
+            (enemyKnown <= 0f || homePower >= contestRatio * enemyKnown && homePower <= contestAhead * enemyKnown);
     }
 
     /// <summary>The node's state. Pure numbers and no scene, so the rule is tested on its own (SeamSurgeTests).</summary>
