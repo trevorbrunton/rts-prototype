@@ -1,24 +1,67 @@
 using UnityEditor;
+using UnityEditor.Build.Reporting;
 using UnityEngine;
 
 namespace RTS.EditorTools
 {
-    /// <summary>Batch-mode build helpers: -executeMethod RTS.EditorTools.BuildTools.BuildMac -rts-out PATH</summary>
+    /// <summary>
+    /// Batch-mode build helpers.
+    ///   macOS (development): -executeMethod RTS.EditorTools.BuildTools.BuildMac -rts-out PATH
+    ///   Linux (x86_64):      -executeMethod RTS.EditorTools.BuildTools.BuildLinux [-rts-out PATH] [-rts-dev]
+    /// The Linux build is a release player unless -rts-dev is given; -rts-dev makes a development player,
+    /// which the -rts-aitest, -rts-stress and other test flags need. Building for Linux needs Unity's
+    /// "Linux Build Support (Mono)" module for this editor version.
+    /// </summary>
     public static class BuildTools
     {
+        const string Scene = "Assets/Game/Main.unity";
+
         public static void BuildMac()
         {
-            string outPath = "Builds/Mac/RTS.app";
-            var args = System.Environment.GetCommandLineArgs();
-            for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-rts-out") outPath = args[i + 1];
-            // automated runs keep going when the window is behind others; only for this build, restored afterwards
+            Build(BuildTarget.StandaloneOSX, ArgValue("-rts-out", "Builds/Mac/RTS.app"), development: true);
+        }
+
+        public static void BuildLinux()
+        {
+            Build(BuildTarget.StandaloneLinux64, ArgValue("-rts-out", "Builds/Linux/ShatteredMeridian.x86_64"), HasArg("-rts-dev"));
+        }
+
+        static void Build(BuildTarget target, string outPath, bool development)
+        {
+            if (!BuildPipeline.IsBuildTargetSupported(BuildPipeline.GetBuildTargetGroup(target), target))
+            {
+                Debug.LogError("RTS build: " + target + " is not installed for this editor. Add its Build Support module in Unity Hub.");
+                EditorApplication.Exit(1);
+                return;
+            }
+            // automated runs keep going when the window is behind others; only for development builds, restored afterwards
             bool wasRunInBackground = PlayerSettings.runInBackground;
-            PlayerSettings.runInBackground = true;
-            var r = BuildPipeline.BuildPlayer(new[] { "Assets/Game/Main.unity" }, outPath, BuildTarget.StandaloneOSX, BuildOptions.Development);
-            PlayerSettings.runInBackground = wasRunInBackground;
-            AssetDatabase.SaveAssets();
-            Debug.Log("RTS build: " + r.summary.result + " -> " + outPath);
-            if (r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
+            if (development) PlayerSettings.runInBackground = true;
+            BuildReport r;
+            try
+            {
+                r = BuildPipeline.BuildPlayer(new[] { Scene }, outPath, target, development ? BuildOptions.Development : BuildOptions.None);
+            }
+            finally
+            {
+                PlayerSettings.runInBackground = wasRunInBackground;
+                AssetDatabase.SaveAssets();
+            }
+            Debug.Log("RTS build: " + r.summary.result + " -> " + outPath + " (" + target + (development ? ", development" : "") + ")");
+            if (r.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
+        }
+
+        static string ArgValue(string name, string fallback)
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++) if (args[i] == name) return args[i + 1];
+            return fallback;
+        }
+
+        static bool HasArg(string name)
+        {
+            foreach (var a in System.Environment.GetCommandLineArgs()) if (a == name) return true;
+            return false;
         }
     }
 }

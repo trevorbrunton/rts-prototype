@@ -1,0 +1,61 @@
+# Builds the Linux (x86_64) player on GitHub with GameCI and uploads it as a workflow artifact.
+# Runs by hand (Actions > Linux build > Run workflow) or on a v* tag. Needs three repository secrets
+# (Settings > Secrets and variables > Actions): UNITY_LICENSE (the contents of a Unity .ulf license file),
+# UNITY_EMAIL and UNITY_PASSWORD. See https://game.ci/docs/github/activation for getting the license file.
+name: Linux build
+
+on:
+  workflow_dispatch:
+    inputs:
+      development:
+        description: Development player (enables the -rts-* test flags)
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check Unity secrets
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -z "$UNITY_LICENSE" ]; then
+            echo "::error::UNITY_LICENSE is not set. Add UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD as repository secrets."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Linux-${{ hashFiles('Packages/packages-lock.json', 'Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: Library-Linux-
+
+      - uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneLinux64
+          buildMethod: RTS.EditorTools.BuildTools.BuildLinux
+          customParameters: -rts-out Builds/Linux/ShatteredMeridian.x86_64 ${{ inputs.development && '-rts-dev' || '' }}
+
+      - name: Pack
+        run: |
+          sudo chown -R "$(id -u)" Builds
+          test -x Builds/Linux/ShatteredMeridian.x86_64
+          tar -czf ShatteredMeridian-linux-x86_64.tar.gz -C Builds Linux
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShatteredMeridian-linux-x86_64
+          path: ShatteredMeridian-linux-x86_64.tar.gz
+          if-no-files-found: error
