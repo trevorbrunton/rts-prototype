@@ -20,9 +20,9 @@ https://arxiv.org/abs/2006.04419 · Hernandez, Gbadamosi, Goodman, Walker
 
 ### 2. RuleSmith: Multi-Agent LLMs for Automated Game Balancing (2602.06232, 2026, CC BY 4.0)
 https://arxiv.org/abs/2602.06232 · Zeng, Wang, Liu et al. (Yale, Texas A&M); NeurIPS 2026
-- **Method.** 12 parameters of a two-faction strategy game, LLM agents play both sides, a Gaussian-process surrogate of the balance loss (scikit-optimize), and Expected Improvement to pick the next setting. Its key trick: each candidate gets between 16 and 64 games depending on its Expected Improvement, so promising settings get more evidence.
+- **Method.** 12 parameters of a two-faction strategy game, LLM agents play both sides, a Gaussian-process surrogate of the balance loss (scikit-optimize in the paper; we'd use Optuna), and Expected Improvement to pick the next setting. Its key trick: each candidate gets between 16 and 64 games depending on its Expected Improvement, so promising settings get more evidence.
 - **Result.** From 100% and 11% Empire win rates to 51/49 over 100 held-out games and 47.6/52.4 over 500. Adaptive BO reached near-balance with about 3,500 games; fixed 64 games per candidate needed about 6,400; random search and a (1+1) evolution strategy with the same budget did not get there (single runs).
-- **For us.** Our players are the classic AI and rivals, not LLMs, and a match is about 4.8 s, so 3,500 matches is under an hour at 8 at once. Use their adaptive-replication rule with the target loss from paper 1. The LLM coach stays as the explainer and bound-setter. Build item A.
+- **For us.** Our players are the classic AI and rivals, not LLMs, and our tools budget 4.8 s of wall time per match at 8 at once, so 3,500 matches is about 4.7 hours, one night. Use their adaptive-replication rule with the target loss from paper 1. The LLM coach stays as the explainer and bound-setter. Build item A.
 
 ### 3. Where Does Balance Break? (2608.28364, 2026, CC BY 4.0)
 https://arxiv.org/abs/2608.28364 · Mukai, Kato, Yoshida, Makihara, Inoue; ASE 2026
