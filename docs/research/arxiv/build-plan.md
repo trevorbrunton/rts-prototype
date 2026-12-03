@@ -41,7 +41,10 @@ Later, not now: K (Bayesian mid-campaign difficulty, needs real player data), L 
 - **Budget.** Paper 2 needed about 3,500 games for 12 parameters. Our tools budget 4.8 s of wall time per match with 8 at once (`league.py` `estimate`), so 3,500 matches is about 4.7 hours, one night on the Mac. With 3 dials the built search played 3,850 to 4,400 matches in simulation (5 to 6 hours), because it spends its matches on noise as well as dials.
 - **Coordinate with** "Set up LLM-tuned self-play rounds" (owns `tools/tune/loop.py`) and "Even out the Seamkin balance gaps" (current dials).
 
-## B. League opponent pruning and Bradley-Terry ratings (papers 6, 7) — approved
+## B. League opponent pruning and Bradley-Terry ratings (papers 6, 7) — approved, built
+
+**Built** in `tools/tune/league.py` ([docs/selfplay/league/README.md](../../selfplay/league/README.md)). It differs from the plan below in one way. The promotion guard is "the challenger's interval reaches the champion's rating" (not clearly weaker), not "sits above it". The league searches for fun, not strength, and requiring a stronger rival at every promotion would push rivals towards walls. The sigma question is answered by a new "same as champion" column in the report. The "25% more generations" test needs a real overnight run.
+
 
 **What.** Two changes to `tools/tune/league.py`.
 
