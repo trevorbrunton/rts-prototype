@@ -53,6 +53,7 @@ namespace RTS
             int supply = 0, idle = 0;
             foreach (var u in home) { tallyB.Add(u.def, u.hp); supply += u.def.supply; if (u.IsIdle || u.order == OrderType.Hold) idle++; }
             // homeGuardShare: the guard stays home, so only the rest counts toward the launch (no change at 0)
+            float homePower = tallyB.power;   // before the guard's share comes off (the Seam Surge check uses the whole army)
             if (profile.homeGuardShare > 0f) tallyB.power *= 1f - Mathf.Min(profile.homeGuardShare, 0.5f);
             float idleFor = homeIdle.Update(now, plans.Plan == ArmyPlan.Build && home.Count > 0 && idle * 2 >= home.Count);
             bool maxed = me.supplyUsed >= Player.MaxSupply - 4 || me.ArmyCapped;
@@ -111,15 +112,24 @@ namespace RTS
                 attackSupply = Mathf.Min(attackSupply + profile.attackSupplyStep, profile.maxAttackSupply);
                 return;
             }
-            // the Seam Surge node (objective.seamSurge, off by default): hold it with the home army while it is open
+            // the Seam Surge node (objective.seamSurge, off by default): once it has opened, the home army waits by it
+            // instead of the rally point (closed between captures too, so it doesn't march home and back and the idle timer
+            // still runs). Not straight after a retreat, and the home guard stays home. (threat is false here: see above.)
             var surge = GameManager.I != null ? GameManager.I.surge : null;
-            if (surge != null && surge.Open && SeamSurgeRules.Current.Contest(true, threat, supply, tallyB.power, enemyKnown))
+            var rules = SeamSurgeRules.Current;
+            if (surge != null && surge.Live && now >= plans.RetreatLockUntil && rules.Contest(true, threat, supply, homePower, enemyKnown))
             {
-                if (!contestingSurge && brain.Enabled) brain.Record(now, "surge", "hold the Seam Surge", 0f, "home army " + supply + " supply, power " + N(tallyB.power) + " vs " + N(enemyKnown));
+                if (!contestingSurge && brain.Enabled) brain.Record(now, "surge", "hold the Seam Surge", 0f, "home army " + supply + " supply, power " + N(homePower) + " vs " + N(enemyKnown));
                 contestingSurge = true;
-                float hold = SeamSurgeRules.Current.radius * 0.6f;
+                int guard = AIKnobs.ShareOf(home.Count, profile.homeGuardShare), n = 0;
                 foreach (var u in home)
-                    if (u.IsIdle && Unit.Dist2D(u.Pos, surge.Position) > hold) u.AttackMoveTo(surge.Position);
+                {
+                    bool guarding = n++ < guard;
+                    var to = guarding ? rally : surge.Position;
+                    // the capture radius as slack: crowding spreads a big army, and anyone inside it already holds the node
+                    float slack = guarding ? 12f : rules.radius;
+                    if (u.IsIdle && Unit.Dist2D(u.Pos, to) > slack) u.AttackMoveTo(to);
+                }
                 return;
             }
             contestingSurge = false;

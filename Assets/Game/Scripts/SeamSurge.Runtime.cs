@@ -40,6 +40,9 @@ namespace RTS
         /// <summary>Open now: a computer player may send its home army to <see cref="Position"/>.</summary>
         public bool Open => node.Open;
 
+        /// <summary>Opened at least once (open now, or closed between captures): the AI keeps its home army by it.</summary>
+        public bool Live => node.State != SeamSurgeNode.Phase.Waiting;
+
         public void Tick(float dt)
         {
             int near0 = 0, near1 = 0;
