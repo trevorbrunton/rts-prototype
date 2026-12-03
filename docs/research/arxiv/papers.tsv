@@ -1,0 +1,23 @@
+# n	arxiv	year	licence	tier	verdict	title	authors
+1	2006.04419	2020	arXiv-nonexclusive	now	build (A)	Metagame Autobalancing for Competitive Multiplayer Games	Hernandez, Gbadamosi, Goodman, Walker
+2	2602.06232	2026	CC-BY-4.0	now	build (A)	RuleSmith: Multi-Agent LLMs for Automated Game Balancing	Zeng, Wang, Liu, Yao, Ni, Liu, Sun et al.
+3	2608.28364	2026	CC-BY-4.0	now	build (D)	Where Does Balance Break? Boundary Discovery for Game Balance Testing under a Finite Simulation Budget	Mukai, Kato, Yoshida, Makihara, Inoue
+4	2405.19843	2024	arXiv-nonexclusive	now	build (C)	How Gold to Make the Golden Snitch: Designing the "Game Changer" in Esports	Huang, Lu, Guo, Kong
+5	1605.05305	2016	arXiv-nonexclusive	now	build (E)	Combat Models for RTS Games	Uriarte, Ontañón
+6	2611.28368	2026	CC-BY-4.0	now	build (B)	Schedule, Rank, Profile: Continuous Evaluation of LLM Agents in Games	Plomecka, Yan, Sterling, Lipovetz, Schultz, Aaron et al.
+7	2307.04893	2023	arXiv-nonexclusive	now	build (B)	Choosing Well Your Opponents: How to Guide the Synthesis of Programmatic Strategies	Moraes, Aleixo, Ferreira, Lelis
+8	2104.08641	2021	CC-BY-4.0	now	build (F)	Generating Diverse and Competitive Play-Styles for Strategy Games	Perez-Liebana, Guerrero-Romero, Dockhorn, Xu, Hurtado, Jeurissen
+9	2410.02829	2024	CC-BY-4.0	later	not practical yet (downgraded after full read)	LLMs May Not Be Human-Level Players, But They Can Be Testers: Measuring Game Difficulty with LLM Agents	Xiao, Yang
+10	1802.06881	2018	arXiv-nonexclusive	next	later (L)	Automated Playtesting with Procedural Personas through MCTS with Evolved Heuristics	Holmgård, Green, Liapis, Togelius
+11	2610.11663	2026	CC-BY-4.0	next	build (G)	Constrained Command-Conditioned Reinforcement Learning with Bandit Strategy Selection in Real-Time Strategy Games	Leenders, Lindelauf, van Oijen, Cule
+12	2105.08484	2021	CC-BY-4.0	next	later (K)	Fast Game Content Adaptation Through Bayesian-based Player Modelling	González-Duque, Palm, Risi
+13	2008.06313	2020	arXiv-nonexclusive	next	build (I)	Interpretable Real-Time Win Prediction for Honor of Kings, a Popular Mobile MOBA Esport	Yang, Pan, Wang, Cai, Liu, Shi et al.
+14	2111.06266	2021	arXiv-nonexclusive	next	build (I)	AlphaDDA: Strategies for Adjusting the Playing Strength of a Fully Trained AlphaZero System	Fujita
+15	2408.15001	2024	arXiv-nonexclusive	next	design practice	PaceMaker: A Practical Tool for Pacing Video Games	Geheeb, Dyrda, Geheeb
+16	2609.38881	2026	arXiv-nonexclusive	next	build (J)	STRATA: Self-Learning Through Role-Aligned Tiered Agents for Real-Time Strategy Games	Tian, Zhang, Zhang, Li, Jin, Zhao et al.
+17	1812.11371	2018	arXiv-nonexclusive	next	idea only	StarAlgo: A Squad Movement Planning Library for StarCraft using MCTS and Negamax	Viazovskyi, Certicky
+18	2205.08683	2022	CC-BY-NC-SA-4.0	next	build (H)	Terrain Analysis in StarCraft 1 and 2 as Combinatorial Optimization	Richoux
+19	2212.03387	2022	arXiv-nonexclusive	later	later	Generating Real-Time Strategy Game Units Using Search-Based PCG and MCTS	Sorochan, Guzdial
+20	2505.06617	2025	arXiv-nonexclusive	later	later	Adversarial Coevolutionary Illumination with Generational Adversarial MAP-Elites	Anne, Syrkis, Elhosni, Turati, Legendre et al.
+21	2507.10172	2025	CC-BY-4.0	later	fold into F	Play Style Identification Using Low-Level Representations of Play Traces in MicroRTS	Xia, Gow, Lucas
+22	2407.11396	2024	arXiv-nonexclusive	later	caution	It might be balanced, but is it actually good? An Empirical Evaluation of Game Level Balancing	Rupp, Puddu, Becker-Asano, Eckert
