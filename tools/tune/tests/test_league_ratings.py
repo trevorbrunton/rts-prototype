@@ -60,6 +60,16 @@ class RatingsTest(unittest.TestCase):
         league.record_games(st, b.rid, played(b, "w"))
         self.assertNotIn(f"{b.rid}|{b.rid}", st["pairs"])
 
+    def test_draws_stay_draws_in_the_bootstrap(self):
+        st = {}
+        league.record_games(st, "vA", played(league.Opponent("classic", "classic"), "d" * 30))
+        self.assertEqual(st["pairs"]["classic|vA"], [15.0, 30, 30])
+        c, lo, hi, _ = league.ratings(st["pairs"], random.Random(1))["vA"]
+        self.assertEqual((c, lo, hi), (1500.0, 1500.0, 1500.0))      # all draws: no spread at all
+        mixed = {}
+        league.record_games(mixed, "vA", played(league.Opponent("classic", "classic"), "wl" * 15))
+        self.assertGreater(league.ratings(mixed["pairs"], random.Random(1))["vA"][2], 1550)
+
     def test_settled_and_guard(self):
         r = {"a": (1700, 1650, 1750, 50), "b": (1500, 1450, 1560, 50), "c": (1690, 1600, 1720, 20)}
         self.assertTrue(league.settled(r, "a", "b"))

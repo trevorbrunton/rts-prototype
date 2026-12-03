@@ -379,7 +379,8 @@ def same_as_champion(champ_played, cand_played):
 # ---------- Ratings ----------
 
 def record_games(st, vid, played):
-    """Adds one version's matches to the pairwise tally the ratings are fitted on: {"a|b": [a's points, matches]}."""
+    """Adds one version's matches to the pairwise tally the ratings are fitted on: {"a|b": [a's points, matches,
+    draws]} (draws kept apart so the bootstrap resamples them as draws)."""
     pairs = st.setdefault("pairs", {})
     for op, m in played:
         if isinstance(m, Unfinished):
@@ -389,9 +390,12 @@ def record_games(st, vid, played):
             continue      # the champion against itself
         pts = metrics.score_for(m, "p0")
         a, b = sorted((vid, oid))
-        cell = pairs.setdefault(f"{a}|{b}", [0.0, 0])
+        cell = pairs.setdefault(f"{a}|{b}", [0.0, 0, 0])
+        if len(cell) < 3:
+            cell.append(0)          # a tally from before draws were counted
         cell[0] += pts if a == vid else 1.0 - pts
         cell[1] += 1
+        cell[2] += pts == 0.5
 
 
 def fit_bt(pairs, iterations=200):
@@ -400,7 +404,8 @@ def fit_bt(pairs, iterations=200):
     players = sorted({p for k in pairs for p in k.split("|")} | {ANCHOR})
     wins = {p: 0.0 for p in players}
     games = {}
-    for k, (w, n) in pairs.items():
+    for k, cell in pairs.items():
+        w, n = cell[0], cell[1]
         a, b = k.split("|")
         wins[a] += w
         wins[b] += n - w
@@ -430,7 +435,8 @@ def fit_bt(pairs, iterations=200):
 
 
 def ratings(pairs, rng=None, boots=BOOTSTRAP):
-    """{player: (Elo, low, high, matches)} with a 95% bootstrap interval (each pair's matches resampled)."""
+    """{player: (Elo, low, high, matches)} with a 95% bootstrap interval: each pair's matches resampled as wins, draws
+    and losses in the shares observed."""
     if not pairs:
         return {}
     rng = rng or random.Random(0)
@@ -438,14 +444,21 @@ def ratings(pairs, rng=None, boots=BOOTSTRAP):
     samples = {p: [] for p in centre}
     for _ in range(boots):
         bp = {}
-        for k, (w, n) in pairs.items():
-            q = w / n
-            bp[k] = [sum(1 for _ in range(n) if rng.random() < q), n]
+        for k, cell in pairs.items():
+            w, n = cell[0], cell[1]
+            d = cell[2] if len(cell) > 2 else 0
+            pw, pd = (w - 0.5 * d) / n, d / n
+            pts = 0.0
+            for _ in range(n):
+                u = rng.random()
+                pts += 1.0 if u < pw else 0.5 if u < pw + pd else 0.0
+            bp[k] = [pts, n, 0]
         r = fit_bt(bp, iterations=100)
         for p in centre:
             samples[p].append(r.get(p, ANCHOR_ELO))
     played = {}
-    for k, (_, n) in pairs.items():
+    for k, cell in pairs.items():
+        n = cell[1]
         for p in k.split("|"):
             played[p] = played.get(p, 0) + n
     out = {}
@@ -572,9 +585,12 @@ def generation(cfg, st, params, runner, exploits, log=print):
     champ_id = version_id(st["champion"])
     if champ["ok"]:                       # a disqualified version's crashes are not results
         record_games(st, champ_id, played.get("champ", []))
+    seen = {champ_id}
     for sc, i in scored:
-        if sc["ok"]:
-            record_games(st, version_id(cands[i]), played.get(f"c{i}", []))
+        vid = version_id(cands[i])
+        if sc["ok"] and vid not in seen:      # a duplicate candidate replays the same seeds: count its evidence once
+            seen.add(vid)
+            record_games(st, vid, played.get(f"c{i}", []))
     label(st, champ_id, "hand-made" if not diff_from_defaults(params, st["champion"]) else None, g)
     for i, c in enumerate(cands):
         label(st, version_id(c), f"g{g}c{i}", g)
@@ -589,7 +605,8 @@ def generation(cfg, st, params, runner, exploits, log=print):
         # champion is already settled, get about half the matches (arXiv 2611.28368's target reduction)
         cseed = plan.FIRST_SEED + 50000 + 100 * g
         light = max(2, even_up(cfg.confirm_per_pairing / 2))
-        quick = [o for o in all_ops if o.kind != "classic" and (o.name in benched or settled(r, champ_id, o.rid))]
+        quick = [o for o in all_ops if o.kind != "classic" and ((st["bench"].get(o.name) or {}).get("since") is not None
+                                                          or settled(r, champ_id, o.rid))]
         full = [o for o in all_ops if o not in quick]
         cgs = []
         for tag, vals in (("champ", st["champion"]), ("chal", cands[bi])):
@@ -673,9 +690,9 @@ def report(cfg, st, params):
          f"comeback {FUN_WEIGHTS['comeback']}, lead changes {FUN_WEIGHTS['leadChanges']}) minus {PENALTY} x win rate outside: "
          f"{CLASSIC_BAND[0]:.0%}-{CLASSIC_BAND[1]:.0%} against the classic AI, at least {PAST_FLOOR:.0%} against past champions, "
          f"at least {EXPLOIT_FLOOR:.0%} against exploit builds.", "",
-         "Opponents is how many were played (benched in brackets: they stopped telling versions apart). Same is the "
-         "share of candidates' matches that ended as the champion's did on the same seed: near 100% means the step is "
-         "too small to change anything.", "",
+         "Opponents is how many were played (skipped this generation in brackets: benched, they stopped telling versions apart). Same is the "
+         "share of candidates' matches that ended as the champion's did on the same seed: near 100% means candidates rarely "
+         "change who wins (check the fitness too before widening the step).", "",
          "| gen | best | champion | step | opponents | same | matches | promoted |", "|---|---|---|---|---|---|---|---|"]
     for h in st["history"]:
         ops = f"{h['opponents']}" + (f" ({h['benched']})" if h.get("benched") else "") if "opponents" in h else ""
