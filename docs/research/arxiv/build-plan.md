@@ -21,7 +21,14 @@ Ground rules carried over from earlier decisions: no shipped neural net, nothing
 
 Later, not now: K (Bayesian mid-campaign difficulty, needs real player data), L (player-seat personas), unit generation (paper 19), adversarial co-evolution for exploits (paper 20). Not practical: LLM difficulty testing (paper 9) needs turn-by-turn play.
 
-## A. Matchup-matrix target with adaptive Bayesian search (papers 1, 2) — approved
+## A. Matchup-matrix target with adaptive Bayesian search (papers 1, 2) — approved, built
+
+**Built** as `tools/tune.sh balance` ([docs/selfplay/tuning/balance.md](../../selfplay/tuning/balance.md)). It differs from the plan below in three ways:
+
+- **No Optuna.** It uses a pure-Python Gaussian process, so the Mac needs no install.
+- **One model per cell.** Each cell's win rate gets its own model, and the loss is computed from those models. A single model of the noisy loss could not find the even setting in simulation.
+- **A fair check.** The check plays the best setting and the shipped values on the same 40 fresh seeds per cell. It passes when every cell's 90% interval overlaps its band and the best setting is no worse than shipped. Requiring every measured rate inside the band at 20 matches would fail a perfectly balanced game about 94% of the time.
+
 
 **What.** A new `tools/tune.sh balance --target <file> --dials <list>` mode beside the LLM loop.
 

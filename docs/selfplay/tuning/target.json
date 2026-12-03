@@ -1,0 +1,51 @@
+{
+ "tolerance": 0.1,
+ "note": "Win share of the first faction in each pair, at mirror difficulty. Every pair at 50% +-10 points (Seamkin thread's start). Rival-vs-rival cells may come later.",
+ "cells": [
+  {
+   "pair": "compact-drift",
+   "difficulty": "easy",
+   "target": 0.5
+  },
+  {
+   "pair": "compact-seamkin",
+   "difficulty": "easy",
+   "target": 0.5
+  },
+  {
+   "pair": "drift-seamkin",
+   "difficulty": "easy",
+   "target": 0.5
+  },
+  {
+   "pair": "compact-drift",
+   "difficulty": "normal",
+   "target": 0.5
+  },
+  {
+   "pair": "compact-seamkin",
+   "difficulty": "normal",
+   "target": 0.5
+  },
+  {
+   "pair": "drift-seamkin",
+   "difficulty": "normal",
+   "target": 0.5
+  },
+  {
+   "pair": "compact-drift",
+   "difficulty": "hard",
+   "target": 0.5
+  },
+  {
+   "pair": "compact-seamkin",
+   "difficulty": "hard",
+   "target": 0.5
+  },
+  {
+   "pair": "drift-seamkin",
+   "difficulty": "hard",
+   "target": 0.5
+  }
+ ]
+}
