@@ -27,7 +27,7 @@ Later, not now: K (Bayesian mid-campaign difficulty, needs real player data), L 
 
 - **No Optuna.** It uses a pure-Python Gaussian process, so the Mac needs no install.
 - **One model per cell.** Each cell's win rate gets its own model, and the loss is computed from those models. A single model of the noisy loss could not find the even setting in simulation.
-- **A fair check.** The check plays the best setting and the shipped values on the same 40 fresh seeds per cell. It passes when every cell's 90% interval overlaps its band and the best setting is no worse than shipped. Requiring every measured rate inside the band at 20 matches would fail a perfectly balanced game about 94% of the time.
+- **A fair check.** The check plays the best setting and the shipped values on the same 40 fresh seeds per cell. It passes when every cell finished at least 95% of its matches, no match threw an exception, every cell's 90% interval overlaps its band, and the best setting is no worse than shipped. Requiring every measured rate inside the band at 20 matches would fail a perfectly balanced game about 94% of the time.
 
 
 **What.** A new `tools/tune.sh balance --target <file> --dials <list>` mode beside the LLM loop.

@@ -26,6 +26,7 @@ SEARCH_SEED = plan.FIRST_SEED + 20000    # seeds no tuning round, screen, confir
 SEED_STRIDE = 50           # each evaluation plays its own seeds (at most this many matches per cell)
 CHECK_SEED = plan.FIRST_SEED + 90000
 CHECK_Z = 1.645            # 90% intervals for the final check
+CHECK_SHARE = 0.95         # and every cell must finish at least this share of its planned matches
 POOL = 800                 # settings the acquisition step scores each iteration
 
 
@@ -489,14 +490,21 @@ def run(cfg, runner, dials, cells, base="", log=print, clock=time.monotonic):
         raise ValueError("initial and iterations can't be negative")
     n_init = cfg.initial or 2 * len(dials) + 1
     pts = starting_points(dials, n_init, random.Random(cfg.seed))
+    def time_left():
+        return (clock() - start) / 3600 < cfg.hours
+
     while len(st["evals"]) < n_init:
+        if not time_left():
+            log(f"out of time during the starting design ({len(st['evals'])}/{n_init}); run again to resume")
+            write_report(cfg, st, dials, cells)
+            return st
         i = len(st["evals"])
         rec = evaluate(st, dials, cells, runner, pts[i], cfg.min_matches, "shipped" if i == 0 else "start", cfg.perturb)
         log(f"start {i + 1}/{n_init}: loss {rec['loss']:.4f}")
         note_shortfalls()
         save_state(sp, st)
     ei_ref = max([e["ei"] or 0.0 for e in st["evals"]] + [0.0])
-    while len(st["evals"]) < n_init + cfg.iterations and (clock() - start) / 3600 < cfg.hours:
+    while len(st["evals"]) < n_init + cfg.iterations and time_left():
         vals, ei, model_best = propose(st, dials, cells, rng)
         ei_ref = max(ei_ref, ei)
         n = matches_for(ei, ei_ref, cfg)
@@ -525,13 +533,17 @@ def check(cfg, st, dials, cells, runner, values):
         ms = runner(jobs(cells, cfg.check_matches, cfg.check_seed), tuning_text(st["base"], dials, vals), cfg.perturb)
         rates = cell_rates(ms, cells)
         return {"values": vals, "matches": len(ms), "exceptions": sum(1 for m in ms if getattr(m, "exceptions", 0)),
-                "rates": {k: v[0] for k, v in rates.items()}, "inside": inside(rates, cells),
+                "rates": {k: v[0] for k, v in rates.items()}, "counts": {k: v[1] for k, v in rates.items()},
+                "inside": inside(rates, cells),
                 "consistent": consistent(rates, cells), "loss": round(loss(rates, cells), 6)}
     out = play(values)
     shipped = st["evals"][0]["values"]
     out["shipped"] = dict(out) if values == shipped else play(shipped)
     out["n"], out["seed"] = cfg.check_matches, cfg.check_seed
-    out["passed"] = not out["exceptions"] and all(out["consistent"].values()) and out["loss"] <= out["shipped"]["loss"]
+    # a cell that lost more than 5% of its planned matches (timeouts, crashes) can't pass on what is left
+    out["complete"] = all(n >= CHECK_SHARE * cfg.check_matches for n in out["counts"].values())
+    out["passed"] = (out["complete"] and not out["exceptions"] and all(out["consistent"].values())
+                     and out["loss"] <= out["shipped"]["loss"])
     return out
 
 
@@ -559,13 +571,16 @@ def write_report(cfg, st, dials, cells):
         lines += ["## Best setting", "", "| Dial | Shipped | Best |", "|---|---|---|"]
         lines += [f"| `{d.key}` | {fmt(d.default)} | {fmt(best['values'][d.key])} |" for d in dials]
         lines += [""]
-    if st.get("check"):
-        c = st["check"]
+    c = st.get("check")
+    if c and best and c["values"] != best["values"]:
+        lines += ["## Check on fresh seeds: not yet run for this best setting", ""]   # the search moved on since
+    elif c:
         sh = c["shipped"]
         lines += [f"## Check on fresh seeds: {'passed' if c['passed'] else 'not passed'}", "",
                   f"Best setting and shipped values on the same {c['n']} fresh seeds per cell. Best: {c['matches']} matches, "
-                  f"{c['exceptions']} with exceptions, loss {c['loss']:.4f}. Shipped: loss {sh['loss']:.4f}.", "",
-                  "Passed means no exceptions, every cell's 90% interval overlaps its band (\"fits\"), and a loss no worse "
+                  f"{c['exceptions']} with exceptions, loss {c['loss']:.4f}. Shipped: loss {sh['loss']:.4f}."
+                  + ("" if c.get("complete", True) else " Some cells finished under 95% of their matches, so it can't pass."), "",
+                  "Passed means every cell finished at least 95% of its matches, no exceptions, every cell's 90% interval overlaps its band (\"fits\"), and a loss no worse "
                   "than the shipped values. \"Inside\" is the stricter measured-rate test, shown for reference.", "",
                   "| Cell | Target | Shipped | Best | Inside | Fits |", "|---|---|---|---|---|---|"]
         for cl in cells:

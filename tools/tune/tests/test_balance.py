@@ -241,6 +241,23 @@ class SearchTest(unittest.TestCase):
             with open(os.path.join(d, "report.md")) as f:
                 self.assertIn("Matches that did not finish", f.read())
 
+    def test_a_short_check_cannot_pass_and_time_runs_out_in_the_starting_design(self):
+        class ShortCheck(FakeRunner):
+            def __call__(self, jobs, tuning, perturb):
+                ms = super().__call__(jobs, tuning, perturb)
+                return ms[::2] if jobs[0].seed >= balance.CHECK_SEED else ms     # the check loses half its matches
+        with tempfile.TemporaryDirectory() as d:
+            st = self.search(d, ShortCheck(), iterations=2)
+            self.assertFalse(st["check"]["complete"])
+            self.assertFalse(st["check"]["passed"])
+        with tempfile.TemporaryDirectory() as d:
+            ticks = iter(range(0, 100000, 3600))       # each clock read is an hour later
+            dials = balance.parse_dials("seamkin.purl.ore:60:100", CATALOG)
+            st = balance.run(balance.SearchConfig(out_dir=d, hours=1.5), FakeRunner(), dials, balance.default_target(),
+                             log=lambda *_: None, clock=lambda: next(ticks))
+            self.assertEqual(len(st["evals"]), 1)
+            self.assertIsNone(st["check"])
+
     def test_estimate(self):
         cfg = balance.SearchConfig(out_dir="", iterations=10, min_matches=6, max_matches=20, check_matches=40)
         est = balance.estimate(cfg, [None], balance.default_target())

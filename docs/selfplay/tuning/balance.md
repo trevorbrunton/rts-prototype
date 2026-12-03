@@ -13,7 +13,7 @@ tools/tune.sh balance --dials seamkin.purl.bonusDamage:2:6:1,seamkin.purl.ore:60
 - `--dials key:lo:hi[:step],...` lists the numbers to search and their bounds. Keys come from the tuning catalogue (`tools/tune.sh catalog`). Whole-number keys move in steps of 1; decimal keys default to a twentieth of the range. AI keys and on/off switches are refused, and so is a range that leaves out the value now in force.
 - `--target` is a JSON file of cells. The default is [target.json](target.json): every faction pair at 50% ±10 points at Easy, Normal and Hard mirror difficulty, 9 cells. A cell's `target` is the first faction's share of points (a draw counts half), so `{"pair": "drift-seamkin", "difficulty": "hard", "target": 0.6}` asks Drift to win 60% against Seamkin on Hard.
 - `--base` is tuning that stays in force under every setting. It defaults to `accepted.tuning`, so the search starts from the game as the loop has left it. The dials' own lines come after it and win.
-- `--hours` stops starting new settings after that long (counted from this start, so a resumed run gets the full time again); `--iterations` caps the number of search settings (default 40).
+- `--hours` stops starting new settings after that long, including during the starting design (counted from this start, so a resumed run gets the full time again); `--iterations` caps the number of search settings (default 40).
 - `--check-seed` (default 91000) is the first seed of the final check. Give a later search its own, for example 92000, so it isn't checked on the same luck as the last one.
 - `--min-matches` / `--max-matches` (default 6 / 20) are matches per cell for each setting, `--check-matches` (default 40) for the final check.
 - A run keeps `state.json` in `--out` (default `docs/selfplay/tuning/balance/`) after every setting, so running the same command again resumes. A resume must use the same dials and bounds, target, base tuning and `--perturb`. Anything else is refused, so use another `--out`. Jobs that time out or crash are listed in the report.
@@ -25,6 +25,7 @@ tools/tune.sh balance --dials seamkin.purl.bonusDamage:2:6:1,seamkin.purl.ore:60
 3. **Loss.** For each cell, the squared distance outside its tolerance, plus a quarter of the plain squared distance (so settings that are all inside still rank), averaged over cells. This is paper 1's matchup-matrix loss with a tolerance band. A setting where any match throws an exception is never chosen and never played again.
 4. **Next setting.** 800 candidates (random ones, plus small moves around the current best) are scored by Expected Improvement: the average amount, over 48 draws from the cell models, by which the candidate would beat the best expected loss so far. Every candidate is scored on the same 48 draws. The winner plays between `--min-matches` and `--max-matches` per cell, with more matches when its Expected Improvement is larger. This follows paper 2's adaptive replication.
 5. **Check.** The setting the model expects to be best and the values in force both play `--check-matches` per cell on the same fresh seeds, which no search setting has used. **Passed** means:
+   - every cell finished at least 95% of its planned matches (a short cell can't pass on what is left)
    - no exceptions
    - every cell's 90% interval overlaps its band
    - a loss no worse than the values in force.
