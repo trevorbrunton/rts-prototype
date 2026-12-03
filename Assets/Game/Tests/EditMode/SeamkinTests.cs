@@ -146,19 +146,25 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void OnlySoundingPostsTurnDebrisIntoOre()
+        public void NoShippedStructureTurnsDebrisIntoOre()
         {
-            var post = S.Building(S.supply);
-            Assert.Greater(post.resonanceOre, 0f);
-            Assert.Less(post.resonanceOre, 1f, "a trickle, not a second economy");
-            Assert.That(post.debrisPool, Is.InRange(200f, 400f), "each post holds a finite pile of debris");
+            // balance round 5 took the Sounding Post's debris ore away; the rule stays for missions and tuning files
             foreach (var f in Factions.All)
-                foreach (var b in f.buildings.Values)
-                    if (b.id != S.supply) { Assert.AreEqual(0f, b.resonanceOre, b.id); Assert.AreEqual(0f, b.debrisPool, b.id); }
+                foreach (var b in f.buildings.Values) { Assert.AreEqual(0f, b.resonanceOre, b.id); Assert.AreEqual(0f, b.debrisPool, b.id); }
+        }
+
+        /// <summary>Runs <paramref name="body"/> with the Sounding Post turning debris into ore as it did before round 5.</summary>
+        public static void WithDebrisOre(System.Action body)
+        {
+            var post = Factions.Seamkin.Building(Factions.Seamkin.supply);
+            float ore = post.resonanceOre, pool = post.debrisPool;
+            post.resonanceOre = 0.2f; post.debrisPool = 300f;
+            try { body(); }
+            finally { post.resonanceOre = ore; post.debrisPool = pool; }
         }
 
         [Test]
-        public void SoundingPostsSlowlyTurnAFinitePileOfDebrisIntoOre()
+        public void SoundingPostsSlowlyTurnAFinitePileOfDebrisIntoOre() => WithDebrisOre(() =>
         {
             var w = NewWorld();
             var me = w.players[0];
@@ -178,7 +184,7 @@ namespace RTS.Tests
             Assert.AreEqual(def.debrisPool, me.oreFromDebris, 1e-2, "a post gives its pile and no more");
             Assert.AreEqual(ore0 + def.debrisPool, me.ore, 1e-2);
             Assert.AreEqual(0f, me.oreGathered, 1e-4);
-        }
+        });
 
         // ---------- Phasing ----------
 
@@ -433,7 +439,9 @@ namespace RTS.Tests
             thrum.Step(0.01f); away.Step(0.01f);
             Assert.IsTrue(thrum.InField);
             Assert.IsFalse(away.InField);
-            Assert.AreEqual(a.amount * k, thrum.AbilityDamage, 1e-4, "Dissonance is boosted in a field");
+            Assert.AreEqual(0f, a.amount, "Dissonance carries no damage of its own since balance round 5 (a hit still deals the 0.5 minimum)");
+            Assert.AreEqual(0.6f, a.multiplier, 1e-4);
+            Assert.AreEqual(a.amount * k, thrum.AbilityDamage, 1e-4, "a field boosts what damage it has");
             Assert.AreEqual(a.amount, away.AbilityDamage, 1e-4, "and not outside one");
 
             var bourdon = w.SpawnUnit(S.Unit("bourdon"), w.players[0], hq.Center + new Vector3(0, 0, 3.5f));

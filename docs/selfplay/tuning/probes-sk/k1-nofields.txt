@@ -1,0 +1,2 @@
+seamkin.fieldDamageBonus = 0
+seamkin.fieldRegenPercent = 0

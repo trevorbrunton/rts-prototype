@@ -1,0 +1,2 @@
+seamkin.sounding_post.resonanceOre = 0.1
+seamkin.thrum.ability.amount = 10

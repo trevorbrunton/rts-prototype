@@ -8,7 +8,7 @@ Tone: patient, strange and sad. They are an answer to the story's mystery, not m
 
 ## How it earns
 
-- **Economy.** Carders comb debris from nodes like every faction's workers, and the Quietfold takes the drop-off. The Seamkin's edge is the field: a Sounding Post also makes 0.2 ore a second from a debris pool of 300.
+- **Economy.** Carders comb debris from nodes like every faction's workers, and the Quietfold takes the drop-off. The Seamkin's edge is the field. Sounding Posts used to make 0.2 ore a second from a debris pool of 300; balance round 5 (docs/selfplay/round-5.md) set that to 0.
 - **Trait.** Inside their fields (Quietfold radius 11, Sounding Post radius 8) they deal 25% more damage and regenerate 1.5% a second. Outside, that bonus stops and their slightly lower base stats show.
 - **Power: Resonance.** Earned by holding ground: 0.5 per field structure per second. Spent on **Hush**, a 3.5 s stun in a radius of 4 after 0.3 s.
 - **Keystones.** Tier 2: Still Point (Knells reach 1.5 further) or Spinning Hall (Carders bring back 10% more). Tier 3: Hollow Bell (8% more damage) or Swift Thread (8% faster).
