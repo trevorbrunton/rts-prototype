@@ -87,6 +87,8 @@ def main(argv=None):
     bl.add_argument("--perturb", default="eval")
     bl.add_argument("--par", type=int, default=6)
     bl.add_argument("--seed", type=int, default=1)
+    bl.add_argument("--check-seed", type=int, default=balance.CHECK_SEED,
+                    help="first seed of the final check; give a later search its own so it isn't checked on the same luck")
     bl.add_argument("--estimate", action="store_true", help="only print matches and hours")
     bl.add_argument("--app", default=DEFAULT_PLAYER_APP)
     bl.add_argument("--out", default=os.path.join(ROOT, "docs", "selfplay", "tuning", "balance"))
@@ -169,13 +171,15 @@ def run_balance(a):
             sys.exit(f"--{name.replace('_', '-')} must be even and at least 2 so both seats play both factions")
     if a.min_matches > a.max_matches or a.max_matches > balance.SEED_STRIDE:
         sys.exit(f"need --min-matches <= --max-matches <= {balance.SEED_STRIDE}")
+    if a.initial < 0 or a.iterations < 0 or a.hours <= 0 or a.par < 1:
+        sys.exit("need --initial >= 0, --iterations >= 0, --hours > 0 and --par >= 1")
     try:
         cells = balance.load_target(a.target)
     except (OSError, ValueError, KeyError) as e:
         sys.exit(f"bad target {a.target}: {e}")
     cfg = balance.SearchConfig(out_dir=a.out, iterations=a.iterations, hours=a.hours, min_matches=a.min_matches,
                                max_matches=a.max_matches, check_matches=a.check_matches, initial=a.initial,
-                               seed=a.seed, perturb=a.perturb)
+                               seed=a.seed, perturb=a.perturb, check_seed=a.check_seed)
     n_dials = len([p for p in a.dials.split(",") if p.strip()])
     est = balance.estimate(cfg, [None] * n_dials, cells, parallel=a.par)
     print(f"balance search: {len(cells)} cells, {n_dials} dials, up to {est['matches']} matches, "
@@ -191,7 +195,10 @@ def run_balance(a):
     except ValueError as e:
         sys.exit(f"bad --dials: {e}")
     runner = loop.GameRunner(player, os.path.join(ROOT, "Logs", "tune", "balance"), parallel=a.par)
-    st = balance.run(cfg, runner, dials, cells, base)
+    try:
+        st = balance.run(cfg, runner, dials, cells, base)
+    except RuntimeError as e:
+        sys.exit(f"balance search stopped: {e}")
     check = st.get("check") or {}
     print(f"done: {len(st['evals'])} settings, check {'passed' if check.get('passed') else 'not passed'}; "
           f"report {os.path.join(a.out, 'report.md')}")

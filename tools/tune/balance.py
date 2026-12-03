@@ -294,6 +294,7 @@ class SearchConfig:
     initial: int = 0               # starting settings (0: 2 x dials + 1, the shipped values first)
     seed: int = 1
     perturb: str = "eval"
+    check_seed: int = CHECK_SEED   # first seed of the final check; give a later search its own (e.g. 92000)
 
 
 def even(n):
@@ -312,7 +313,21 @@ def jobs(cells, n, first_seed):
 
 def new_state(cfg, dials, cells, base):
     return {"dials": [asdict(d) for d in dials], "cells": [asdict(c) for c in cells], "base": base,
-            "evals": [], "check": None, "started": None}
+            "perturb": cfg.perturb if cfg else "eval", "evals": [], "check": None, "shortfalls": []}
+
+
+def state_mismatch(st, cfg, dials, cells, base):
+    """What differs between a saved search and this command, or None. A resumed search must play exactly the
+    same game, or its settings can't be compared."""
+    if st["dials"] != [asdict(d) for d in dials]:
+        return "other dials or bounds"
+    if st["cells"] != [asdict(c) for c in cells]:
+        return "another target"
+    if (st.get("base") or "").strip() != (base or "").strip():
+        return "another base tuning"
+    if st.get("perturb", "eval") != cfg.perturb:
+        return "other perturbations"
+    return None
 
 
 def load_state(path):
@@ -346,7 +361,7 @@ def evaluate(st, dials, cells, runner, values, n, tag, perturb, ei=None):
 
 def starting_points(dials, count, rng):
     """The shipped values, then a spread of settings (one stratified sample per dial, shuffled: a Latin hypercube)."""
-    pts = [{d.key: d.snap(d.default) for d in dials}]
+    pts = [{d.key: d.default for d in dials}]     # exactly the value in force, even if it is off the step grid
     m = max(count - 1, 0)
     cols = []
     for _ in dials:
@@ -456,18 +471,29 @@ def run(cfg, runner, dials, cells, base="", log=print, clock=time.monotonic):
     st = load_state(sp)
     if st is None:
         st = new_state(cfg, dials, cells, base)
-    elif [d["key"] for d in st["dials"]] != [d.key for d in dials] or [Cell(**c).key for c in st["cells"]] != [c.key for c in cells]:
-        raise RuntimeError(f"{sp} searches other dials or another target; use another --out")
+    else:
+        why = state_mismatch(st, cfg, dials, cells, base)
+        if why:
+            raise RuntimeError(f"{sp} was started with {why}; resume with the same options or use another --out")
+    seen = [len(getattr(runner, "shortfalls", []))]
+
+    def note_shortfalls():
+        got = getattr(runner, "shortfalls", [])
+        st.setdefault("shortfalls", []).extend(got[seen[0]:])
+        seen[0] = len(got)
     dials = [Dial(**d) for d in st["dials"]]
     cells = [Cell(**c) for c in st["cells"]]
     rng = random.Random(f"{cfg.seed}-{len(st['evals'])}")
     start = clock()
+    if cfg.initial < 0 or cfg.iterations < 0:
+        raise ValueError("initial and iterations can't be negative")
     n_init = cfg.initial or 2 * len(dials) + 1
     pts = starting_points(dials, n_init, random.Random(cfg.seed))
     while len(st["evals"]) < n_init:
         i = len(st["evals"])
         rec = evaluate(st, dials, cells, runner, pts[i], cfg.min_matches, "shipped" if i == 0 else "start", cfg.perturb)
         log(f"start {i + 1}/{n_init}: loss {rec['loss']:.4f}")
+        note_shortfalls()
         save_state(sp, st)
     ei_ref = max([e["ei"] or 0.0 for e in st["evals"]] + [0.0])
     while len(st["evals"]) < n_init + cfg.iterations and (clock() - start) / 3600 < cfg.hours:
@@ -477,11 +503,14 @@ def run(cfg, runner, dials, cells, base="", log=print, clock=time.monotonic):
         rec = evaluate(st, dials, cells, runner, vals, n, "search", cfg.perturb, ei=round(ei, 6))
         rec["model_best"] = round(model_best, 6)    # the model's best expected loss before this setting: should fall
         log(f"iteration {len(st['evals']) - n_init}: {fmt_values(vals)} at {n}/cell -> loss {rec['loss']:.4f} (EI {ei:.4f})")
+        note_shortfalls()
         save_state(sp, st)
         write_report(cfg, st, dials, cells)
     best = best_setting(st, cells)
-    if best and (st["check"] is None or st["check"]["values"] != best["values"] or st["check"].get("n") != cfg.check_matches):
+    c = st["check"]
+    if best and (c is None or c["values"] != best["values"] or c.get("n") != cfg.check_matches or c.get("seed") != cfg.check_seed):
         st["check"] = check(cfg, st, dials, cells, runner, best["values"])
+        note_shortfalls()
         save_state(sp, st)
         c = st["check"]
         log(f"check: {'passed' if c['passed'] else 'not passed'} (loss {c['loss']:.4f}, shipped {c['shipped']['loss']:.4f} on the same seeds)")
@@ -493,7 +522,7 @@ def check(cfg, st, dials, cells, runner, values):
     """The best setting and the shipped values on the same fresh seeds. Passed: no exceptions, no cell shown
     outside its band (90% interval), and a loss no worse than the shipped values' on those seeds."""
     def play(vals):
-        ms = runner(jobs(cells, cfg.check_matches, CHECK_SEED), tuning_text(st["base"], dials, vals), cfg.perturb)
+        ms = runner(jobs(cells, cfg.check_matches, cfg.check_seed), tuning_text(st["base"], dials, vals), cfg.perturb)
         rates = cell_rates(ms, cells)
         return {"values": vals, "matches": len(ms), "exceptions": sum(1 for m in ms if getattr(m, "exceptions", 0)),
                 "rates": {k: v[0] for k, v in rates.items()}, "inside": inside(rates, cells),
@@ -501,7 +530,7 @@ def check(cfg, st, dials, cells, runner, values):
     out = play(values)
     shipped = st["evals"][0]["values"]
     out["shipped"] = dict(out) if values == shipped else play(shipped)
-    out["n"] = cfg.check_matches
+    out["n"], out["seed"] = cfg.check_matches, cfg.check_seed
     out["passed"] = not out["exceptions"] and all(out["consistent"].values()) and out["loss"] <= out["shipped"]["loss"]
     return out
 
@@ -544,6 +573,10 @@ def write_report(cfg, st, dials, cells):
             lines.append(f"| {cl.key} | {cl.target:.0%} ±{cl.tol:.0%} | {pct(r0)} | {pct(r)} | "
                          f"{'yes' if c['inside'].get(cl.key) else 'no'} | {'yes' if c['consistent'].get(cl.key) else 'no'} |")
         lines += [""]
+    if st.get("shortfalls"):
+        lines += ["## Matches that did not finish", "", f"{len(st['shortfalls'])} jobs came back short (timeouts or crashes); "
+                  "their cells have fewer matches, and the seats may not be even:", ""]
+        lines += [f"- {x}" for x in st["shortfalls"]] + [""]
     lines += ["## Every setting", "", "Loss is this setting's measured loss (noisy at few matches). Model's best is the lowest loss the "
               "model expected among the settings played before it: it should fall as the search learns.", "",
               "| # | Kind | Values | Matches/cell | Loss | EI | Model's best |", "|---|---|---|---|---|---|---|"]
@@ -555,6 +588,8 @@ def write_report(cfg, st, dials, cells):
 
 def estimate(cfg, dials, cells, seconds_per_match=4.8, parallel=8):
     """Worst case matches and Mac hours. 4.8 s a match is the wall time per match with 8 running (round 2)."""
+    if cfg.initial < 0 or cfg.iterations < 0:
+        raise ValueError("initial and iterations can't be negative")
     n_init = cfg.initial or 2 * len(dials) + 1
     n = len(cells) * (n_init * cfg.min_matches + cfg.iterations * cfg.max_matches + 2 * cfg.check_matches)
     return {"matches": n, "hours": round(n * seconds_per_match * 8 / parallel / 3600, 1)}

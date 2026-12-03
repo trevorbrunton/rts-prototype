@@ -14,12 +14,13 @@ tools/tune.sh balance --dials seamkin.purl.bonusDamage:2:6:1,seamkin.purl.ore:60
 - `--target` is a JSON file of cells. The default is [target.json](target.json): every faction pair at 50% ±10 points at Easy, Normal and Hard mirror difficulty, 9 cells. A cell's `target` is the first faction's share of points (a draw counts half), so `{"pair": "drift-seamkin", "difficulty": "hard", "target": 0.6}` asks Drift to win 60% against Seamkin on Hard.
 - `--base` is tuning that stays in force under every setting. It defaults to `accepted.tuning`, so the search starts from the game as the loop has left it. The dials' own lines come after it and win.
 - `--hours` stops starting new settings after that long (counted from this start, so a resumed run gets the full time again); `--iterations` caps the number of search settings (default 40).
+- `--check-seed` (default 91000) is the first seed of the final check. Give a later search its own, for example 92000, so it isn't checked on the same luck as the last one.
 - `--min-matches` / `--max-matches` (default 6 / 20) are matches per cell for each setting, `--check-matches` (default 40) for the final check.
-- A run keeps `state.json` in `--out` (default `docs/selfplay/tuning/balance/`) after every setting, so running the same command again resumes. A different dial list or target needs another `--out`.
+- A run keeps `state.json` in `--out` (default `docs/selfplay/tuning/balance/`) after every setting, so running the same command again resumes. A resume must use the same dials and bounds, target, base tuning and `--perturb`. Anything else is refused, so use another `--out`. Jobs that time out or crash are listed in the report.
 
 ## What it does
 
-1. **Starting design.** The values in force first, then `2 × dials` settings spread over the ranges (a Latin hypercube), each at `--min-matches` per cell.
+1. **Starting design.** The values in force first (played exactly, even if they sit off the step grid), then `2 × dials` settings spread over the ranges (a Latin hypercube), each at `--min-matches` per cell.
 2. **Model.** One Gaussian process per cell models that cell's win share as a smooth function of the dials. Each measurement counts according to its binomial noise, so a 6-match result counts for less than a 20-match one. This is why the search models each cell rather than the overall loss: a 6-match cell is off by about 20 points by chance alone, but its win share still moves smoothly with a dial.
 3. **Loss.** For each cell, the squared distance outside its tolerance, plus a quarter of the plain squared distance (so settings that are all inside still rank), averaged over cells. This is paper 1's matchup-matrix loss with a tolerance band. A setting where any match throws an exception is never chosen and never played again.
 4. **Next setting.** 800 candidates (random ones, plus small moves around the current best) are scored by Expected Improvement: the average amount, over 48 draws from the cell models, by which the candidate would beat the best expected loss so far. Every candidate is scored on the same 48 draws. The winner plays between `--min-matches` and `--max-matches` per cell, with more matches when its Expected Improvement is larger. This follows paper 2's adaptive replication.
@@ -43,7 +44,7 @@ Every setting plays its own seeds (from 21000, 50 apart), apart from tuning roun
 
 ## Budget
 
-`--estimate` prints the worst case, in which every setting plays `--max-matches`. A simulated three-dial run of 47 settings played about 3,100 matches. That is about 4 hours of Mac time at 8 matches at once, at the 4.8 s per match that `league.py` budgets. Real runs vary with how noisy the cells are.
+`--estimate` prints the worst case, in which every setting plays `--max-matches`. In simulation, a three-dial search with the defaults (7 starting settings, 40 search settings, and the check) played 3,850 to 4,400 matches, check included. At the 4.8 s per match that `league.py` budgets with 8 at once, that is about 5 to 6 hours of Mac time. `--hours` stops it starting new settings after that long, and `--iterations 25` brings it to about 4.5 hours.
 
 ## Why not Optuna
 

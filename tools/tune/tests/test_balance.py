@@ -199,9 +199,15 @@ class SearchTest(unittest.TestCase):
             self.assertEqual(len(st["evals"]), 3 + 4)
             # two new settings, and a new check (best and shipped) only if the best setting changed
             self.assertEqual(len(runner.calls), 2 + (0 if st["check"]["values"] == first else 2))
-            with self.assertRaises(RuntimeError):
-                dials = balance.parse_dials("seamkin.thrum.hp:40:60", CATALOG)
-                balance.run(balance.SearchConfig(out_dir=d), FakeRunner(), dials, balance.default_target(), log=lambda *_: None)
+            target = balance.default_target()
+            for dial_spec, cells, base, perturb in (("seamkin.thrum.hp:40:60", target, "compact.picket.ore = 45", "eval"),
+                                                    ("seamkin.purl.ore:70:90", target, "compact.picket.ore = 45", "eval"),
+                                                    ("seamkin.purl.ore:60:100", balance.default_target(0.05), "compact.picket.ore = 45", "eval"),
+                                                    ("seamkin.purl.ore:60:100", target, "", "eval"),
+                                                    ("seamkin.purl.ore:60:100", target, "compact.picket.ore = 45", "off")):
+                with self.assertRaises(RuntimeError, msg=(dial_spec, base, perturb)):
+                    balance.run(balance.SearchConfig(out_dir=d, perturb=perturb), FakeRunner(),
+                                balance.parse_dials(dial_spec, CATALOG), cells, base, log=lambda *_: None)
 
     def test_a_setting_with_exceptions_is_never_best(self):
         class Throwing(FakeRunner):
@@ -217,6 +223,23 @@ class SearchTest(unittest.TestCase):
                 if e["values"]["seamkin.purl.ore"] == 80:
                     self.assertEqual(e["loss"], 1.0)
             self.assertNotEqual(balance.best_setting(st, balance.default_target())["values"]["seamkin.purl.ore"], 80)
+
+    def test_shipped_value_is_played_as_is_and_shortfalls_are_reported(self):
+        class Short(FakeRunner):
+            shortfalls = []
+
+            def __call__(self, jobs, tuning, perturb):
+                self.shortfalls.append(f"run {len(self.calls)}: 4 of 5")
+                return super().__call__(jobs, tuning, perturb)
+        with tempfile.TemporaryDirectory() as d:
+            dials = balance.parse_dials("seamkin.fieldDamageBonus:0.05:0.5", CATALOG)    # step 0.0225: 0.2 is off the grid
+            st = balance.run(balance.SearchConfig(out_dir=d, iterations=1), Short(), dials, balance.default_target(),
+                             log=lambda *_: None)
+            self.assertEqual(st["evals"][0]["values"], {"seamkin.fieldDamageBonus": 0.2})
+            self.assertEqual(st["check"]["shipped"]["values"], {"seamkin.fieldDamageBonus": 0.2})
+            self.assertEqual(len(st["shortfalls"]), 3 + 1 + 2)
+            with open(os.path.join(d, "report.md")) as f:
+                self.assertIn("Matches that did not finish", f.read())
 
     def test_estimate(self):
         cfg = balance.SearchConfig(out_dir="", iterations=10, min_matches=6, max_matches=20, check_matches=40)

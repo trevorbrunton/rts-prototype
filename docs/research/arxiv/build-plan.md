@@ -38,7 +38,7 @@ Later, not now: K (Bayesian mid-campaign difficulty, needs real player data), L 
 - **First dials** (from the Seamkin thread): `seamkin.purl.bonusDamage` (4), `seamkin.purl.ore` (70), `seamkin.thrum.hp` (50); keep `compact.picket.ore` 45 and turret damage 15 fixed unless the search is told to move them. Diagnostics to log, not search: `seamkin.fieldDamageBonus`, `seamkin.fieldRegenPercent`, Thrum cooldown.
 - **Where the LLM coach fits.** It picks the dials and bounds from the round report, and explains the winning setting. It no longer guesses the values themselves.
 - **Done when.** A run finds a setting whose held-out check (fresh seeds, 20 matches per cell) is inside tolerance in every cell, and the report shows the loss falling by iteration.
-- **Budget.** Paper 2 needed about 3,500 games for 12 parameters. Our tools budget 4.8 s of wall time per match with 8 at once (`league.py` `estimate`), so 3,500 matches is about 4.7 hours, one night on the Mac. With 3 dials expect far fewer.
+- **Budget.** Paper 2 needed about 3,500 games for 12 parameters. Our tools budget 4.8 s of wall time per match with 8 at once (`league.py` `estimate`), so 3,500 matches is about 4.7 hours, one night on the Mac. With 3 dials the built search played 3,850 to 4,400 matches in simulation (5 to 6 hours), because it spends its matches on noise as well as dials.
 - **Coordinate with** "Set up LLM-tuned self-play rounds" (owns `tools/tune/loop.py`) and "Even out the Seamkin balance gaps" (current dials).
 
 ## B. League opponent pruning and Bradley-Terry ratings (papers 6, 7) — approved
