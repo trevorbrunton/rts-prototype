@@ -43,3 +43,27 @@ The report gains a **Seam Surge** section (captures per match, the share taken b
 **Run 1 (4 Dec, 46683d5, 360 matches with `PERTURB=eval`, the same seeds off and on): not done.** The node went to the side already ahead. Only 8 to 18% of captures were by the side behind, and the side that took it more often won 77 to 93% of matches (the guard is about 65%). Army comebacks rose in some pairings (hard vs normal 32% to 65%, normal mirrors 25% to 33%). However, Normal Drift fell from 55% to 35%, and sides that never launched an attack jumped (normal mirrors 0 to 19 sides). Waiting by the node reset the idle move-out timer, because units on it skirmish and get shoved about.
 
 Changes for run 2: a clear leader (over 1.3 times the known enemy power) no longer goes for the node, and waiting by the node counts toward the idle move-out.
+
+**Run 2 (4 Dec, 3308402, same 360 seeds): mostly done, still experimental.**
+
+| | Off | Run 1 | Run 2 |
+|---|---|---|---|
+| Faction share, all mirror matches (Compact / Drift / Seamkin) | 62 / 47 / 42% | 63 / 38 / 49% | 48 / 48 / 54% |
+| Normal mirrors (Compact / Drift / Seamkin) | 62 / 55 / 32% | 68 / 35 / 48% | 40 / 55 / 55% |
+| Army comebacks, easy / normal / hard mirrors | 27 / 25 / 27% | 37 / 33 / 27% | 40 / 38 / 32% |
+| Captures made by the side behind | - | 8-18% | 26-60% |
+| Holder wins, easy / normal / hard mirrors | - | 93 / 82 / 84% | 88 / 67 / 69% |
+| Sides never attacking, easy / normal / hard mirrors | 0 / 0 / 0 | 36 / 19 / 12 | 13 / 3 / 2 |
+| Upsets (lower difficulty beat higher, of 180) | 4 | 9 | 5 |
+
+Against the plan's "done when":
+- **Army comebacks:** passed. They are above the 22% baseline in every mirror.
+- **Faction balance:** passed overall (48 / 48 / 54). Normal Compact sits at 40%, below the 45-55% band. That is 40 matches per faction, so the 90% interval is about ±13 points, and this run doesn't settle it.
+- **Holder wins:** about at the 65% guard in normal and hard mirrors, but 88% in easy mirrors.
+
+Open:
+- Easy AIs still often sit on the node and never attack (13 sides).
+- In lopsided pairings the stronger side wins faster, so "close" in normal vs easy fell from 65% to 32%.
+- Next levers: `gapOre` up and `baseOre` down, and the easy profile's idle move-out. Search `baseOre` and `gapOre` against fun and balance before any player sees it.
+
+Data: `surge-off-data.md`, `surge-on-data.md`, `surge-on2-data.md` on the Mac (`~/projects/rts-pr50/docs/selfplay`). Not committed, because they are 3 large generated reports.
