@@ -89,6 +89,60 @@ def parse_fun(lines):
     return out
 
 
+def parse_surge(lines):
+    """The "RTS aitest surge:" lines of one log (SeamSurge.cs, objective.seamSurge = 1), by seed. None without the rule."""
+    out = {}
+    for l in lines:
+        if "RTS aitest surge:" in l:
+            kv = parse_kv(l.split("RTS aitest surge:", 1)[1])
+            out[kv.get("seed")] = kv
+    return out
+
+
+def surge_row(ms):
+    """Seam Surge numbers for a group of matches with the rule on, or None."""
+    ms = [m for m in ms if m[0].get("surge")]
+    if not ms:
+        return None
+    sg = [h["surge"] for h, _, _ in ms]
+    caps = [int(num(g.get("captures0"))) + int(num(g.get("captures1"))) for g in sg]
+    behind = sum(int(num(g.get("behind"))) for g in sg)
+    ore = [num(g.get("ore0")) + num(g.get("ore1")) for g in sg]
+    opened = [num(g["firstOpen"]) for g in sg if g.get("firstOpen", "never") != "never"]
+    # the side that took the node more often: how often it also won (the plan's guard: about 65% at most)
+    decided = [(h, g) for h, _, _ in ms for g in [h["surge"]] if h.get("winner") in ("p0", "p1") and num(g.get("captures0")) != num(g.get("captures1"))]
+    holder_wins = [((h["winner"] == "p0") == (num(g.get("captures0")) > num(g.get("captures1")))) for h, g in decided]
+    return {"matches": len(ms), "captures": st.mean(caps), "behind": behind / sum(caps) if sum(caps) else None,
+            "ore": st.mean(ore), "first_open": st.median(opened) if opened else None, "never": len(sg) - len(opened),
+            "holder_wins": sum(holder_wins) / len(holder_wins) if holder_wins else None, "holder_n": len(holder_wins)}
+
+
+def surge_section(matches, w):
+    """Only for logs played with the Seam Surge on (objective.seamSurge = 1)."""
+    if not any(h.get("surge") for h, _, _ in matches):
+        return
+    w("## Seam Surge")
+    w("")
+    w("From the `RTS aitest surge:` lines (SeamSurge.cs): the comeback node was on. **Behind** is the share of captures made by the "
+      "side whose army was behind at that moment. **Holder wins** is how often the side that took the node more often won the match "
+      "(the build plan's guard is about 65% at most); matches where both took it equally often, and draws, are left out.")
+    w("")
+    groups = defaultdict(list)
+    for m in matches:
+        groups[f"{m[1]['p0']['difficulty']} vs {m[1]['p1']['difficulty']}"].append(m)
+    w("| Pairing (p0 vs p1) | Matches | Captures per match | Behind | Ore per match | First open (median) | Never opened | Holder wins |")
+    w("|---|---|---|---|---|---|---|---|")
+    for k, v in sorted(groups.items()):
+        r = surge_row(v)
+        if not r:
+            continue
+        b = f"{100 * r['behind']:.0f}%" if r["behind"] is not None else "-"
+        fo = f"{r['first_open']:.0f} s" if r["first_open"] is not None else "-"
+        hw = f"{100 * r['holder_wins']:.0f}% of {r['holder_n']}" if r["holder_wins"] is not None else "-"
+        w(f"| {k} | {r['matches']} | {r['captures']:.1f} | {b} | {r['ore']:.0f} | {fo} | {r['never']} | {hw} |")
+    w("")
+
+
 def quantile(xs, q):
     """The q-quantile of xs by nearest rank (xs not empty)."""
     xs = sorted(xs)
@@ -173,6 +227,7 @@ def main():
     for path in sorted(glob.glob(os.path.join(log_dir, "*-vs-*.log"))):
         lines = [l for l in open(path, errors="replace") if "RTS aitest result:" in l]
         fun = parse_fun(open(path, errors="replace"))
+        surge = parse_surge(open(path, errors="replace"))
         exceptions_total += sum(1 for l in open(path, errors="replace") if "Exception" in l)
         if not lines:
             missing.append(os.path.basename(path))
@@ -180,6 +235,7 @@ def main():
             head, sides, snaps = parse_line(l)
             if "p0" in sides and "p1" in sides:
                 head["fun"] = fun.get(head.get("seed"))
+                head["surge"] = surge.get(head.get("seed"))
                 matches.append((head, sides, snaps))
 
     lines = []
@@ -398,6 +454,7 @@ def main():
     w("")
 
     fun_section(matches, w)
+    surge_section(matches, w)
 
     # ---- AI failure points
     w("## AI failure points")

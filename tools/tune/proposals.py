@@ -108,7 +108,8 @@ def phase_keys(catalog_text, phase):
     """The catalogue lines the model sees in this phase."""
     lines = [l for l in catalog_text.splitlines() if "=" in l]
     if phase == "balance":
-        return [l for l in lines if not l.startswith("ai.")]
+        # objective.* lines are skirmish rules (the Seam Surge), not faction numbers: never offered to a balance round
+        return [l for l in lines if not l.startswith(("ai.", "objective."))]
     if phase == "ai":
         return [l for l in lines if l.startswith("ai.")]
     return [l.replace("ai.normal.", "slot0.", 1) for l in lines if l.startswith("ai.normal.")]
@@ -159,6 +160,8 @@ def _check_change(key, value, cat, phase):
         is_ai = key.startswith("ai.")
         if (phase == "balance") == is_ai:
             return f"{key}: wrong phase for a {phase} round"
+        if key.startswith("objective."):
+            return f"{key}: wrong phase (objective.* are skirmish rules, not balance numbers)"
         if key not in cat:
             return f"{key}: unknown key"
         t, cur = cat.types.get(key), cat[key]

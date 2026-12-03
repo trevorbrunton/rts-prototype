@@ -81,5 +81,5 @@ Both are tuned in training round T3 (plan v2.2). Until then nothing ships with t
 ## Not yet
 
 - H3 squads with jobs (the regret-ordered job allocator from aava's roster builder goes here), H4 signature plans, H6 telegraphing, H7 league search follow the plan.
-- A "contest objective" stance waits for skirmish objectives.
+- A "contest objective" stance. The first skirmish objective, the Seam Surge node ([docs/selfplay/seam-surge.md](../selfplay/seam-surge.md)), is held by the home army while it gathers, for every AI, so it needs no stance yet.
 - Shared flow fields for squads (sql-graph's bounded search) are queued with H3.

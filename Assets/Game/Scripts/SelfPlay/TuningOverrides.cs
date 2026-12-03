@@ -21,6 +21,8 @@ namespace RTS
     ///   rival0.field, rival1.field     that seat's rival commander (RivalDef), e.g. rival0.holdBar, rival1.greed; a curve's
     ///   rival0.curve.part              ends as rival0.edge.from|to|steep. Changes a copy, so the same rival can play itself
     ///                                  with different numbers (league search, tools/tune league). Needs -rts-rivalN.
+    ///   objective.field                a skirmish objective rule (SeamSurgeRules), e.g. objective.seamSurge = 1 turns the
+    ///                                  Seam Surge node on, objective.gapOre its comeback share
     /// Only numbers and switches (0/1) can be changed. Unknown keys are refused, never ignored.
     /// Accepted tweaks are written back into Defs.cs and AIProfile.cs by hand; this is for trying them.
     /// </summary>
@@ -163,8 +165,15 @@ namespace RTS
         static (object, FieldInfo) ResolveDef(string key)
         {
             var parts = key.Split('.');
+            if (parts[0] == "objective")
+            {
+                if (parts.Length != 2) throw new System.ArgumentException("tuning key " + key + ": use objective.<field>");
+                var of = typeof(SeamSurgeRules).GetField(parts[1], BindingFlags.Public | BindingFlags.Instance);
+                if (of == null || !Tunable(of)) throw new System.ArgumentException("tuning key " + key + ": the objective rules have no number or switch '" + parts[1] + "'");
+                return (SeamSurgeRules.Current, of);
+            }
             var f = parts.Length >= 2 ? Factions.ById(parts[0]) : null;
-            if (f == null) throw new System.ArgumentException("tuning key " + key + ": no faction '" + parts[0] + "' (compact, drift, seamkin)");
+            if (f == null) throw new System.ArgumentException("tuning key " + key + ": no faction '" + parts[0] + "' (compact, drift, seamkin; or objective)");
             object target;
             string name;
             if (parts.Length == 2) { target = f; name = parts[1]; }
@@ -217,6 +226,7 @@ namespace RTS
                 }
                 foreach (var id in SortedKeys(f.buildings)) AddFields(lines, f.id + "." + id, f.buildings[id]);
             }
+            AddFields(lines, "objective", SeamSurgeRules.Current);
             foreach (var d in new[] { Difficulty.Easy, Difficulty.Normal, Difficulty.Hard })
                 AddFields(lines, "ai." + d.ToString().ToLowerInvariant(), AIProfile.For(d), "difficulty");
             return lines;

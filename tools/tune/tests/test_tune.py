@@ -212,6 +212,17 @@ class ProposalsTest(unittest.TestCase):
         for word in ("unknown", "range", "phase", "duplicate", "whole", "no changes"):
             self.assertIn(word, reasons)
 
+    def test_objective_rules_are_never_offered_or_accepted_in_a_round(self):
+        # the Seam Surge is a skirmish rule: a balance round must not turn it on or tune it
+        text = CATALOG + "objective.seamSurge=0  # bool\nobjective.gapOre=250.0  # float\n"
+        cat = proposals.parse_catalog(text)
+        for phase in ("balance", "ai", "exploit"):
+            self.assertFalse(any(l.startswith(("objective.", "slot0.objective")) for l in proposals.phase_keys(text, phase)), phase)
+        raw = {"proposals": [{"id": "on", "rationale": "", "changes": [{"key": "objective.seamSurge", "value": 1}]},
+                             {"id": "gap", "rationale": "", "changes": [{"key": "objective.gapOre", "value": 200}]}]}
+        for phase in ("balance", "ai", "exploit"):
+            self.assertEqual(proposals.validate(raw, cat, phase)[0], [], phase)
+
     def test_rejects_negative_and_non_finite_values(self):
         raw = {"proposals": [{"id": "neg", "rationale": "", "changes": [{"key": "ai.normal.maxBarracks", "value": -1}]},
                              {"id": "nan", "rationale": "", "changes": [{"key": "drift.deckhand.hp", "value": float("nan")}]},

@@ -111,9 +111,23 @@ namespace RTS
                 attackSupply = Mathf.Min(attackSupply + profile.attackSupplyStep, profile.maxAttackSupply);
                 return;
             }
+            // the Seam Surge node (objective.seamSurge, off by default): hold it with the home army while it is open
+            var surge = GameManager.I != null ? GameManager.I.surge : null;
+            if (surge != null && surge.Open && SeamSurgeRules.Current.Contest(true, threat, supply, tallyB.power, enemyKnown))
+            {
+                if (!contestingSurge && brain.Enabled) brain.Record(now, "surge", "hold the Seam Surge", 0f, "home army " + supply + " supply, power " + N(tallyB.power) + " vs " + N(enemyKnown));
+                contestingSurge = true;
+                float hold = SeamSurgeRules.Current.radius * 0.6f;
+                foreach (var u in home)
+                    if (u.IsIdle && Unit.Dist2D(u.Pos, surge.Position) > hold) u.AttackMoveTo(surge.Position);
+                return;
+            }
+            contestingSurge = false;
             foreach (var u in home)
                 if (u.IsIdle && Unit.Dist2D(u.Pos, rally) > 12f) u.AttackMoveTo(rally);
         }
+
+        bool contestingSurge;
 
         /// <summary>
         /// A rival's launch decision (RivalLogic): the same locks, cooldown and look-first rule as the classic AI, but

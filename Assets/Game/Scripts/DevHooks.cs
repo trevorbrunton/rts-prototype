@@ -452,6 +452,7 @@ namespace RTS
                       " exceptions=" + exceptions + " | p0 " + Side(w, gm.localAI, m.p0) + " | p1 " + Side(w, gm.ai, m.p1) + at5 + at10 +
                       (m.perturb != PerturbKind.None || m.events != null || m.personality0.HasValue || m.personality1.HasValue ? " | var " + v.Describe() : ""));
             Debug.Log("RTS aitest fun: seed=" + m.seed + " " + fun.Summarise(winner, w.elapsed));
+            if (gm.surge != null) Debug.Log("RTS aitest surge: seed=" + m.seed + " " + gm.surge.node.Summary());
             if (m.brain) Debug.Log("RTS aitest brain: seed=" + m.seed + " p0 " + gm.localAI.brain.Summary() + " | p1 " + gm.ai.brain.Summary());
             Debug.Log("RTS aitest army: seed=" + m.seed + " size=" + gm.armySize.ToString().ToLowerInvariant() + " cap=" + w.local.armyCap + " peak0=" + peak0 + " peak1=" + peak1);
             if (w.local.armyCap > 0 && (peak0 > w.local.armyCap || peak1 > gm.enemy.armyCap))

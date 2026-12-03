@@ -33,6 +33,8 @@ namespace RTS
         public AIController ai;
         /// <summary>An AI playing the local slot (self-play tests only). Ticked here with the other so the order is fixed.</summary>
         public AIController localAI;
+        /// <summary>The Seam Surge node (SeamSurgeRules, objective.seamSurge): skirmish only, null when the rule is off.</summary>
+        public SeamSurge surge;
         public WaveDirector waves;
         /// <summary>First-time tips for the player's match (teaching in the game).</summary>
         public TipWatcher tips;
@@ -415,7 +417,7 @@ namespace RTS
             Time.timeScale = 1f;
             ClearWorld();
             pendingPowers.Clear(); fieldEarnTimer = 1f;   // a new match earns its first Resonance a second in
-            ai = null; localAI = null; waves = null; enemy = null; mission = null; tips = null; pacing = null; workers = null; commanders = null; won = false;
+            ai = null; localAI = null; surge = null; waves = null; enemy = null; mission = null; tips = null; pacing = null; workers = null; commanders = null; won = false;
             int size = Scenarios.MapSize(scenario, missionIndex);
             var world = World.Create(size, size);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
@@ -423,6 +425,9 @@ namespace RTS
             else Scenarios.BuildMission(this, world, missionIndex, restore);
             foreach (var p in world.players) p.armyCap = ArmyRules.CapFor(armySize);
             ApplyMutation(world);
+            // the comeback node: an opt-in skirmish rule (off by default; not kept in saves)
+            if (scenario == ScenarioId.Skirmish && restore == null && SeamSurgeRules.Current.seamSurge && world.local != null && enemy != null)
+                surge = new SeamSurge(world, world.local, enemy, SeamSurgeRules.Current);
             shipPerks = restore != null && restore.shipGather > 0f
                 ? new ShipRules.Perks { health = restore.shipHealth, gather = restore.shipGather, sight = restore.shipSight, oreShare = 1f, fluxShare = 1f }
                 : new ShipRules.Perks { health = 1f, gather = 1f, sight = 1f, oreShare = 1f, fluxShare = 1f };
@@ -675,6 +680,7 @@ namespace RTS
             heldActions.Clear();
             checkpoint = null; checkpointLabel = checkpointStep = "";
             mutation = null;
+            surge = null;
             Time.timeScale = 1f;
             ClearWorld();
             RestoreMenuChoice();
@@ -844,6 +850,7 @@ namespace RTS
             if (dt <= 0f) return;   // tactical pause: the match is frozen, only the player's input runs
             localAI?.Tick(dt);
             ai?.Tick(dt);
+            surge?.Tick(dt);
             waves?.Tick(dt);
             TickPowers(dt);
             tips?.Tick(dt);

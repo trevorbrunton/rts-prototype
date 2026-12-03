@@ -1,0 +1,39 @@
+# Seam Surge: the comeback node (build plan item C)
+
+An opt-in skirmish rule from arXiv paper 2405.19843 (see [the build plan](../research/arxiv/build-plan.md#c-gap-scaled-comeback-objective-paper-4--approved-built)). **Off by default.** Nothing in a normal skirmish, the campaign or holdouts changes, and nothing is built or ticked unless the rule is on.
+
+## The rule
+
+- A neutral node opens in the middle of the map (the nearest free cell to the centre) 20 s after the first unit is lost. It never opens before 3:00, and it always opens by 5:30 even if nobody has fought.
+- A side **captures** it by holding it alone for 6 s with fighting units within 4.5 cells (workers, phased and gated units don't count). If both sides are on it, progress waits. If it is left empty, progress starts again.
+- The capturer gets an ore burst: **75 + 250 × army gap**, where the gap is how far the capturer's army was behind at that moment (the FunMeter army lead, 0 to 1). A side that is ahead or even gets the 75 alone, so the node never widens a lead by more than 75 ore, and it still matters between even sides.
+- After a capture the node closes for 75 s, then opens again.
+- The computer players hold it with their home army while it is open: not while attacked at home, with at least 6 supply at home, and not when outgunned more than 2 to 1 by the enemy army they know about. Attacks, retreats and raids work as before. The home army still launches attacks from the node as usual.
+- A ring marks the node: grey while closed, violet when open, and the holder's colour while a side is capturing it.
+
+Not in this version: a menu switch for human skirmishes (the rule is turned on by tuning lines only), saving the node's state (a skirmish loaded from a save plays without it), and the wave-mission version (decided later, from these results).
+
+## Numbers (`objective.*` tuning keys)
+
+| Key | Default | What it does |
+|---|---|---|
+| `objective.seamSurge` | 0 | 1 turns the rule on |
+| `objective.baseOre` | 75 | burst for any capture |
+| `objective.gapOre` | 250 | extra ore per unit of army gap, side behind only |
+| `objective.holdSeconds` | 6 | seconds held alone to capture |
+| `objective.radius` | 4.5 | capture area |
+| `objective.afterClash`, `objective.earliest`, `objective.fallback` | 20, 180, 330 | when it first opens |
+| `objective.respawn` | 75 | seconds closed after a capture |
+| `objective.contestRatio`, `objective.contestMinSupply` | 0.5, 6 | when the AI goes for it |
+
+The LLM tuning rounds never see or accept `objective.*` keys (tools/tune/proposals.py): a balance round must not switch a game rule on.
+
+## Measuring it
+
+```
+TUNING=docs/selfplay/tuning/seam-surge.tuning PERTURB=eval tools/selfplay.sh surge-1
+```
+
+The report gains a **Seam Surge** section (captures per match, the share taken by the side behind, ore paid, when it first opened, and how often the side that took it more often won). Compare the Fun proxies with the same run without `TUNING`.
+
+**Done when** (build plan): army comebacks above the 22% baseline, Normal faction balance still inside 45 to 55%, and the side that takes the node more often wins no more than about 65% of matches. If it misses, tune `baseOre` and `gapOre` (the balance search in `tools/tune.sh balance` can move them with `--base` set to a file that turns the rule on).
