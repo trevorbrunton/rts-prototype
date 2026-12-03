@@ -76,6 +76,8 @@ class PruningTest(unittest.TestCase):
         same = [played(op, "lll"), played(op, "lll"), played(op, "lll")]
         self.assertEqual(league.separation(same, "rival:dane"), 0.0)
         self.assertGreater(league.separation([played(op, "lll"), played(op, "www")], "rival:dane"), 0.2)
+        # versions that differ only by luck: as much spread inside each version as between them
+        self.assertLess(league.separation([played(op, "wlwlwl"), played(op, "wwwlll"), played(op, "lwlwlw")], "rival:dane"), 0)
         self.assertIsNone(league.separation([played(op, "lll")], "rival:dane"))
         self.assertIsNone(league.separation(same, "classic"))
 
@@ -126,6 +128,9 @@ class SearchWithPruningTest(unittest.TestCase):
             self.assertIn("rival:dane", names[0])
             self.assertIn("rival:dane", names[1])
             self.assertNotIn("rival:dane", names[2])                       # benched after two quiet generations
+            for call in runner.calls:                                      # but a confirm still plays it
+                if any(g.tag == "chal" for g in call):
+                    self.assertIn("rival:dane", {g.opponent.name for g in call if g.tag == "chal"})
             self.assertIn("classic", names[3])
             self.assertEqual(st["bench"]["rival:dane"]["since"], 2)
             self.assertEqual([h["benched"] for h in st["history"]], [0, 0, 1, 1])
@@ -135,6 +140,7 @@ class SearchWithPruningTest(unittest.TestCase):
             report = read(os.path.join(d, "report.md"))
             self.assertIn("## Ratings", report)
             self.assertIn("**champion**", report)
+            self.assertIn("hand-made", report)
             self.assertIn("| gen | best | champion | step | opponents | same | matches | promoted |", report)
 
     def test_a_promotion_needs_the_ratings_guard(self):

@@ -45,7 +45,7 @@ PENALTY = 2.0                 # fitness lost per unit of win rate outside those 
 PROMOTE_MARGIN = 0.03         # a challenger must beat the champion by this much, on the generation and on a confirm
 
 # opponent pruning (arXiv 2307.04893, "2L"): an opponent every version gets the same result against says nothing
-SEPARATION_MIN = 0.002        # variance across versions of their mean result against an opponent, below which it is quiet
+SEPARATION_MIN = 0.002        # versions' spread against an opponent beyond luck (see separation), below which it is quiet
 QUIET_GENERATIONS = 2         # quiet this many generations running: benched
 RETRY_EVERY = 5               # a benched opponent is played again every this many generations
 # ratings (arXiv 2611.28368): Bradley-Terry over every version and opponent, Elo scale, classic AI at 1500
@@ -310,17 +310,22 @@ def match_value(m):
 
 
 def separation(played_by_version, opponent):
-    """How much the versions' results against one opponent differ: the variance of each version's mean match value.
-    0 when every version got the same results, so the opponent can't tell them apart."""
-    means = []
+    """How much more the versions' results against one opponent differ than luck alone would make them: the variance
+    of each version's mean match value, less the variance a mean of that many matches has by chance (the versions'
+    average spread between their own matches, over the match count). At or below 0 the opponent can't tell the
+    versions apart; exactly 0 when every version got the same results."""
+    means, noise = [], []
     for ms in played_by_version:
         vs = [match_value(m) for op, m in ms if op.name == opponent and not isinstance(m, Unfinished)]
         if vs:
-            means.append(sum(vs) / len(vs))
+            mu = sum(vs) / len(vs)
+            means.append(mu)
+            noise.append(sum((v - mu) ** 2 for v in vs) / max(len(vs) - 1, 1) / len(vs))
     if len(means) < 2:
         return None
     mu = sum(means) / len(means)
-    return sum((x - mu) ** 2 for x in means) / len(means)
+    between = sum((x - mu) ** 2 for x in means) / (len(means) - 1)
+    return between - sum(noise) / len(noise)
 
 
 def active_opponents(st, ops, g):
@@ -535,7 +540,8 @@ def generation(cfg, st, params, runner, exploits, log=print):
     g = st["gen"] + 1
     rng = random.Random(f"{cfg.seed}-{cfg.rival}-{g}")
     seed = plan.FIRST_SEED + 10000 + 100 * g
-    ops, benched = active_opponents(st, league(cfg.rival, st["champion"], st["hall"], exploits, cfg.others), g)
+    all_ops = league(cfg.rival, st["champion"], st["hall"], exploits, cfg.others)
+    ops, benched = active_opponents(st, all_ops, g)
     xs = sample(rng, st["mean"], st["sigma"], cfg.population)
     cands = [decode(params, x) for x in xs]
     gs = games("champ", cfg.rival, st["champion"], ops, seed, cfg.per_pairing)
@@ -564,24 +570,27 @@ def generation(cfg, st, params, runner, exploits, log=print):
     seps = update_bench(st, ops, ok_played, g)
     # ratings: every match of every version so far
     champ_id = version_id(st["champion"])
-    record_games(st, champ_id, played.get("champ", []))
-    for i, c in enumerate(cands):
-        record_games(st, version_id(c), played.get(f"c{i}", []))
-    label(st, champ_id, "hand-made" if not st["hall"] and g == 1 else None, g)
+    if champ["ok"]:                       # a disqualified version's crashes are not results
+        record_games(st, champ_id, played.get("champ", []))
+    for sc, i in scored:
+        if sc["ok"]:
+            record_games(st, version_id(cands[i]), played.get(f"c{i}", []))
+    label(st, champ_id, "hand-made" if not diff_from_defaults(params, st["champion"]) else None, g)
     for i, c in enumerate(cands):
         label(st, version_id(c), f"g{g}c{i}", g)
-    r = ratings(st["pairs"], random.Random(f"{cfg.seed}-{g}-r"))
+    r = ratings(st.get("pairs", {}), random.Random(f"{cfg.seed}-{g}-r"))
     rec = {"gen": g, "seed": seed, "sigma": st["sigma"], "champion": champ, "best": best, "best_values": cands[bi],
            "opponents": [o.name for o in ops], "benched": benched, "separation": seps,
            "same_as_champion": same_as_champion(played.get("champ", []), [played.get(f"c{i}", []) for i in range(len(cands))]),
            "promoted": False}
     if beats(best, champ):
-        # confirm on seeds no generation uses, champion and challenger paired; opponents whose order against the
-        # champion is already settled get half the matches (arXiv 2611.28368's target reduction)
+        # confirm on seeds no generation uses, champion and challenger paired, against every opponent (benched ones
+        # too, so no floor goes unchecked before a promotion); opponents that are benched, or whose order against the
+        # champion is already settled, get about half the matches (arXiv 2611.28368's target reduction)
         cseed = plan.FIRST_SEED + 50000 + 100 * g
-        light = max(2, (cfg.confirm_per_pairing // 2) // 2 * 2)
-        quick = [o for o in ops if o.kind != "classic" and settled(r, champ_id, o.rid)]
-        full = [o for o in ops if o not in quick]
+        light = max(2, even_up(cfg.confirm_per_pairing / 2))
+        quick = [o for o in all_ops if o.kind != "classic" and (o.name in benched or settled(r, champ_id, o.rid))]
+        full = [o for o in all_ops if o not in quick]
         cgs = []
         for tag, vals in (("champ", st["champion"]), ("chal", cands[bi])):
             cgs += games(tag, cfg.rival, vals, full, cseed, cfg.confirm_per_pairing)
@@ -590,9 +599,11 @@ def generation(cfg, st, params, runner, exploits, log=print):
         cplanned = sum(x.job.count for x in cgs if x.tag == "champ")
         cc, ch = score(cp.get("champ", []), cplanned), score(cp.get("chal", []), cplanned)
         chal_id = version_id(cands[bi])
-        record_games(st, champ_id, cp.get("champ", []))
-        record_games(st, chal_id, cp.get("chal", []))
-        r = ratings(st["pairs"], random.Random(f"{cfg.seed}-{g}-c"))
+        if cc["ok"]:
+            record_games(st, champ_id, cp.get("champ", []))
+        if ch["ok"]:
+            record_games(st, chal_id, cp.get("chal", []))
+        r = ratings(st.get("pairs", {}), random.Random(f"{cfg.seed}-{g}-c"))
         guard = not_clearly_weaker(r, chal_id, champ_id)
         rec["confirm"] = {"champion": cc, "challenger": ch, "quick": [o.name for o in quick],
                           "ratings": {"challenger": r.get(chal_id), "champion": r.get(champ_id)}, "guard": guard}
@@ -609,10 +620,15 @@ def generation(cfg, st, params, runner, exploits, log=print):
     st["gen"] = g
     st["history"].append({"gen": g, "sigma": rec["sigma"], "promoted": rec["promoted"], "best": best["fitness"], "champion": champ["fitness"],
                           "opponents": len(ops), "benched": len(benched), "same": rec["same_as_champion"],
-                          "matches": sum(x.job.count for x in gs) + (sum(x.job.count for x in cgs) if "confirm" in rec else 0)})
+                          "matches": sum(len(ms) for ms in played.values()) + (sum(len(ms) for ms in cp.values()) if "confirm" in rec else 0)})
     log(f"gen {g}: best {best['fitness']:.3f} (fun {best.get('fun', 0):.2f}), champion {champ['fitness']:.3f}"
         + (" -> promoted" if rec["promoted"] else ""))
     return rec
+
+
+def even_up(x):
+    n = int(math.ceil(x))
+    return n + (n % 2)
 
 
 def label(st, vid, name, g, force=False):
