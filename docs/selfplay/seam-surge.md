@@ -1,6 +1,6 @@
 # Seam Surge: the comeback node (build plan item C)
 
-An opt-in skirmish rule from arXiv paper 2405.19843 (see [the build plan](../research/arxiv/build-plan.md#c-gap-scaled-comeback-objective-paper-4--approved-built)). **Off by default.** Nothing in a normal skirmish, the campaign or holdouts changes, and nothing is built or ticked unless the rule is on.
+An opt-in skirmish rule from arXiv paper 2405.19843 (see [the build plan](../research/arxiv/build-plan.md#c-gap-scaled-comeback-objective-paper-4--approved-built)). **Off by default.** Plain skirmishes only (never medal drills or Gauntlet fights). Nothing in a normal skirmish, the campaign or holdouts changes, and nothing is built or ticked unless the rule is on.
 
 ## The rule
 

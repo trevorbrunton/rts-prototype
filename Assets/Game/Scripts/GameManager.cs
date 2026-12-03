@@ -425,8 +425,9 @@ namespace RTS
             else Scenarios.BuildMission(this, world, missionIndex, restore);
             foreach (var p in world.players) p.armyCap = ArmyRules.CapFor(armySize);
             ApplyMutation(world);
-            // the comeback node: an opt-in skirmish rule (off by default; not kept in saves)
-            if (scenario == ScenarioId.Skirmish && restore == null && SeamSurgeRules.Current.seamSurge && world.local != null && enemy != null)
+            // the comeback node: an opt-in skirmish rule (off by default; not kept in saves). Plain skirmishes only:
+            // medal drills compare times like for like, and Gauntlet fights have their own rules.
+            if (scenario == ScenarioId.Skirmish && drill == null && !InGauntletFight && restore == null && SeamSurgeRules.Current.seamSurge && world.local != null && enemy != null)
                 surge = new SeamSurge(world, world.local, enemy, SeamSurgeRules.Current);
             shipPerks = restore != null && restore.shipGather > 0f
                 ? new ShipRules.Perks { health = restore.shipHealth, gather = restore.shipGather, sight = restore.shipSight, oreShare = 1f, fluxShare = 1f }
