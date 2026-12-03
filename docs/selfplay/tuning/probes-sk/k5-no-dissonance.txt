@@ -1,0 +1,1 @@
+seamkin.thrum.ability.cooldown *= 100

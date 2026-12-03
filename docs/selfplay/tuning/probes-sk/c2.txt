@@ -1,0 +1,3 @@
+seamkin.sounding_post.resonanceOre = 0
+seamkin.thrum.ability.amount = 10
+seamkin.purl.bonusDamage = 3

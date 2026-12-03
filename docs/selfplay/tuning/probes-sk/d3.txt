@@ -1,0 +1,4 @@
+seamkin.sounding_post.resonanceOre = 0
+seamkin.thrum.ability.amount = 0
+seamkin.purl.bonusDamage = 3
+seamkin.purl.ability.cooldown = 10
