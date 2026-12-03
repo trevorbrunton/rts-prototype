@@ -1,6 +1,6 @@
 # What to build from the arXiv papers
 
-Status on 3 December 2026: **A, B and C are approved for the queue** (Trevor). **D to J are recommendations, not yet decided.** Paper numbers refer to [README.md](README.md).
+Status on 3 December 2026: **A, B and C are approved for the queue** (Trevor), and all three are built. **D to J are recommendations, not yet decided.** Paper numbers refer to [README.md](README.md).
 
 Ground rules carried over from earlier decisions: no shipped neural net, nothing runs an LLM inside a match, every in-game change is opt-in and off by default until a tuning round turns it on, small PRs with an independent review, and no gameplay merges on a tuning night.
 
@@ -55,7 +55,9 @@ Also worth checking in the same PR: whether `sigma` 0.2 with `span` 0.25 is simp
 
 **Done when.** A one-night run on one rival plays at least 25% more generations than the estimate for the same hours, and the report shows ratings with intervals.
 
-## C. Gap-scaled comeback objective (paper 4) — approved
+## C. Gap-scaled comeback objective (paper 4) — approved, built
+
+**Built** as the Seam Surge node ([docs/selfplay/seam-surge.md](../../selfplay/seam-surge.md)), off by default and turned on with `objective.seamSurge = 1`. It differs from the plan below in two ways. The burst is ore only (no damage and repair field), which keeps it to the economy every faction already has. The AI holds the node with its home army while it gathers (in `ManageArmy`), not through a new strategy-layer stance, so the classic AI and every rival contest it too, and the strategy layer still decides when to attack. **Measured** in two 360-match self-play runs ([results](../../selfplay/seam-surge.md#results)). After the run 1 fixes, army comebacks rose in every mirror and faction balance stayed even. It stays experimental: the easy AI still parks on the node, and `baseOre`/`gapOre` are untuned. The round 5 balance search (item A's first real run) kept the shipped values ([summary](../../selfplay/tuning/balance-round5.md)).
 
 **What paper 4 says, after reading it in full.** In games where early wins snowball (its MOBA model), the best "game changer" has a real reward even between equal sides, and the reward should grow as the gap between the sides grows. Too big a reward turns the match into a chase for the objective.
 

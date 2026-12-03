@@ -53,11 +53,25 @@ namespace RTS
             int supply = 0, idle = 0;
             foreach (var u in home) { tallyB.Add(u.def, u.hp); supply += u.def.supply; if (u.IsIdle || u.order == OrderType.Hold) idle++; }
             // homeGuardShare: the guard stays home, so only the rest counts toward the launch (no change at 0)
+            float homePower = tallyB.power;   // before the guard's share comes off (the Seam Surge check uses the whole army)
             if (profile.homeGuardShare > 0f) tallyB.power *= 1f - Mathf.Min(profile.homeGuardShare, 0.5f);
-            float idleFor = homeIdle.Update(now, plans.Plan == ArmyPlan.Build && home.Count > 0 && idle * 2 >= home.Count);
-            bool maxed = me.supplyUsed >= Player.MaxSupply - 4 || me.ArmyCapped;
             // known turrets count too, at part weight: the attack may meet them or may hit an outlying base
             float enemyKnown = enemyArmy.power + enemyDefences.power * profile.defenceWeight;
+            // the Seam Surge node (objective.seamSurge, off by default): once it has opened, the home army waits by it
+            // instead of the rally point (closed between captures too, so it doesn't march home and back). Not straight
+            // after a retreat, not when clearly ahead (the leader keeps to its attack plan), and the guard stays home.
+            var surge = GameManager.I != null ? GameManager.I.surge : null;
+            var rules = SeamSurgeRules.Current;
+            bool holdSurge = surge != null && surge.Live && now >= plans.RetreatLockUntil && rules.Contest(true, threat, supply, homePower, enemyKnown);
+            if (holdSurge)
+            {
+                // waiting by the node counts as waiting: units on it skirmish and get shoved about, but the idle
+                // timer must still run, or the army would sit there and never move out
+                idle = 0;
+                foreach (var u in home) if (u.IsIdle || u.order == OrderType.Hold || Unit.Dist2D(u.Pos, surge.Position) <= rules.radius * 1.5f) idle++;
+            }
+            float idleFor = homeIdle.Update(now, plans.Plan == ArmyPlan.Build && home.Count > 0 && idle * 2 >= home.Count);
+            bool maxed = me.supplyUsed >= Player.MaxSupply - 4 || me.ArmyCapped;
             // H5 (fightPredictor): ready on the predicted odds instead of the power ratio
             bool ready = maxed && supply >= 10 ||
                          (profile.fightPredictor ? supply >= attackSupply && FightPredictor.WinChance(tallyB.power, enemyKnown, IntelUncertainty()) >= profile.predictCommit
@@ -111,9 +125,27 @@ namespace RTS
                 attackSupply = Mathf.Min(attackSupply + profile.attackSupplyStep, profile.maxAttackSupply);
                 return;
             }
+            if (holdSurge)
+            {
+                if (!contestingSurge && brain.Enabled) brain.Record(now, "surge", "hold the Seam Surge", 0f, "home army " + supply + " supply, power " + N(homePower) + " vs " + N(enemyKnown));
+                contestingSurge = true;
+                int guard = AIKnobs.ShareOf(home.Count, profile.homeGuardShare), n = 0;
+                foreach (var u in home)
+                {
+                    bool guarding = n++ < guard;
+                    var to = guarding ? rally : surge.Position;
+                    // the capture radius as slack: crowding spreads a big army, and anyone inside it already holds the node
+                    float slack = guarding ? 12f : rules.radius;
+                    if (u.IsIdle && Unit.Dist2D(u.Pos, to) > slack) u.AttackMoveTo(to);
+                }
+                return;
+            }
+            contestingSurge = false;
             foreach (var u in home)
                 if (u.IsIdle && Unit.Dist2D(u.Pos, rally) > 12f) u.AttackMoveTo(rally);
         }
+
+        bool contestingSurge;
 
         /// <summary>
         /// A rival's launch decision (RivalLogic): the same locks, cooldown and look-first rule as the classic AI, but
