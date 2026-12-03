@@ -439,7 +439,7 @@ namespace RTS.Tests
             thrum.Step(0.01f); away.Step(0.01f);
             Assert.IsTrue(thrum.InField);
             Assert.IsFalse(away.InField);
-            Assert.AreEqual(0f, a.amount, "Dissonance only slows since balance round 5");
+            Assert.AreEqual(0f, a.amount, "Dissonance carries no damage of its own since balance round 5 (a hit still deals the 0.5 minimum)");
             Assert.AreEqual(0.6f, a.multiplier, 1e-4);
             Assert.AreEqual(a.amount * k, thrum.AbilityDamage, 1e-4, "a field boosts what damage it has");
             Assert.AreEqual(a.amount, away.AbilityDamage, 1e-4, "and not outside one");

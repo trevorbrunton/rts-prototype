@@ -75,7 +75,7 @@ Wins of 20 for the Seamkin's opponent, same seeds. "d" is a draw.
 
 - **Normal Seamkin at 42%** in mirrors, and five of the six cross-difficulty upsets involve a Normal Seamkin. Within noise at 40 matches, but the next balance search should watch it.
 - **Easy games are longer**: the median Easy mirror is 812 s, up from 623 s, now that Easy Seamkin stomps are gone.
-- **Chapter 3 and the manual** describe Sounding Post ore and Dissonance damage. The manual is updated with this round. Campaign text didn't mention either.
+- **Text:** the README, the Seamkin design note, names.md and the player manual described Sounding Post ore and Dissonance damage; all are updated with this round. No campaign hint or objective mentions either.
 
 ## Reproduce
 
