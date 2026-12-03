@@ -1,0 +1,433 @@
+{
+ "accepted": [],
+ "baseline": {
+  "behaviour": {
+   "close": 0.7111111111111111,
+   "comeback": 0.030555555555555555,
+   "idle": 0.35,
+   "n": {
+    "close": 360,
+    "comeback": 360,
+    "idle": 720,
+    "scout_normal": 240
+   },
+   "scout_normal": 0.9166666666666666
+  },
+  "exploits": {},
+  "faction": {
+   "compact": 0.5625,
+   "drift": 0.4583333333333333,
+   "seamkin": 0.4791666666666667
+  },
+  "matches": 360,
+  "order": {
+   "hard>easy": 1.0,
+   "hard>normal": 0.95,
+   "normal>easy": 0.9833333333333333
+  },
+  "slot1": 0.39166666666666666
+ },
+ "combined": null,
+ "config": {
+  "b0": {
+   "close": 0.7027777777777777,
+   "comeback": 0.022222222222222223,
+   "idle": 0.32222222222222224,
+   "n": {
+    "close": 360,
+    "comeback": 360,
+    "idle": 720,
+    "scout_normal": 240
+   },
+   "scout_normal": 0.925
+  },
+  "budget": 6.0,
+  "confirm": 2,
+  "confirm_matches": 20,
+  "out_dir": "/Users/trevorbrunton/projects/rts-prototype/.claude/worktrees/tuning-t3/docs/selfplay/tuning",
+  "perturb": "eval",
+  "phase": "ai",
+  "proposals": 20,
+  "round": 3,
+  "screen_matches": 40
+ },
+ "confirms": {
+  "hard-predictor-bold-aggression": {
+   "gain": -0.09166666666666667,
+   "p": 0.012725830078125,
+   "pairs": 120,
+   "passes": false,
+   "rate": 0.4083333333333333,
+   "why": [
+    "no better head to head"
+   ]
+  },
+  "hard-stance-switch-margin": {
+   "gain": 0.033333333333333326,
+   "p": 0.454498291015625,
+   "pairs": 120,
+   "passes": false,
+   "rate": 0.5333333333333333,
+   "why": [
+    "p = 0.454"
+   ]
+  }
+ },
+ "error": null,
+ "exploits": {},
+ "failed": [],
+ "incomplete": [],
+ "llm_calls": 1,
+ "llm_cost": 0.3799,
+ "minutes": 140.6,
+ "proposals": [
+  {
+   "changes": [
+    {
+     "key": "ai.normal.predictCommit",
+     "value": 0.5
+    }
+   ],
+   "id": "normal-predict-commit-lower",
+   "rationale": "Normal armies sit idle 38-43% of the match; a lower fight-predictor commit threshold should let them take fights they are favoured in instead of waiting at home."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.hard.predictCommit",
+     "value": 0.5
+    }
+   ],
+   "id": "hard-predict-commit-lower",
+   "rationale": "Hard idles 33-40% and hard mirrors run long (810 s median); committing at a slightly lower predicted edge should turn its economic lead into earlier decisive fights."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.hard.predictCommit",
+     "value": 0.42
+    },
+    {
+     "key": "ai.hard.predictRetreat",
+     "value": 0.2
+    }
+   ],
+   "id": "hard-predictor-bold-aggression",
+   "rationale": "A bold test: Hard commits on a smaller predicted edge and pulls out a little later, so it takes and finishes more fights instead of idling."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.normal.predictRetreat",
+     "value": 0.32
+    }
+   ],
+   "id": "normal-predict-retreat-earlier",
+   "rationale": "Normal comebacks are 0% and army comebacks low, so lost fights tend to wipe the army; retreating a bit earlier on a bad prediction should save it for a later fight."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.hard.stanceSwitchMargin",
+     "value": 0.07
+    }
+   ],
+   "id": "hard-stance-switch-margin",
+   "rationale": "A smaller stance switch margin lets Hard's strategy layer change to attack sooner when it pulls ahead, instead of staying in a defensive or idle stance."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.normal.stanceCommitSeconds",
+     "value": 11.0
+    }
+   ],
+   "id": "normal-stance-commit-shorter",
+   "rationale": "Normal is locked into a stance for 15 s; a shorter lock lets it react to openings and threats, which targets both idle armies and late retreats."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.normal.idleMoveOut",
+     "value": 55.0
+    }
+   ],
+   "id": "normal-idle-moveout-sooner",
+   "rationale": "Move-outs are 0 at every difficulty, so the idle trigger never fires; a shorter idle timer for Normal should get idle armies moving."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.hard.idleMoveOut",
+     "value": 45.0
+    }
+   ],
+   "id": "hard-idle-moveout-sooner",
+   "rationale": "Hard sides still idle about 234 s each and never move out; a shorter idle timer should push its army out to use its lead."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.normal.moveOutSupply",
+     "value": 30.0
+    },
+    {
+     "key": "ai.normal.moveOutRatio",
+     "value": 0.6
+    }
+   ],
+   "id": "normal-moveout-thresholds",
+   "rationale": "The move-out supply bar of 40 is rarely reached (Normal supply falls to 30-48 by 10 min); lowering it and the ratio should make move-outs actually happen."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.hard.moveOutSupply",
+     "value": 36.0
+    }
+   ],
+   "id": "hard-moveout-supply-lower",
+   "rationale": "Hard move-outs are also 0; a move-out supply of 46 is close to Hard's whole army, so lowering it lets surplus armies leave home."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.hard.firstAttackSupply",
+     "value": 22.0
+    }
+   ],
+   "id": "hard-first-attack-supply",
+   "rationale": "28 sides never attacked in hard-vs-easy games, and Hard's first attack needs 30 supply; lowering it gets Hard on the map sooner with its stronger economy."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.normal.scoutTime",
+     "value": 55.0
+    },
+    {
+     "key": "ai.normal.rescoutInterval",
+     "value": 90.0
+    }
+   ],
+   "id": "normal-scout-more",
+   "rationale": "20 Normal sides never scouted; an earlier first scout and more frequent rescouts give the predictor and the counter-picks fresher intel (Normal must not scout less)."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.normal.pullBackHurt",
+     "value": 1.0
+    }
+   ],
+   "id": "normal-pull-back-hurt",
+   "rationale": "Normal lets hurt units die in fights; turning on pull-back of hurt units should keep more of the army alive after trades and fix wasteful fights."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.normal.focusFire",
+     "value": 1.0
+    }
+   ],
+   "id": "normal-focus-fire",
+   "rationale": "Turning on focus fire for Normal should win more even fights in head-to-head play, which helps the predictor's commits pay off."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.hard.retreatRatio",
+     "value": 0.65
+    }
+   ],
+   "id": "hard-retreat-ratio-lower",
+   "rationale": "Hard retreats when it falls below 0.8 power ratio, which can give up fights it would win; a lower ratio cuts retreats that turn out badly while the predictor still handles clear losses."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.normal.attackPowerRatio",
+     "value": 1.0
+    }
+   ],
+   "id": "normal-attack-power-ratio",
+   "rationale": "Normal needs a 1.25 power edge to attack and idles a lot; a lower bar lets it attack when it is roughly even."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.hard.attackCooldown",
+     "value": 45.0
+    }
+   ],
+   "id": "hard-attack-cooldown-shorter",
+   "rationale": "A shorter cooldown between Hard attacks keeps pressure on and turns idle time into attacks."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.normal.pushWindow",
+     "value": 27.0
+    }
+   ],
+   "id": "normal-push-window-longer",
+   "rationale": "Pushes after a won defence are 0 everywhere; a longer push window for Normal gives it time to counter-attack after a won defence, which may also make comebacks more common."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.hard.reattackLock",
+     "value": 14.0
+    },
+    {
+     "key": "ai.hard.retreatTimeout",
+     "value": 19.0
+    }
+   ],
+   "id": "hard-reengage-faster",
+   "rationale": "After a retreat Hard waits 20 s before it may attack again and holds the retreat for up to 25 s; shortening both should cut idle time after a retreat."
+  },
+  {
+   "changes": [
+    {
+     "key": "ai.easy.idleMoveOut",
+     "value": 70.0
+    }
+   ],
+   "id": "easy-idle-moveout-modest",
+   "rationale": "Easy idles over half the match and never moves out; a moderate cut to its idle timer should reduce idle armies without making Easy much stronger."
+  }
+ ],
+ "provider": "claude-cli",
+ "rejected": [],
+ "remeasured": {},
+ "screens": {
+  "easy-idle-moveout-modest": {
+   "gain": 0.011904761904761862,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.5119047619047619
+  },
+  "hard-attack-cooldown-shorter": {
+   "gain": 0.0,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.4523809523809524
+  },
+  "hard-first-attack-supply": {
+   "gain": 0.0,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.4523809523809524
+  },
+  "hard-idle-moveout-sooner": {
+   "gain": 0.0,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.4523809523809524
+  },
+  "hard-moveout-supply-lower": {
+   "gain": -0.023809523809523836,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.42857142857142855
+  },
+  "hard-predict-commit-lower": {
+   "gain": -0.047619047619047616,
+   "p": 0.5,
+   "pairs": 42,
+   "rate": 0.40476190476190477
+  },
+  "hard-predictor-bold-aggression": {
+   "gain": 0.02380952380952378,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.47619047619047616
+  },
+  "hard-reengage-faster": {
+   "gain": 0.02380952380952378,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.47619047619047616
+  },
+  "hard-retreat-ratio-lower": {
+   "gain": 0.0,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.4523809523809524
+  },
+  "hard-stance-switch-margin": {
+   "gain": 0.02380952380952378,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.47619047619047616
+  },
+  "normal-attack-power-ratio": {
+   "gain": -0.02380952380952378,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.40476190476190477
+  },
+  "normal-focus-fire": {
+   "gain": 0.0,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.42857142857142855
+  },
+  "normal-idle-moveout-sooner": {
+   "gain": 0.0,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.42857142857142855
+  },
+  "normal-moveout-thresholds": {
+   "gain": 0.0,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.42857142857142855
+  },
+  "normal-predict-commit-lower": {
+   "gain": 0.0,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.42857142857142855
+  },
+  "normal-predict-retreat-earlier": {
+   "gain": 0.0,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.42857142857142855
+  },
+  "normal-pull-back-hurt": {
+   "gain": -0.02380952380952378,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.40476190476190477
+  },
+  "normal-push-window-longer": {
+   "gain": 0.0,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.42857142857142855
+  },
+  "normal-scout-more": {
+   "gain": 0.0,
+   "p": 1.0,
+   "pairs": 42,
+   "rate": 0.42857142857142855
+  },
+  "normal-stance-commit-shorter": {
+   "gain": -0.0714285714285714,
+   "p": 0.453125,
+   "pairs": 42,
+   "rate": 0.35714285714285715
+  }
+ },
+ "stop": {
+  "balance": false,
+  "done": false,
+  "exploits": null,
+  "order": true
+ },
+ "target": "compact"
+}
