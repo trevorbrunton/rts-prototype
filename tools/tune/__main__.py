@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-from . import league, llm, loop, results, metrics
+from . import balance, league, llm, loop, results, metrics
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 UNITY = os.environ.get("UNITY", "/Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity")
@@ -73,10 +73,29 @@ def main(argv=None):
     lg.add_argument("--estimate", action="store_true", help="only print matches and hours")
     lg.add_argument("--app", default=DEFAULT_PLAYER_APP)
     lg.add_argument("--out", default=None, help="default docs/selfplay/league/<rival>")
+    bl = sub.add_parser("balance", help="build plan item A: Bayesian search over a few balance dials toward a matchup-matrix target")
+    bl.add_argument("--dials", required=True, help="key:lo:hi[:step],... e.g. seamkin.purl.ore:60:90,seamkin.thrum.hp:40:60")
+    bl.add_argument("--target", default=None, help="target JSON (default: every faction pair 50%% +-10 at each mirror difficulty)")
+    bl.add_argument("--iterations", type=int, default=40, help="search settings after the starting design")
+    bl.add_argument("--hours", type=float, default=8.0, help="stop starting new settings after this long")
+    bl.add_argument("--initial", type=int, default=0, help="starting settings (default 2 x dials + 1, shipped values first)")
+    bl.add_argument("--min-matches", type=int, default=6, help="matches per cell for a setting the model is unsure about (even)")
+    bl.add_argument("--max-matches", type=int, default=20, help="matches per cell for the most promising settings (even, at most 50)")
+    bl.add_argument("--check-matches", type=int, default=40, help="matches per cell for the final check on fresh seeds, played by the best and the shipped values (even)")
+    bl.add_argument("--base", default=os.path.join(ROOT, "docs", "selfplay", "tuning", "accepted.tuning"),
+                    help="tuning in force under every setting (default accepted.tuning, if it exists)")
+    bl.add_argument("--perturb", default="eval")
+    bl.add_argument("--par", type=int, default=6)
+    bl.add_argument("--seed", type=int, default=1)
+    bl.add_argument("--check-seed", type=int, default=balance.CHECK_SEED,
+                    help="first seed of the final check; give a later search its own so it isn't checked on the same luck")
+    bl.add_argument("--estimate", action="store_true", help="only print matches and hours")
+    bl.add_argument("--app", default=DEFAULT_PLAYER_APP)
+    bl.add_argument("--out", default=os.path.join(ROOT, "docs", "selfplay", "tuning", "balance"))
     a = ap.parse_args(argv)
     if a.cmd == "league" and not a.out:
         a.out = os.path.join(ROOT, "docs", "selfplay", "league", a.rival)
-    for name in ("out", "app", "report", "b0_logs"):
+    for name in ("out", "app", "report", "b0_logs", "target", "base"):
         if getattr(a, name, None):
             setattr(a, name, os.path.abspath(getattr(a, name)))
 
@@ -90,6 +109,9 @@ def main(argv=None):
         return
     if a.cmd == "league":
         run_league(a)
+        return
+    if a.cmd == "balance":
+        run_balance(a)
         return
     cfg = loop.RoundConfig(round=a.round, phase=a.phase, proposals=a.proposals, screen_matches=a.screen_matches, confirm=a.confirm,
                            confirm_matches=a.confirm_matches, perturb=a.perturb, out_dir=getattr(a, "out", ""), budget=getattr(a, "budget", 0.0))
@@ -140,6 +162,46 @@ def run_league(a):
                                  parallel=a.par, perturb=a.perturb)
     st = league.run(cfg, runner, cat, exploits)
     print(f"done: generation {st['gen']}, {runner.played} matches; report {os.path.join(a.out, 'report.md')}")
+
+
+def run_balance(a):
+    for name in ("min_matches", "max_matches", "check_matches"):
+        v = getattr(a, name)
+        if v < 2 or v % 2:
+            sys.exit(f"--{name.replace('_', '-')} must be even and at least 2 so both seats play both factions")
+    if a.min_matches > a.max_matches or a.max_matches > balance.SEED_STRIDE:
+        sys.exit(f"need --min-matches <= --max-matches <= {balance.SEED_STRIDE}")
+    if a.initial < 0 or a.iterations < 0 or a.hours <= 0 or a.par < 1:
+        sys.exit("need --initial >= 0, --iterations >= 0, --hours > 0 and --par >= 1")
+    try:
+        cells = balance.load_target(a.target)
+    except (OSError, ValueError, KeyError) as e:
+        sys.exit(f"bad target {a.target}: {e}")
+    cfg = balance.SearchConfig(out_dir=a.out, iterations=a.iterations, hours=a.hours, min_matches=a.min_matches,
+                               max_matches=a.max_matches, check_matches=a.check_matches, initial=a.initial,
+                               seed=a.seed, perturb=a.perturb, check_seed=a.check_seed)
+    n_dials = len([p for p in a.dials.split(",") if p.strip()])
+    est = balance.estimate(cfg, [None] * n_dials, cells, parallel=a.par)
+    print(f"balance search: {len(cells)} cells, {n_dials} dials, up to {est['matches']} matches, "
+          f"about {est['hours']} h at {a.par} at once (usually less: most settings play fewer matches)")
+    if a.estimate:
+        return
+    base = open(a.base).read() if a.base and os.path.exists(a.base) else ""
+    player = player_path(a.app)
+    os.makedirs(a.out, exist_ok=True)
+    catalog_text = loop.catalog(player, os.path.join(a.out, "catalog.txt"))
+    try:
+        dials = balance.parse_dials(a.dials, catalog_text, base)
+    except ValueError as e:
+        sys.exit(f"bad --dials: {e}")
+    runner = loop.GameRunner(player, os.path.join(ROOT, "Logs", "tune", "balance"), parallel=a.par)
+    try:
+        st = balance.run(cfg, runner, dials, cells, base)
+    except RuntimeError as e:
+        sys.exit(f"balance search stopped: {e}")
+    check = st.get("check") or {}
+    print(f"done: {len(st['evals'])} settings, check {'passed' if check.get('passed') else 'not passed'}; "
+          f"report {os.path.join(a.out, 'report.md')}")
 
 
 if __name__ == "__main__":

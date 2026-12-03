@@ -26,6 +26,10 @@ Self-play tells us what is out of balance. This loop asks a model for tweaks, te
 
 Every report checks them: no faction above 55% in mirror-difficulty matches; each higher difficulty beats each lower one at least 60% of the time; no exploit beats Normal more than 70%. If round 3 isn't moving these numbers, rethink the approach before spending more.
 
+## Balance search
+
+`tools/tune.sh balance --dials key:lo:hi,...` searches a few balance numbers for values that bring every faction matchup to a win-rate target, with a Gaussian-process model and Expected Improvement. See [balance.md](balance.md).
+
 ## Perturbations (domain randomisation)
 
 `-rts-perturb` on the player (and `PERTURB=` for `tools/selfplay.sh`, `--perturb` for the loop). Everything is drawn from each match's seed, a separate random stream per part, so a tweak and its baseline meet exactly the same variations. With perturbations off, a match is identical to one played before this harness existed.
