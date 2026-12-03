@@ -258,7 +258,7 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void ASoundingPostsDebrisPileIsSaved()
+        public void ASoundingPostsDebrisPileIsSaved() => SeamkinTests.WithDebrisOre(() =>
         {
             var w = SeamkinWorld();
             var me = w.players[0];
@@ -272,7 +272,7 @@ namespace RTS.Tests
             Assert.IsNull(MatchSnapshot.Restore(gm, w2, save));
             Assert.AreEqual(left, w2.buildings[0].DebrisLeft, 1e-3, "the pile doesn't refill on loading");
             Assert.AreEqual(fromDebris, w2.players[0].oreFromDebris, 1e-3);
-        }
+        });
 
         [Test]
         public void SavedPhaseLongerThanTheAbilityAllowsIsCut()

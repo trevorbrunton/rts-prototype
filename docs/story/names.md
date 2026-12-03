@@ -130,7 +130,7 @@ Vocabulary: music (notes, bells, chords) and cloth (carding, tenter frames, purl
 | Weapons research | **Keener Pitch** | | | None found. |
 | Armour research | **Close Weave** | | | None found. Hollow Knight: Silksong uses silk and weaving words, but no ability of this name. |
 
-**Trait (resonance fields):** the Quietfold (radius 11) and every Sounding Post (radius 8) project a field once complete. Seamkin units inside one of their own fields deal 25% more damage and mend 1.5% of their maximum health a second, in combat or out. Outside, they get nothing, and their units are a little frailer than their counterparts. Sounding Posts also turn lattice debris into a trickle of ore (0.2 a second each, from a pile of 300 per post; tracked apart from mined ore). Data: `FactionDef.fieldDamageBonus`, `fieldRegenPercent`, `BuildingDef.fieldRadius`, `resonanceOre`, `debrisPool`; rules in `FieldRules` (`Entity.cs`).
+**Trait (resonance fields):** the Quietfold (radius 11) and every Sounding Post (radius 8) project a field once complete. Seamkin units inside one of their own fields deal 25% more damage and mend 1.5% of their maximum health a second, in combat or out. Outside, they get nothing, and their units are a little frailer than their counterparts. Sounding Posts used to turn lattice debris into a trickle of ore (0.2 a second from a 300 pile); balance round 5 set this to 0 in the shipped game, but the rule remains for missions and tuning files. Data: `FactionDef.fieldDamageBonus`, `fieldRegenPercent`, `BuildingDef.fieldRadius`, `resonanceOre`, `debrisPool`; rules in `FieldRules` (`Entity.cs`).
 
 **Phasing:** see the README.
 
