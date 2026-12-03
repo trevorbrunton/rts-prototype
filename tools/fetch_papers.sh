@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 dir=docs/research/arxiv/pdf
 mkdir -p "$dir"
 failed=0
+[ -r docs/research/arxiv/papers.tsv ] || { echo "cannot read docs/research/arxiv/papers.tsv" >&2; exit 1; }
 while IFS=$'\t' read -r n id year licence _; do
   case "$licence" in CC-BY-4.0) name="$id.pdf" ;; *) name="$id.local.pdf" ;; esac
   out="$dir/$name"
