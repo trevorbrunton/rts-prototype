@@ -1,8 +1,8 @@
-#!/bin/zsh
-# Green check for this project on macOS, run from anywhere:  tools/verify.sh [--bench]
+#!/bin/bash
+# Green check for this project on macOS or Linux, run from anywhere:  tools/verify.sh [--bench]
 #  1. batch compile (fails on any compile error, any warning from Assets/Game, or a Unity failure exit)
 #  2. EditMode unit tests (Assets/Game/Tests/EditMode)
-#  3. development macOS player build (must log "RTS build: Succeeded")
+#  3. development player build for this OS, macOS or Linux x86_64 (must log "RTS build: Succeeded")
 #  4. headless smoke test of both scenarios and campaign mission 3 (20 s, 4x speed, staged battle, pause/resume): no exceptions, must finish
 #  5. phone-layout run: touch on, phone DPI and notch, Low tier, screenshots incl. the folded HUD: no exceptions
 #  5b. campaign screens at 1280x720 touch with a notch: screenshots, every element inside the safe area
@@ -17,21 +17,45 @@
 #  7. with --bench: the 150-a-side benchmark on High and Low (numbers only)
 # Unity must not have this project open. Output: Logs/verify-*.log, Builds/verify/. Old output is removed first,
 # so a failed step can never be hidden by an earlier run's files.
+# Unity is looked for in the usual Hub folder for the project's editor version; set UNITY to the editor binary otherwise.
+# Linux needs the "Linux Build Support (Mono)" module. The phone, campaign-screen and stress runs open a window:
+# with no display (DISPLAY/WAYLAND_DISPLAY unset) they run under xvfb-run, so install xvfb on a headless machine.
 set -u
-UNITY=${UNITY:-/Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$ROOT/Builds/verify
+VERSION=$(sed -n 's/^m_EditorVersion: //p' "$ROOT/ProjectSettings/ProjectVersion.txt")
+OS=$(uname -s)
+case $OS in
+  Darwin) TARGET_ARGS=(); BUILD_METHOD=BuildMac; BUILD_OUT=$OUT/RTS.app ;;
+  Linux)  TARGET_ARGS=(-buildTarget Linux64); BUILD_METHOD=BuildLinux; BUILD_OUT=$OUT/Linux/RTS.x86_64 ;;
+  *) echo "Unsupported OS: $OS (macOS or Linux only)"; exit 2 ;;
+esac
+if [ -z "${UNITY:-}" ]; then
+  for c in "/Applications/Unity/Hub/Editor/$VERSION/Unity.app/Contents/MacOS/Unity" \
+           "$HOME/Unity/Hub/Editor/$VERSION/Editor/Unity" \
+           "/opt/unity/Editor/Unity"; do
+    [ -x "$c" ] && { UNITY=$c; break; }
+  done
+fi
+[ -n "${UNITY:-}" ] && [ -x "$UNITY" ] || { echo "Unity $VERSION not found; set UNITY to the editor binary."; exit 2; }
+# windowed player runs on a Linux machine with no display go through a virtual X server
+DISPLAY_WRAP=()
+if [ "$OS" = Linux ] && [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  command -v xvfb-run > /dev/null || { echo "No display and no xvfb-run; install xvfb (sudo apt install xvfb) or run from a desktop session."; exit 2; }
+  DISPLAY_WRAP=(xvfb-run -a -s "-screen 0 1920x1080x24")
+  echo "no display: windowed runs use xvfb-run"
+fi
 rm -rf "$OUT" "$ROOT"/Logs/verify-*
 mkdir -p "$ROOT/Logs" "$OUT"
 fail=0
 step_fail() { echo "FAILED: $1"; fail=1; }
 
-if pgrep -f "Unity.app/Contents/MacOS/Unity.*-projectPath $ROOT( |$)" > /dev/null; then
+if pgrep -if "Unity.*-projectPath $ROOT/?( |$)" > /dev/null; then
   echo "Unity has this project open; close it first."; exit 2
 fi
 
 echo "== compile"
-perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -quit -logFile "$ROOT/Logs/verify-compile.log"
+perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" ${TARGET_ARGS[@]+"${TARGET_ARGS[@]}"} -quit -logFile "$ROOT/Logs/verify-compile.log"
 code=$?
 errs=$(grep -c "error CS" "$ROOT/Logs/verify-compile.log")
 warns=$(grep -E "warning CS" "$ROOT/Logs/verify-compile.log" | grep "Assets/Game" | sort -u | wc -l | tr -d ' ')
@@ -43,7 +67,7 @@ grep -E "error CS|warning CS.*Assets/Game" "$ROOT/Logs/verify-compile.log" | sor
 echo "== EditMode tests"
 if [ -d "$ROOT/Assets/Game/Tests" ]; then
 rm -f "$ROOT/Logs/verify-tests.xml"
-perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -runTests -testPlatform EditMode -testResults "$ROOT/Logs/verify-tests.xml" -logFile "$ROOT/Logs/verify-tests.log"
+perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" ${TARGET_ARGS[@]+"${TARGET_ARGS[@]}"} -runTests -testPlatform EditMode -testResults "$ROOT/Logs/verify-tests.xml" -logFile "$ROOT/Logs/verify-tests.log"
 code=$?
 if [ -f "$ROOT/Logs/verify-tests.xml" ]; then
   summary=$(grep -m1 -o '<test-run[^>]*>' "$ROOT/Logs/verify-tests.xml")
@@ -58,17 +82,18 @@ else
 fi
 
 echo "== player build"
-perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -quit -logFile "$ROOT/Logs/verify-build.log" -executeMethod RTS.EditorTools.BuildTools.BuildMac -rts-out "$OUT/RTS.app"
+perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" ${TARGET_ARGS[@]+"${TARGET_ARGS[@]}"} -quit -logFile "$ROOT/Logs/verify-build.log" -executeMethod RTS.EditorTools.BuildTools.$BUILD_METHOD -rts-out "$BUILD_OUT" -rts-dev
 code=$?
 grep -q "RTS build: Succeeded" "$ROOT/Logs/verify-build.log" && [ $code = 0 ] || { step_fail "player build (unity exit $code)"; echo "== NOT GREEN"; exit 1; }
-PLAYER=$(ls "$OUT/RTS.app/Contents/MacOS/"* | head -1)
+if [ "$OS" = Darwin ]; then PLAYER=$(ls "$BUILD_OUT/Contents/MacOS/"* | head -1); else PLAYER=$BUILD_OUT; fi
+[ -n "$PLAYER" ] && [ -x "$PLAYER" ] || { step_fail "player build (no player at $BUILD_OUT)"; echo "== NOT GREEN"; exit 1; }
 echo "built $PLAYER"
 
 # run_player NAME COMPLETION-PATTERN ARGS...  (fails on a missing log, any exception, failed assert or logged error,
 # or no completion line). RUN_TIMEOUT (seconds, default 150) limits each run.
 run_player() {
   local name=$1 pattern=$2; shift 2
-  perl -e "alarm ${RUN_TIMEOUT:-150}; exec @ARGV" "$PLAYER" -logFile "$ROOT/Logs/verify-$name.log" "$@" > /dev/null 2>&1
+  ${DISPLAY_WRAP[@]+"${DISPLAY_WRAP[@]}"} perl -e "alarm ${RUN_TIMEOUT:-150}; exec @ARGV" "$PLAYER" -logFile "$ROOT/Logs/verify-$name.log" "$@" > /dev/null 2>&1
   local log="$ROOT/Logs/verify-$name.log"
   [ -f "$log" ] || { step_fail "$name (no log)"; return; }
   local ex=$(grep -cE "Exception|Assertion failed|Debug:LogError" "$log") done_line=$(grep -m1 -E "$pattern" "$log")
@@ -136,7 +161,7 @@ RUN_TIMEOUT=240 run_player savetest "RTS save test: PASS" -batchmode -nographics
 if [ "${1:-}" = "--bench" ]; then
   echo "== benchmark (150 a side, 1920x1080; desktop Low has no 70% render scale, that's phones only)"
   for q in high low; do
-    perl -e 'alarm 150; exec @ARGV' "$PLAYER" -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -logFile "$ROOT/Logs/verify-bench-$q.log" -rts-stress 150 -rts-quality $q > /dev/null 2>&1
+    ${DISPLAY_WRAP[@]+"${DISPLAY_WRAP[@]}"} perl -e 'alarm 150; exec @ARGV' "$PLAYER" -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -logFile "$ROOT/Logs/verify-bench-$q.log" -rts-stress 150 -rts-quality $q > /dev/null 2>&1
     grep "RTS stress" "$ROOT/Logs/verify-bench-$q.log" || echo "bench $q: no result"
   done
 fi
