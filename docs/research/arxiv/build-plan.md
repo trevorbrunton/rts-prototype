@@ -74,7 +74,7 @@ After round 5 lands: `tools/tune.sh boundary --dials ...` steps each dial up and
 
 ## E. Fit the fight predictor (paper 5)
 
-**Done: the shipped numbers hold (round `fights-1`, Dec 2026).** 360 self-play matches at dba3466 on Mousey (Linux, 4 at a time), 2603 fights logged, 901 used (878 with power at first contact on both sides), split by match into a fitting half (436) and a held-out half (442):
+**First fit run (round `fights-1`, Dec 2026): no case for changing the numbers yet, and one open question.** 360 self-play matches at dba3466 on Mousey (Linux, 4 at a time), 2603 fights logged, 901 used (878 with power at first contact on both sides), split by match into a fitting half (436) and a held-out half (442):
 
 | Power used | Steep | Held-out log loss | Brier | Accuracy |
 |---|---|---|---|---|
@@ -83,8 +83,9 @@ After round 5 lands: `tools/tune.sh boundary --dials ...` steps each dial up and
 | at first contact | shipped 4.00 | 0.794 | 0.141 | 83% |
 | at first contact | fitted 1.08 | 0.421 | 0.131 | 83% |
 
-- Committed power predicts far better than power at first contact, so the predictor keeps using the whole army that ends up in the fight.
-- On committed power the fitted 2.94 does no better than the shipped 4 on fights it didn't see (slightly worse), so the halves disagree and the gap is noise: `Steep` stays 4.
+- On committed power (everyone who ended up in the fight) the fitted 2.94 does no better than the shipped 4 on fights it didn't see, so the halves disagree and the gap is noise: no evidence to move `Steep`, which stays 4 for now.
+- Open question: which power matches what the AI sees when it calls `WinChance`? Committed power is only known after the fight. On power at first contact the shipped 4 is overconfident (log loss 0.79, worse than a coin flip's 0.69) and 1.08 fits far better. The AI passes its army tally against the enemy it knows of, which sits somewhere between the two. The left-out fights (no clear winner, nobody died, so most retreats) also push the fit steeper.
+- Next: score the AI's own calls instead. With `BRAIN=1` each fight decision logs its odds (`brain.Board("fight", ...)`); join those to the fight that followed and check the odds against how often it was won. Change `Steep` only if that says so.
 - The square law beats the linear law for the share the winner keeps (mean error 0.106 against 0.193 on 330 fights to the end), so `Survivors` stays as shipped.
 - Same round, mirror difficulty: Compact 48%, Drift 50%, Seamkin 52%; slot 0 won 44% (the far-corner start again). Report: `fights-1-data.md` on Mousey (not committed).
 
