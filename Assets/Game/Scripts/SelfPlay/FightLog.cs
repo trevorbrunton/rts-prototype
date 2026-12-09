@@ -83,6 +83,8 @@ namespace RTS
             public float leftAt = -1f;
             /// <summary>When it moved on, in the order of all departures (a merge keeps the later of two).</summary>
             public int leftOrder = -1;
+            /// <summary>When it joined (power is its power then); a merge keeps the earlier join.</summary>
+            public float joinedAt;
         }
 
         sealed class Open
@@ -235,7 +237,7 @@ namespace RTS
         static void Join(Open o, int id, int side, float power, float now)
         {
             if (o.members.ContainsKey(id)) return;
-            o.members[id] = new Member { side = side, power = power, atFirst = now <= o.start };
+            o.members[id] = new Member { side = side, power = power, atFirst = now <= o.start, joinedAt = now };
         }
 
         void Merge(float join2)
@@ -265,6 +267,11 @@ namespace RTS
                             {
                                 mine.leftAt = theirs.leftAt;   // it left both: what it kept is what it had when it left the later one
                                 mine.leftOrder = theirs.leftOrder;
+                            }
+                            if (theirs.joinedAt < mine.joinedAt)
+                            {
+                                mine.power = theirs.power;   // it was in b first: what it brought counts from then
+                                mine.joinedAt = theirs.joinedAt;
                             }
                             mine.atFirst |= theirs.atFirst;   // b's flags are already cleared unless it started at the merged start
                         }

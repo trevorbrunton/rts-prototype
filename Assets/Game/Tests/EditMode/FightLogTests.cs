@@ -347,5 +347,31 @@ namespace RTS.Tests
             Assert.AreEqual(0f, done[0].start, 1e-3f);
             Assert.AreEqual(200f, done[0].first[0], 1e-3f, "unit 3 was there at the merged fight's first contact, in B");
         }
+
+        [Test]
+        public void FirstContactPowerSurvivesAMergeWhenTheUnitWasHurtBeforeItMoved()
+        {
+            var log = new FightLog();
+            var units = new List<FightLog.Combatant>
+            {
+                U(1, 0, 10f, 50f, 100f, hot: true), U(2, 1, 11f, 50f, 100f, hot: true),
+                U(3, 0, 40f, 50f, 100f, hot: true), U(4, 1, 41f, 50f, 100f, hot: true),
+            };
+            log.Sample(0f, units, NoTurrets);
+            // unit 3 is hurt to 60 in B, then moves to A, where it joins at 60
+            units[2] = U(3, 0, 40f, 50f, 60f, hot: true);
+            log.Sample(0.5f, units, NoTurrets);
+            units[2] = U(3, 0, 12f, 50f, 60f, hot: true);
+            log.Sample(1f, units, NoTurrets);
+            units[0] = U(1, 0, 20f, 50f, 100f, hot: true); units[1] = U(2, 1, 21f, 50f, 100f, hot: true); units[2] = U(3, 0, 20f, 50f, 60f, hot: true);
+            log.Sample(1.5f, units, NoTurrets);
+            units[0] = U(1, 0, 30f, 50f, 100f, hot: true); units[1] = U(2, 1, 31f, 50f, 100f, hot: true); units[2] = U(3, 0, 30f, 50f, 60f, hot: true);
+            log.Sample(2f, units, NoTurrets);
+            var done = log.Flush(2.5f, units);
+            Assert.AreEqual(1, done.Count, "A and B merged");
+            Assert.AreEqual(200f, done[0].first[0], 1e-3f, "unit 3 counts with the 100 it had at first contact");
+            Assert.AreEqual(200f, done[0].committed[0], 1e-3f);
+            Assert.AreEqual(160f / 200f, done[0].ShareLeft(0), 1e-3f);
+        }
     }
 }
