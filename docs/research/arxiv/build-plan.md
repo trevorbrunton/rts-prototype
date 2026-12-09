@@ -74,7 +74,23 @@ After round 5 lands: `tools/tune.sh boundary --dials ...` steps each dial up and
 
 ## E. Fit the fight predictor (paper 5)
 
-**Logging and the fit built, not yet run on real fights.** `FIGHTS=1 tools/selfplay.sh ROUND` (or `-rts-fights`) logs one `RTS aitest fight:` line per engagement (`SelfPlay/FightLog.cs`, which changes no decision), and `tools/fit_fights.py Logs/selfplay/ROUND` fits `FightPredictor.Steep` on half the matches and scores it against the shipped 4 on the other half, with committed power and with power at first contact, and scores the square-law share left against the linear law. Fights a turret could reach, fights where nobody died and fights without a clear winner are left out. The AIs choose which fights happen, so the fit describes the fights they pick; faction powers aren't told apart from other damage. `selfplay.sh` now also runs on Linux (it needs zsh and perl there). Next: a FIGHTS=1 round, then put the winning numbers in `FightPredictor.cs`.
+**Done: the shipped numbers hold (round `fights-1`, Dec 2026).** 360 self-play matches at dba3466 on Mousey (Linux, 4 at a time), 2603 fights logged, 901 used (878 with power at first contact on both sides), split by match into a fitting half (436) and a held-out half (442):
+
+| Power used | Steep | Held-out log loss | Brier | Accuracy |
+|---|---|---|---|---|
+| committed | shipped 4.00 | **0.185** | **0.054** | 93% |
+| committed | fitted 2.94 | 0.194 | 0.058 | 93% |
+| at first contact | shipped 4.00 | 0.794 | 0.141 | 83% |
+| at first contact | fitted 1.08 | 0.421 | 0.131 | 83% |
+
+- Committed power predicts far better than power at first contact, so the predictor keeps using the whole army that ends up in the fight.
+- On committed power the fitted 2.94 does no better than the shipped 4 on fights it didn't see (slightly worse), so the halves disagree and the gap is noise: `Steep` stays 4.
+- The square law beats the linear law for the share the winner keeps (mean error 0.106 against 0.193 on 330 fights to the end), so `Survivors` stays as shipped.
+- Same round, mirror difficulty: Compact 48%, Drift 50%, Seamkin 52%; slot 0 won 44% (the far-corner start again). Report: `fights-1-data.md` on Mousey (not committed).
+
+The method, for the next fit:
+
+**Logging and the fit.** `FIGHTS=1 tools/selfplay.sh ROUND` (or `-rts-fights`) logs one `RTS aitest fight:` line per engagement (`SelfPlay/FightLog.cs`, which changes no decision), and `tools/fit_fights.py Logs/selfplay/ROUND` fits `FightPredictor.Steep` on half the matches and scores it against the shipped 4 on the other half, with committed power and with power at first contact, and scores the square-law share left against the linear law. Fights a turret could reach, fights where nobody died and fights without a clear winner are left out. The AIs choose which fights happen, so the fit describes the fights they pick; faction powers aren't told apart from other damage. `selfplay.sh` now also runs on Linux (it needs zsh and perl there). Refit after a change to unit stats or the fight rules, and change `FightPredictor.cs` only when the fitted number wins on the held-out half.
 
 The plan as written:
 

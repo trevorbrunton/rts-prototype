@@ -12,7 +12,7 @@ namespace RTS
     /// </summary>
     public static class FightPredictor
     {
-        /// <summary>How sharply odds move with the strength ratio. 4 gives 67% at 1.2x power, 83% at 1.5x, 94% at 2x.</summary>
+        /// <summary>How sharply odds move with the strength ratio. 4 gives 67% at 1.2x power, 83% at 1.5x, 94% at 2x. Checked against 878 self-play fights (round fights-1, docs/research/arxiv/build-plan.md item E): a fitted 2.94 did no better on held-out fights.</summary>
         public const float Steep = 4f;
         /// <summary>The most stale intel adds to the enemy's estimated power (at twice the profile's intel freshness).</summary>
         public const float MaxUncertainty = 0.3f;
