@@ -434,8 +434,12 @@ namespace RTS
                     surge = new SeamSurge(world, world.local, enemy, SeamSurgeRules.Current.Clone());
                 else if (restore != null && restore.surge != null && restore.surge.present)
                 {
-                    surge = new SeamSurge(world, world.local, enemy, restore.surge.Rules(), new Vector3(restore.surge.x, 0f, restore.surge.z));
+                    // a position off the map or on blocked ground (a damaged file) falls back to the usual spot
+                    var at = new Vector3(restore.surge.x, 0f, restore.surge.z);
+                    bool usable = at.x >= 0f && at.z >= 0f && at.x < world.width && at.z < world.height && !world.grid.IsBlockedWorld(at);
+                    surge = new SeamSurge(world, world.local, enemy, restore.surge.Rules(), usable ? at : (Vector3?)null);
                     restore.surge.ApplyTo(surge.node);
+                    surge.Refresh();
                 }
             }
             shipPerks = restore != null && restore.shipGather > 0f

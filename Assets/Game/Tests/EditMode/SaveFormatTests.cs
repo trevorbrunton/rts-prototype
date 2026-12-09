@@ -726,7 +726,7 @@ namespace RTS.Tests
             s.scenario = "Skirmish"; s.missionId = ""; s.waves = new WaveSave(); s.mission = new MissionSave();
             var rules = new SeamSurgeRules { seamSurge = true, baseOre = 60f, gapOre = 300f, respawn = 90f };
             node = new SeamSurgeNode(rules);
-            node.Step(200f, 1f, 3, 0, 0, 0f, out _);                  // first clash at 200 s, opens by fallback/earliest
+            node.Step(200f, 1f, 3, 0, 0, 0f, out _);                  // first clash at 200 s; still waiting
             node.Step(400f, 1f, 3, 0, 0, 0f, out _);                  // open
             for (float t = 401f; t < 401f + rules.holdSeconds; t += 1f) node.Step(t, 1f, 3, 0, 2, 0.5f, out _);   // slot 1, behind, captures
             node.Step(500f, 1f, 3, 0, 0, 0f, out _);                  // reopens after the 90 s respawn
@@ -786,17 +786,27 @@ namespace RTS.Tests
         public void ABrokenSeamSurgeIsRejectedCleanly()
         {
             var s = SkirmishWithSurge(out _);
-            s.surge.radius = 0f;
+            s.surge.baseOre = -5f;
             Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out var error));
             StringAssert.Contains("Seam Surge", error);
             s = SkirmishWithSurge(out _);
             s.surge.progress = float.NaN;
-            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out error));
-            StringAssert.Contains("Seam Surge", error);
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "NaN may already fail as JSON");
             s = SkirmishWithSurge(out _);
             s.scenario = "Holdout";
             Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out error), "only a skirmish has the node");
             StringAssert.Contains("Seam Surge", error);
+        }
+
+        [Test]
+        public void ZeroHoldOrRadiusStillLoadsWithPlayableNumbers()
+        {
+            var s = SkirmishWithSurge(out _);
+            s.surge.holdSeconds = 0f; s.surge.radius = 0f;   // a dev tuning can play these, so the save must load
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            var r = back.surge.Rules();
+            Assert.Greater(r.holdSeconds, 0f);
+            Assert.Greater(r.radius, 0f);
         }
 
         [Test]

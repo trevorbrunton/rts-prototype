@@ -74,10 +74,14 @@ namespace RTS
                 who.ore += burst;
                 Fx.Play(FxType.Sparkle, Position, OpenColor, rules.radius * 0.5f);
             }
+            Refresh();
+        }
+
+        /// <summary>Colours the ring for the node's state; also called after a saved node is put back, so it is right during a pause.</summary>
+        public void Refresh() =>
             Paint(node.State == SeamSurgeNode.Phase.Open
                   ? node.Holder == 0 ? Tint(p0.color) : node.Holder == 1 ? Tint(p1.color) : OpenColor
                   : Waiting);
-        }
 
         static Color Tint(Color c) => new Color(c.r, c.g, c.b, 0.6f);
 

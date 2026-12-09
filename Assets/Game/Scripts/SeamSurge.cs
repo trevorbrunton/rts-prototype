@@ -11,7 +11,7 @@ namespace RTS
     /// </summary>
     public sealed class SeamSurgeRules
     {
-        /// <summary>The rules every skirmish reads. Tuning changes these numbers for a run and puts them back after.</summary>
+        /// <summary>The rules a new skirmish copies at its start. Tuning changes these numbers for a run and puts them back after.</summary>
         public static readonly SeamSurgeRules Current = new SeamSurgeRules();
 
         public bool seamSurge;               // the rule is on (skirmish only)

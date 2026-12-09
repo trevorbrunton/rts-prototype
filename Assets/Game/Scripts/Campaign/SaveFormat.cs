@@ -110,10 +110,11 @@ namespace RTS
             captures0 = n.captures[0], captures1 = n.captures[1], capturesBehind = n.capturesBehind, ore0 = n.ore[0], ore1 = n.ore[1],
         };
 
-        /// <summary>The rule as the match started it (switched on). Validate has already checked the numbers.</summary>
+        /// <summary>The rule as the match started it (switched on). Validate has already checked the numbers; a zero hold
+        /// time or radius (possible in a dev tuning) loads as a tiny one.</summary>
         public SeamSurgeRules Rules() => new SeamSurgeRules
         {
-            seamSurge = true, baseOre = baseOre, gapOre = gapOre, holdSeconds = holdSeconds, radius = radius, afterClash = afterClash,
+            seamSurge = true, baseOre = baseOre, gapOre = gapOre, holdSeconds = Mathf.Max(0.1f, holdSeconds), radius = Mathf.Max(0.1f, radius), afterClash = afterClash,
             earliest = earliest, fallback = fallback, respawn = respawn, contestRatio = contestRatio, contestAhead = contestAhead,
             contestMinSupply = contestMinSupply,
         };
@@ -127,7 +128,7 @@ namespace RTS
             foreach (var v in new[] { x, z, baseOre, gapOre, holdSeconds, radius, afterClash, earliest, fallback, respawn, contestRatio, contestAhead,
                                       progress, opensAt, clashAt, firstOpenAt, ore0, ore1 })
                 if (float.IsNaN(v) || float.IsInfinity(v)) return "The save's Seam Surge has a bad number.";
-            if (holdSeconds <= 0f || radius <= 0f || baseOre < 0f || gapOre < 0f) return "The save's Seam Surge has bad rule numbers.";
+            if (holdSeconds < 0f || radius < 0f || baseOre < 0f || gapOre < 0f) return "The save's Seam Surge has bad rule numbers.";
             return null;
         }
     }
