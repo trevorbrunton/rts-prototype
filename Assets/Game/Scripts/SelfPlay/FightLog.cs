@@ -203,6 +203,7 @@ namespace RTS
         {
             if (current.TryGetValue(u.id, out var from) && from != to && from.members.TryGetValue(u.id, out var m) && m.leftAt < 0f)
                 m.leftAt = Mathf.Min(PowerBefore(u), m.power);
+            if (to.members.TryGetValue(u.id, out var back)) back.leftAt = -1f;   // back where it was: its fate counts here again
             current[u.id] = to;
         }
 

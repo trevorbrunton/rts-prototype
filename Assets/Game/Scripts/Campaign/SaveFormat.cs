@@ -111,10 +111,10 @@ namespace RTS
         };
 
         /// <summary>The rule as the match started it (switched on). Validate has already checked the numbers; a zero hold
-        /// time or radius (possible in a dev tuning) loads as a tiny one.</summary>
+        /// time or radius (possible in a dev tuning) loads as 0.1; any positive value loads as saved.</summary>
         public SeamSurgeRules Rules() => new SeamSurgeRules
         {
-            seamSurge = true, baseOre = baseOre, gapOre = gapOre, holdSeconds = Mathf.Max(0.1f, holdSeconds), radius = Mathf.Max(0.1f, radius), afterClash = afterClash,
+            seamSurge = true, baseOre = baseOre, gapOre = gapOre, holdSeconds = holdSeconds > 0f ? holdSeconds : 0.1f, radius = radius > 0f ? radius : 0.1f, afterClash = afterClash,
             earliest = earliest, fallback = fallback, respawn = respawn, contestRatio = contestRatio, contestAhead = contestAhead,
             contestMinSupply = contestMinSupply,
         };

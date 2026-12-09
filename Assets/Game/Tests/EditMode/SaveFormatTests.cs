@@ -807,6 +807,12 @@ namespace RTS.Tests
             var r = back.surge.Rules();
             Assert.Greater(r.holdSeconds, 0f);
             Assert.Greater(r.radius, 0f);
+            s = SkirmishWithSurge(out _);
+            s.surge.holdSeconds = 0.05f; s.surge.radius = 0.04f;   // small but positive: kept as saved
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out back, out error), error);
+            r = back.surge.Rules();
+            Assert.AreEqual(0.05f, r.holdSeconds, 1e-5f);
+            Assert.AreEqual(0.04f, r.radius, 1e-5f);
         }
 
         [Test]

@@ -223,5 +223,28 @@ namespace RTS.Tests
             Assert.AreEqual(100f, done[0].first[0], 1e-3f, "the later clash's units weren't there at first contact");
             Assert.AreEqual(0f, done[0].start, 1e-3f);
         }
+
+        [Test]
+        public void AUnitThatComesBackAndDiesIsLostThere()
+        {
+            var log = new FightLog();
+            var units = new List<FightLog.Combatant> { U(1, 0, 20f, 50f, 100f, hot: true), U(2, 1, 21f, 50f, 100f, hot: true), U(3, 1, 90f, 50f, 100f) };
+            log.Sample(0f, units, NoTurrets);
+            // unit 1 goes off to another fight, then comes back to the first and dies there
+            units = new List<FightLog.Combatant> { U(1, 0, 88f, 50f, 100f, hot: true), U(2, 1, 21f, 50f, 100f, hot: true), U(3, 1, 90f, 50f, 100f, hot: true) };
+            log.Sample(0.5f, units, NoTurrets);
+            units = new List<FightLog.Combatant> { U(1, 0, 22f, 50f, 60f, hot: true), U(2, 1, 21f, 50f, 100f, hot: true), U(3, 1, 90f, 50f, 100f) };
+            log.Sample(1f, units, NoTurrets);
+            units = new List<FightLog.Combatant> { U(2, 1, 21f, 50f, 100f, hot: true), U(3, 1, 90f, 50f, 100f) };
+            log.Sample(1.5f, units, NoTurrets);
+            var done = log.Flush(2f, units);
+            Assert.AreEqual(2, done.Count);
+            var first = done[0].cx < 50f ? done[0] : done[1];
+            var second = done[0].cx < 50f ? done[1] : done[0];
+            Assert.AreEqual(1, first.lost[0], "it died back in the first fight");
+            Assert.AreEqual(0f, first.ShareLeft(0), 1e-3f);
+            Assert.AreEqual(0, second.lost[0], "it left the second fight alive");
+            Assert.AreEqual(1f, second.ShareLeft(0), 1e-3f);
+        }
     }
 }
