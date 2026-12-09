@@ -461,7 +461,12 @@ namespace RTS
                       (m.perturb != PerturbKind.None || m.events != null || m.personality0.HasValue || m.personality1.HasValue ? " | var " + v.Describe() : ""));
             Debug.Log("RTS aitest fun: seed=" + m.seed + " " + fun.Summarise(winner, w.elapsed));
             if (fights != null)
-                foreach (var f in fights.Flush(w.elapsed, FightUnits(w, w.local, gm.enemy))) Debug.Log("RTS aitest fight: " + f.Line(m.seed));
+            {
+                // one last sample, so deaths since the previous one (a wipe in the final half-second) are seen, then close the rest
+                var last = FightUnits(w, w.local, gm.enemy);
+                foreach (var f in fights.Sample(w.elapsed, last, FightTurrets(w, w.local, gm.enemy))) Debug.Log("RTS aitest fight: " + f.Line(m.seed));
+                foreach (var f in fights.Flush(w.elapsed, last)) Debug.Log("RTS aitest fight: " + f.Line(m.seed));
+            }
             if (gm.surge != null) Debug.Log("RTS aitest surge: seed=" + m.seed + " " + gm.surge.node.Summary());
             if (m.brain) Debug.Log("RTS aitest brain: seed=" + m.seed + " p0 " + gm.localAI.brain.Summary() + " | p1 " + gm.ai.brain.Summary());
             Debug.Log("RTS aitest army: seed=" + m.seed + " size=" + gm.armySize.ToString().ToLowerInvariant() + " cap=" + w.local.armyCap + " peak0=" + peak0 + " peak1=" + peak1);
