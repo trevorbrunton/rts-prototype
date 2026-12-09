@@ -82,7 +82,8 @@ namespace RTS.Tests
             units = new List<FightLog.Combatant> { U(1, 0, 20f, 20f, 100f), U(2, 1, 22f, 20f, 100f), U(3, 0, 80f, 80f, 100f), U(4, 1, 82f, 80f, 60f) };
             var done = log.Sample(6f, units, NoTurrets);
             Assert.AreEqual(2, done.Count);
-            Assert.AreEqual(100f, done[0].committed[1] + done[1].committed[1] - 60f, 1e-3f);
+            Assert.AreEqual(100f, done[0].committed[1], 1e-3f, "oldest first: the fight at (20, 20)");
+            Assert.AreEqual(60f, done[1].committed[1], 1e-3f);
         }
 
         [Test]
@@ -109,8 +110,8 @@ namespace RTS.Tests
             var units = new List<FightLog.Combatant> { U(1, 0, 50f, 50f, 100f, hot: true), U(2, 1, 52f, 50f, 100f, hot: true) };
             var turrets = new List<FightLog.Turret>
             {
-                new FightLog.Turret { side = 1, x = 55f, z = 50f }, new FightLog.Turret { side = 1, x = 54f, z = 52f },
-                new FightLog.Turret { side = 0, x = 90f, z = 90f },
+                new FightLog.Turret { side = 1, x = 55f, z = 50f, range = 7f }, new FightLog.Turret { side = 1, x = 70f, z = 50f, range = 7f },   // 19 away: reaches the edge
+                new FightLog.Turret { side = 0, x = 90f, z = 90f, range = 9f }, new FightLog.Turret { side = 1, x = 80f, z = 50f, range = 7f },  // 29 away: out of reach
             };
             log.Sample(0f, units, turrets);
             var done = log.Flush(2f, units);
@@ -121,6 +122,78 @@ namespace RTS.Tests
             Assert.AreEqual(-1, done[0].Winner, "both kept everything: even");
             StringAssert.Contains("winner=even", done[0].Line(1));
             StringAssert.Contains("unfinished=1", done[0].Line(1));
+        }
+
+        [Test]
+        public void ALateReinforcementCountsButNotAtFirstContact()
+        {
+            var log = new FightLog();
+            var units = new List<FightLog.Combatant> { U(1, 0, 50f, 50f, 100f, hot: true), U(2, 1, 52f, 50f, 100f, hot: true), U(3, 0, 80f, 50f, 100f) };
+            log.Sample(0f, units, NoTurrets);
+            units = new List<FightLog.Combatant> { U(1, 0, 50f, 50f, 100f, hot: true), U(2, 1, 52f, 50f, 100f, hot: true), U(3, 0, 55f, 50f, 100f) };
+            log.Sample(0.5f, units, NoTurrets);
+            var f = log.Flush(1f, units)[0];
+            Assert.AreEqual(200f, f.committed[0], 1e-3f);
+            Assert.AreEqual(100f, f.first[0], 1e-3f, "the reinforcement arrived after first contact");
+            Assert.AreEqual(2, f.units[0]);
+        }
+
+        [Test]
+        public void AUnitThatDiesBetweenSamplesStillCounts()
+        {
+            var log = new FightLog();
+            var units = new List<FightLog.Combatant> { U(1, 0, 50f, 50f, 100f), U(2, 1, 52f, 50f, 100f), U(3, 1, 54f, 50f, 100f) };
+            log.Sample(0f, units, NoTurrets);
+            // the first shots land and kill unit 3 before the next sample; unit 1 has lost 20 since
+            units = new List<FightLog.Combatant> { U(1, 0, 50f, 50f, 80f, hot: true), U(2, 1, 52f, 50f, 100f, hot: true) };
+            log.Sample(0.5f, units, NoTurrets);
+            var f = log.Flush(1f, units)[0];
+            Assert.AreEqual(200f, f.committed[1], 1e-3f);
+            Assert.AreEqual(200f, f.first[1], 1e-3f);
+            Assert.AreEqual(1, f.lost[1]);
+            Assert.AreEqual(100f, f.committed[0], 1e-3f, "power from the sample before the first hit");
+            Assert.AreEqual(0.8f, f.ShareLeft(0), 1e-3f);
+        }
+
+        [Test]
+        public void FightsThatMeetMerge()
+        {
+            var log = new FightLog();
+            var units = new List<FightLog.Combatant>
+            {
+                U(1, 0, 30f, 50f, 100f, hot: true), U(2, 1, 31f, 50f, 100f, hot: true),
+                U(3, 0, 50f, 50f, 100f, hot: true), U(4, 1, 51f, 50f, 100f, hot: true),
+            };
+            log.Sample(0f, units, NoTurrets);
+            units = new List<FightLog.Combatant>
+            {
+                U(1, 0, 42f, 50f, 100f, hot: true), U(2, 1, 43f, 50f, 100f, hot: true),
+                U(3, 0, 50f, 50f, 100f, hot: true), U(4, 1, 51f, 50f, 100f, hot: true),
+            };
+            log.Sample(0.5f, units, NoTurrets);
+            var done = log.Flush(1f, units);
+            Assert.AreEqual(1, done.Count);
+            Assert.AreEqual(200f, done[0].committed[0], 1e-3f);
+            Assert.AreEqual(200f, done[0].committed[1], 1e-3f);
+            Assert.AreEqual(0f, done[0].start, 1e-3f);
+        }
+
+        [Test]
+        public void AUnitThatMovesOnLeavesItsOldFight()
+        {
+            var log = new FightLog();
+            var units = new List<FightLog.Combatant> { U(1, 0, 20f, 50f, 100f, hot: true), U(2, 1, 21f, 50f, 100f, hot: true), U(3, 1, 90f, 50f, 100f) };
+            log.Sample(0f, units, NoTurrets);
+            // unit 1 walks off and is hurt by unit 3 far away; unit 2 is no longer hurt
+            units = new List<FightLog.Combatant> { U(1, 0, 88f, 50f, 90f, hot: true), U(2, 1, 21f, 50f, 100f), U(3, 1, 90f, 50f, 100f, hot: true) };
+            log.Sample(0.5f, units, NoTurrets);
+            var done = log.Sample(6f, units, NoTurrets);
+            Assert.AreEqual(1, done.Count, "the first fight went quiet");
+            Assert.AreEqual(20.5f, done[0].cx, 1e-3f, "its centre stayed where it was fought");
+            var rest = log.Flush(7f, units);
+            Assert.AreEqual(1, rest.Count, "the second fight is its own");
+            Assert.AreEqual(100f, rest[0].committed[0], 1e-3f);
+            Assert.AreEqual(100f, rest[0].committed[1], 1e-3f);
         }
     }
 }

@@ -41,7 +41,7 @@ OUT=$ROOT/Logs/selfplay/$ROUND
 (( N % 2 == 0 )) || { echo "MATCHES_PER_PAIRING must be even so both slots play both factions equally"; exit 1; }
 rm -rf "$OUT"; mkdir -p "$OUT" "$ROOT/docs/selfplay"
 if [ "${NO_BUILD:-0}" = 1 ]; then
-  [ -e "$ROOT/$PLAYER_DIR" ] || { echo "NO_BUILD=1 but no player in $PLAYER_DIR"; exit 1; }
+  [ -e "$ROOT/$PLAYER_OUT" ] && { [ "$(uname)" != Linux ] || [ -x "$ROOT/$PLAYER_OUT" ]; } || { echo "NO_BUILD=1 but no player in $PLAYER_DIR"; exit 1; }
 else
   perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -quit -logFile "$OUT/build.log" $BUILD -rts-out "$ROOT/$PLAYER_OUT"
   grep -q "RTS build: Succeeded" "$OUT/build.log" || { echo "build failed"; exit 1; }

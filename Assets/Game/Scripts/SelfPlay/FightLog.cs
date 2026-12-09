@@ -7,23 +7,31 @@ namespace RTS
     /// <summary>
     /// Self-play only (-rts-fights): finds each engagement between the two sides and logs one "RTS aitest fight:" line
     /// when it ends, so FightPredictor's numbers can be fitted from real fights (arXiv build plan item E,
-    /// tools/fit_fights.py). Changes nothing in the match.
+    /// tools/fit_fights.py). Reads the match and changes nothing in it.
     ///
     /// Every <see cref="SampleEvery"/> seconds the caller passes every fighting unit (no workers) with its power
-    /// (CombatMath.Power) and whether it was hurt in the last <see cref="HotFor"/> seconds. A hurt unit joins the nearest
-    /// open engagement within <see cref="JoinRadius"/> of its centre, or starts one. Each sample, every fighting unit of
-    /// either side within <see cref="ContactRadius"/> of an engagement's centre joins it too, with its power at that moment
-    /// (reinforcements count when they arrive). An engagement ends after <see cref="QuietFor"/> seconds with no hurt unit
-    /// in it. Its line gives each side's committed power, the power at first contact, the share of committed power still
-    /// standing, and how many turrets of each side were in reach (fights at a turret are left out of the fit).
+    /// (CombatMath.Power) and whether it was hurt in the last <see cref="HotFor"/> seconds.
+    /// - A hurt unit belongs to the engagement it is already in while it stays within <see cref="JoinRadius"/> of its
+    ///   centre. Otherwise it joins the nearest open engagement within JoinRadius, or starts one where it stands.
+    /// - Each engagement's centre is the middle of its hurt units. Two open engagements whose centres come within
+    ///   JoinRadius merge into one.
+    /// - While an engagement has hurt units, every fighting unit of either side within <see cref="ContactRadius"/> of its
+    ///   centre joins it (reinforcements count when they arrive), unless it is fighting in another one right now.
+    /// - A unit's power when it joins is its power at the sample before, so the first second of damage still counts, and
+    ///   a unit that was in reach at the sample before and died before this one still joins (as lost).
+    /// - An engagement ends after <see cref="QuietFor"/> seconds with no hurt unit in it. One still open when the match
+    ///   ends is logged too, marked unfinished.
+    /// Its line gives each side's committed power, its power at first contact, the share of committed power still
+    /// standing, units lost, and the turrets of each side that could reach the fight (the fit leaves those out).
+    /// Damage from faction powers isn't told apart: a power used in a fight counts like any other damage there.
     /// Pure numbers, no scene, so the rules are tested on their own (FightLogTests).
     /// </summary>
     public sealed class FightLog
     {
-        public const float SampleEvery = 1f;
+        public const float SampleEvery = 0.5f;
         public const float HotFor = 2f;
         public const float JoinRadius = 12f;
-        public const float ContactRadius = 10f;
+        public const float ContactRadius = 13f;
         public const float QuietFor = 6f;
 
         public struct Combatant
@@ -33,7 +41,8 @@ namespace RTS
             public bool hot;         // hurt in the last HotFor seconds
         }
 
-        public struct Turret { public int side; public float x, z; }
+        /// <summary>A finished structure with a gun, and how far it shoots.</summary>
+        public struct Turret { public int side; public float x, z, range; }
 
         /// <summary>One finished engagement.</summary>
         public sealed class Fight
@@ -59,7 +68,7 @@ namespace RTS
             {
                 var c = CultureInfo.InvariantCulture;
                 string F(float v) => v.ToString("0.###", c);
-                return "seed=" + seed + " t=" + start.ToString("0", c) + " dur=" + (end - start).ToString("0", c) +
+                return "seed=" + seed + " t=" + start.ToString("0.#", c) + " dur=" + (end - start).ToString("0.#", c) +
                        " p0=" + F(committed[0]) + " p1=" + F(committed[1]) + " first0=" + F(first[0]) + " first1=" + F(first[1]) +
                        " left0=" + F(ShareLeft(0)) + " left1=" + F(ShareLeft(1)) + " n0=" + units[0] + " n1=" + units[1] +
                        " lost0=" + lost[0] + " lost1=" + lost[1] + " turrets0=" + turrets[0] + " turrets1=" + turrets[1] +
@@ -67,82 +76,101 @@ namespace RTS
             }
         }
 
+        sealed class Member { public int side; public float power; public bool atFirst; }
+
         sealed class Open
         {
-            public readonly Fight fight = new Fight();
-            public float cx, cz, lastHot;
-            public readonly Dictionary<int, int> side = new Dictionary<int, int>();       // unit id -> side, everyone who joined
-            public readonly Dictionary<int, float> joined = new Dictionary<int, float>(); // unit id -> power when it joined
+            public float start, cx, cz, lastHot;
+            public readonly int[] turrets = new int[2];
+            public readonly Dictionary<int, Member> members = new Dictionary<int, Member>();
             public readonly HashSet<int> hotNow = new HashSet<int>();
         }
 
         readonly List<Open> open = new List<Open>();
-        readonly Dictionary<int, Open> inFight = new Dictionary<int, Open>();   // unit id -> the open engagement it is in (one at most)
+        readonly Dictionary<int, Open> current = new Dictionary<int, Open>();   // unit id -> the open engagement it fights in now
         readonly Dictionary<int, Combatant> alive = new Dictionary<int, Combatant>();
+        Dictionary<int, Combatant> before = new Dictionary<int, Combatant>();   // the sample before
         float nextSample;
 
         public bool Due(float now) => now >= nextSample;
 
         /// <summary>
         /// One sample. <paramref name="units"/>: every living fighting unit of both sides now. Returns the engagements
-        /// that ended at this sample (possibly none).
+        /// that ended at this sample (possibly none), oldest first.
         /// </summary>
         public List<Fight> Sample(float now, IReadOnlyList<Combatant> units, IReadOnlyList<Turret> turrets)
         {
             nextSample = now + SampleEvery;
             alive.Clear();
             foreach (var u in units) alive[u.id] = u;
-
             foreach (var o in open) o.hotNow.Clear();
-            // hurt units join the nearest open engagement, or start one where they stand
+
+            float join2 = JoinRadius * JoinRadius, contact2 = ContactRadius * ContactRadius;
             foreach (var u in units)
             {
                 if (!u.hot) continue;
-                // a unit already in an engagement stays in it; otherwise the nearest one in reach
-                inFight.TryGetValue(u.id, out var best);
-                float bestD = JoinRadius * JoinRadius;
+                // it stays in its engagement while it fights near it; otherwise the nearest one in reach, or a new one
+                current.TryGetValue(u.id, out var best);
+                if (best != null && Sq(u.x - best.cx, u.z - best.cz) > join2) best = null;
                 if (best == null)
+                {
+                    float bestD = join2;
                     foreach (var o in open)
                     {
                         float d = Sq(u.x - o.cx, u.z - o.cz);
                         if (d <= bestD) { bestD = d; best = o; }
                     }
+                }
                 if (best == null)
                 {
-                    best = new Open { cx = u.x, cz = u.z };
-                    best.fight.start = now;
+                    best = new Open { start = now, cx = u.x, cz = u.z };
                     open.Add(best);
                 }
                 best.hotNow.Add(u.id);
                 best.lastHot = now;
-                Join(best, u, now);
+                current[u.id] = best;
+                Join(best, u.id, u.side, PowerBefore(u), now);
             }
             foreach (var o in open)
             {
-                if (o.hotNow.Count > 0)
-                {
-                    // the centre follows the fighting
-                    float sx = 0f, sz = 0f;
-                    foreach (var id in o.hotNow) { var u = alive[id]; sx += u.x; sz += u.z; }
-                    o.cx = sx / o.hotNow.Count; o.cz = sz / o.hotNow.Count;
-                }
+                if (o.hotNow.Count == 0) continue;
+                float sx = 0f, sz = 0f;
+                foreach (var id in o.hotNow) { var u = alive[id]; sx += u.x; sz += u.z; }
+                o.cx = sx / o.hotNow.Count; o.cz = sz / o.hotNow.Count;   // the centre follows the fighting
+            }
+            Merge(join2);
+            foreach (var o in open)
+            {
                 if (o.lastHot < now) continue;   // only a live fight pulls in more units
-                float r2 = ContactRadius * ContactRadius;
-                foreach (var u in units) if (Sq(u.x - o.cx, u.z - o.cz) <= r2) Join(o, u, now);
-                for (int side = 0; side < 2; side++)
-                    o.fight.turrets[side] = Mathf.Max(o.fight.turrets[side], CountTurrets(turrets, side, o.cx, o.cz, r2));
+                foreach (var u in units)
+                {
+                    if (Sq(u.x - o.cx, u.z - o.cz) > contact2) continue;
+                    if (current.TryGetValue(u.id, out var other) && other != o && other.lastHot >= now) continue;   // fighting elsewhere now
+                    current[u.id] = o;
+                    Join(o, u.id, u.side, PowerBefore(u), now);
+                }
+                // units in reach at the sample before that died since: they fought here and were lost
+                foreach (var kv in before)
+                {
+                    var u = kv.Value;
+                    if (alive.ContainsKey(u.id) || o.members.ContainsKey(u.id) || Sq(u.x - o.cx, u.z - o.cz) > contact2) continue;
+                    if (current.TryGetValue(u.id, out var other) && other != o && other.lastHot >= now) continue;
+                    current[u.id] = o;
+                    Join(o, u.id, u.side, u.power, now);
+                }
+                TurretPeak(o, turrets);
             }
 
             var done = new List<Fight>();
-            for (int i = open.Count - 1; i >= 0; i--)
+            for (int i = 0; i < open.Count; i++)
             {
                 var o = open[i];
                 if (now - o.lastHot < QuietFor) continue;
-                open.RemoveAt(i);
+                open.RemoveAt(i--);
                 var f = Close(o, o.lastHot);
                 if (f != null) done.Add(f);
             }
-            done.Reverse();
+            before = new Dictionary<int, Combatant>(alive);
             return done;
         }
 
@@ -160,41 +188,73 @@ namespace RTS
                 done.Add(f);
             }
             open.Clear();
-            inFight.Clear();
+            current.Clear();
             return done;
         }
 
-        void Join(Open o, Combatant u, float now)
+        float PowerBefore(Combatant u) => before.TryGetValue(u.id, out var b) ? Mathf.Max(b.power, u.power) : u.power;
+
+        static void Join(Open o, int id, int side, float power, float now)
         {
-            if (inFight.ContainsKey(u.id)) return;   // in this engagement already, or in another one
-            inFight[u.id] = o;
-            o.side[u.id] = u.side;
-            o.joined[u.id] = u.power;
-            o.fight.committed[u.side] += u.power;
-            o.fight.units[u.side]++;
-            if (now <= o.fight.start) o.fight.first[u.side] += u.power;   // in reach at the first sample: power at contact
+            if (o.members.ContainsKey(id)) return;
+            o.members[id] = new Member { side = side, power = power, atFirst = now <= o.start };
+        }
+
+        void Merge(float join2)
+        {
+            for (int i = 0; i < open.Count; i++)
+                for (int j = open.Count - 1; j > i; j--)
+                {
+                    Open a = open[i], b = open[j];
+                    if (Sq(a.cx - b.cx, a.cz - b.cz) > join2) continue;
+                    // b joins a: the older start, the later last hit, everyone in either
+                    if (b.start < a.start)
+                    {
+                        a.start = b.start;
+                        foreach (var m in a.members.Values) m.atFirst = false;
+                    }
+                    a.lastHot = Mathf.Max(a.lastHot, b.lastHot);
+                    foreach (var kv in b.members) if (!a.members.ContainsKey(kv.Key)) a.members[kv.Key] = kv.Value;
+                    foreach (var id in b.hotNow) a.hotNow.Add(id);
+                    for (int s = 0; s < 2; s++) a.turrets[s] = Mathf.Max(a.turrets[s], b.turrets[s]);
+                    var ids = new List<int>();
+                    foreach (var kv in current) if (kv.Value == b) ids.Add(kv.Key);
+                    foreach (var id in ids) current[id] = a;
+                    open.RemoveAt(j);
+                }
+        }
+
+        // the most turrets of each side that could reach the fight at any one sample
+        readonly int[] seen = new int[2];
+        void TurretPeak(Open o, IReadOnlyList<Turret> turrets)
+        {
+            seen[0] = seen[1] = 0;
+            foreach (var t in turrets)
+            {
+                float reach = ContactRadius + Mathf.Max(0f, t.range);
+                if (Sq(t.x - o.cx, t.z - o.cz) <= reach * reach) seen[t.side]++;
+            }
+            for (int s = 0; s < 2; s++) o.turrets[s] = Mathf.Max(o.turrets[s], seen[s]);
         }
 
         Fight Close(Open o, float end)
         {
-            foreach (var id in o.side.Keys) inFight.Remove(id);
-            var f = o.fight;
-            // a real fight: both sides put something in
-            if (f.committed[0] <= 0f || f.committed[1] <= 0f) return null;
-            f.end = end; f.cx = o.cx; f.cz = o.cz;
-            foreach (var kv in o.side)
+            var ids = new List<int>();
+            foreach (var kv in current) if (kv.Value == o) ids.Add(kv.Key);
+            foreach (var id in ids) current.Remove(id);
+            var f = new Fight { start = o.start, end = end, cx = o.cx, cz = o.cz };
+            foreach (var kv in o.members)
             {
-                if (alive.TryGetValue(kv.Key, out var u)) f.left[kv.Value] += Mathf.Min(u.power, o.joined[kv.Key]);
-                else f.lost[kv.Value]++;
+                var m = kv.Value;
+                f.committed[m.side] += m.power;
+                f.units[m.side]++;
+                if (m.atFirst) f.first[m.side] += m.power;
+                if (alive.TryGetValue(kv.Key, out var u)) f.left[m.side] += Mathf.Min(u.power, m.power);
+                else f.lost[m.side]++;
             }
-            return f;
-        }
-
-        static int CountTurrets(IReadOnlyList<Turret> turrets, int side, float cx, float cz, float r2)
-        {
-            int n = 0;
-            foreach (var t in turrets) if (t.side == side && Sq(t.x - cx, t.z - cz) <= r2) n++;
-            return n;
+            for (int s = 0; s < 2; s++) f.turrets[s] = o.turrets[s];
+            // a real fight: both sides put something in
+            return f.committed[0] > 0f && f.committed[1] > 0f ? f : null;
         }
 
         static float Sq(float dx, float dz) => dx * dx + dz * dz;

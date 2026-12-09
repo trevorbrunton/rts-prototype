@@ -512,7 +512,6 @@ namespace RTS
                    (ai.stats.lastLaunch.Length > 0 ? " last=" + ai.stats.lastLaunch.Replace(' ', '_') : "");
         }
 
-        /// <summary>Fighting power on the field: every living combat unit (ArmyTally power), no workers or structures.</summary>
         /// <summary>Every living fighting unit of both slots, for FightLog (hurt in the last FightLog.HotFor seconds: hot).</summary>
         static List<FightLog.Combatant> FightUnits(World w, Player p0, Player p1)
         {
@@ -535,11 +534,12 @@ namespace RTS
             {
                 if (b == null || !b.alive || !b.complete || !b.def.IsTurret) continue;
                 int side = b.owner == p0 ? 0 : b.owner == p1 ? 1 : -1;
-                if (side >= 0) list.Add(new FightLog.Turret { side = side, x = b.Pos.x, z = b.Pos.z });
+                if (side >= 0) list.Add(new FightLog.Turret { side = side, x = b.Pos.x, z = b.Pos.z, range = b.Range });
             }
             return list;
         }
 
+        /// <summary>Fighting power on the field: every living combat unit (ArmyTally power), no workers or structures.</summary>
         static float ArmyPower(World w, Player p)
         {
             var t = new ArmyTally();

@@ -74,7 +74,7 @@ After round 5 lands: `tools/tune.sh boundary --dials ...` steps each dial up and
 
 ## E. Fit the fight predictor (paper 5)
 
-**Logging and the fit built, not yet run on real fights.** `FIGHTS=1 tools/selfplay.sh ROUND` (or `-rts-fights`) logs one `RTS aitest fight:` line per engagement (`SelfPlay/FightLog.cs`, which changes no decision), and `tools/fit_fights.py Logs/selfplay/ROUND` fits `FightPredictor.Steep` on half the matches and scores it against the shipped 4 on the other half, with committed power and with power at first contact, and scores the square-law share left against the linear law. Fights with a turret in reach are left out. `selfplay.sh` now also runs on Linux (Mousey). Next: a FIGHTS=1 round, then put the winning numbers in `FightPredictor.cs`.
+**Logging and the fit built, not yet run on real fights.** `FIGHTS=1 tools/selfplay.sh ROUND` (or `-rts-fights`) logs one `RTS aitest fight:` line per engagement (`SelfPlay/FightLog.cs`, which changes no decision), and `tools/fit_fights.py Logs/selfplay/ROUND` fits `FightPredictor.Steep` on half the matches and scores it against the shipped 4 on the other half, with committed power and with power at first contact, and scores the square-law share left against the linear law. Fights a turret could reach, fights where nobody died and fights without a clear winner are left out. The AIs choose which fights happen, so the fit describes the fights they pick; faction powers aren't told apart from other damage. `selfplay.sh` now also runs on Linux (it needs zsh and perl there). Next: a FIGHTS=1 round, then put the winning numbers in `FightPredictor.cs`.
 
 The plan as written:
 
