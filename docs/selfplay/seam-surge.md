@@ -11,7 +11,7 @@ An opt-in skirmish rule from arXiv paper 2405.19843 (see [the build plan](../res
 - Once it has opened, the computer players keep their home army by it instead of at the rally point, also while it is closed between captures (so they don't march home and back). They don't when attacked at home, with under 6 supply at home, straight after a retreat (while regrouping), when their whole home army has under half the power of what they know of the enemy (its army plus known turrets at part weight), or when it has over 1.3 times that power (a clear leader keeps to its attack plan, so the node goes to the side that needs it). Time spent waiting by the node counts toward the idle move-out, so an army there still launches attacks. A rival's home guard stays at home. Attacks, retreats and raids work as before, and attacks launch from the node.
 - A ring marks the node: grey while closed, violet when open, and the holder's colour while a side is capturing it.
 
-Not in this version: a menu switch for human skirmishes (the rule is turned on by tuning lines only), saving the node's state (a skirmish loaded from a save plays without it), and the wave-mission version (decided later, from these results).
+Saved with the match: a loaded skirmish puts the node back where it stood, in the state it was in (waiting, open with a side part way through a hold, or closed until a set time), with its capture tally and the rule numbers the match started with, whatever today's tuning says. A save without it loads without it. Not in this version: a menu switch for human skirmishes (the rule is turned on by tuning lines only) and the wave-mission version (decided later, from these results).
 
 ## Numbers (`objective.*` tuning keys)
 

@@ -127,6 +127,7 @@ namespace RTS
             if (w.fog != null) s.fogExplored = FogCodec.Encode(w.fog.ExploredMask());
             if (gm.waves != null) s.waves = new WaveSave { present = true, wave = gm.waves.wave, nextWaveAt = gm.waves.nextWaveAt };
             if (gm.mission != null) s.mission = gm.mission.Capture();
+            if (gm.surge != null) s.surge = SurgeSave.From(gm.surge.Rules, gm.surge.node, gm.surge.Position);
             return s;
         }
 

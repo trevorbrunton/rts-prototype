@@ -425,10 +425,19 @@ namespace RTS
             else Scenarios.BuildMission(this, world, missionIndex, restore);
             foreach (var p in world.players) p.armyCap = ArmyRules.CapFor(armySize);
             ApplyMutation(world);
-            // the comeback node: an opt-in skirmish rule (off by default; not kept in saves). Plain skirmishes only:
-            // medal drills compare times like for like, and Gauntlet fights have their own rules.
-            if (scenario == ScenarioId.Skirmish && drill == null && !InGauntletFight && restore == null && SeamSurgeRules.Current.seamSurge && world.local != null && enemy != null)
-                surge = new SeamSurge(world, world.local, enemy, SeamSurgeRules.Current);
+            // the comeback node: an opt-in skirmish rule (off by default). Plain skirmishes only: medal drills compare times
+            // like for like, and Gauntlet fights have their own rules. A new match copies today's rule; a loaded one plays
+            // the rule it was saved with (or none), whatever today's tuning says.
+            if (scenario == ScenarioId.Skirmish && drill == null && !InGauntletFight && world.local != null && enemy != null)
+            {
+                if (restore == null && SeamSurgeRules.Current.seamSurge)
+                    surge = new SeamSurge(world, world.local, enemy, SeamSurgeRules.Current.Clone());
+                else if (restore != null && restore.surge != null && restore.surge.present)
+                {
+                    surge = new SeamSurge(world, world.local, enemy, restore.surge.Rules(), new Vector3(restore.surge.x, 0f, restore.surge.z));
+                    restore.surge.ApplyTo(surge.node);
+                }
+            }
             shipPerks = restore != null && restore.shipGather > 0f
                 ? new ShipRules.Perks { health = restore.shipHealth, gather = restore.shipGather, sight = restore.shipSight, oreShare = 1f, fluxShare = 1f }
                 : new ShipRules.Perks { health = 1f, gather = 1f, sight = 1f, oreShare = 1f, fluxShare = 1f };

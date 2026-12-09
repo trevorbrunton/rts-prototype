@@ -83,6 +83,55 @@ namespace RTS
 
     [Serializable] public class ResourceSave { public int type, cellX, cellY, amount; public bool seen; }
     [Serializable] public class WaveSave { public bool present; public int wave; public float nextWaveAt; }
+    /// <summary>
+    /// The Seam Surge node (an opt-in skirmish rule) and the rule numbers its match started with. No format bump: a save
+    /// without it (present false) is a match without the node, and an older build reading a newer save ignores it.
+    /// </summary>
+    [Serializable]
+    public class SurgeSave
+    {
+        public bool present;
+        public float x, z;
+        public float baseOre, gapOre, holdSeconds, radius, afterClash, earliest, fallback, respawn, contestRatio, contestAhead;
+        public int contestMinSupply;
+        /// <summary>SeamSurgeNode.Phase as a number, the side holding it (-1 nobody) and its seconds so far.</summary>
+        public int phase, holder = -1;
+        public float progress, opensAt = -1f, clashAt = -1f, firstOpenAt = -1f;
+        public int captures0, captures1, capturesBehind;
+        public float ore0, ore1;
+
+        public static SurgeSave From(SeamSurgeRules r, SeamSurgeNode n, Vector3 at) => new SurgeSave
+        {
+            present = true, x = at.x, z = at.z,
+            baseOre = r.baseOre, gapOre = r.gapOre, holdSeconds = r.holdSeconds, radius = r.radius, afterClash = r.afterClash,
+            earliest = r.earliest, fallback = r.fallback, respawn = r.respawn, contestRatio = r.contestRatio, contestAhead = r.contestAhead,
+            contestMinSupply = r.contestMinSupply,
+            phase = (int)n.State, holder = n.Holder, progress = n.Progress, opensAt = n.OpensAt, clashAt = n.ClashAt, firstOpenAt = n.firstOpenAt,
+            captures0 = n.captures[0], captures1 = n.captures[1], capturesBehind = n.capturesBehind, ore0 = n.ore[0], ore1 = n.ore[1],
+        };
+
+        /// <summary>The rule as the match started it (switched on). Validate has already checked the numbers.</summary>
+        public SeamSurgeRules Rules() => new SeamSurgeRules
+        {
+            seamSurge = true, baseOre = baseOre, gapOre = gapOre, holdSeconds = holdSeconds, radius = radius, afterClash = afterClash,
+            earliest = earliest, fallback = fallback, respawn = respawn, contestRatio = contestRatio, contestAhead = contestAhead,
+            contestMinSupply = contestMinSupply,
+        };
+
+        public void ApplyTo(SeamSurgeNode n) =>
+            n.Restore(phase, holder, progress, opensAt, clashAt, firstOpenAt, captures0, captures1, ore0, ore1, capturesBehind);
+
+        /// <summary>Null when the numbers can be played; otherwise why not.</summary>
+        public string Check()
+        {
+            foreach (var v in new[] { x, z, baseOre, gapOre, holdSeconds, radius, afterClash, earliest, fallback, respawn, contestRatio, contestAhead,
+                                      progress, opensAt, clashAt, firstOpenAt, ore0, ore1 })
+                if (float.IsNaN(v) || float.IsInfinity(v)) return "The save's Seam Surge has a bad number.";
+            if (holdSeconds <= 0f || radius <= 0f || baseOre < 0f || gapOre < 0f) return "The save's Seam Surge has bad rule numbers.";
+            return null;
+        }
+    }
+
     [Serializable] public class MissionSave { public List<ObjectiveSave> objectives = new List<ObjectiveSave>(); public float counter; }
 
     /// <summary>Everything needed to restore a match. Plain data, saved as JSON.</summary>
@@ -116,6 +165,8 @@ namespace RTS
         public List<ResourceSave> resources = new List<ResourceSave>();
         public WaveSave waves = new WaveSave();
         public MissionSave mission = new MissionSave();
+        /// <summary>The Seam Surge node, in a skirmish played with it. Missing or not present: no node.</summary>
+        public SurgeSave surge = new SurgeSave();
     }
 
     public static class SaveCodec
@@ -165,6 +216,13 @@ namespace RTS
             s.waves ??= new WaveSave();
             s.mission ??= new MissionSave();
             s.mission.objectives ??= new List<ObjectiveSave>();
+            s.surge ??= new SurgeSave();
+            if (s.surge.present)
+            {
+                if (sc != ScenarioId.Skirmish) return "The save has a Seam Surge outside a skirmish.";
+                var bad = s.surge.Check();
+                if (bad != null) return bad;
+            }
             foreach (var u in s.units)
             {
                 if (u == null || string.IsNullOrEmpty(u.def) || u.owner < 0 || u.owner >= s.players.Count) return "The save has a unit with a bad owner or type.";

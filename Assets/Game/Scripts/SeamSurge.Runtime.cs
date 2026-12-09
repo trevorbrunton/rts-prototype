@@ -5,7 +5,8 @@ namespace RTS
     /// <summary>
     /// The Seam Surge node in a skirmish (SeamSurgeRules): finds a free spot mid-map, counts each side's fighting units on
     /// it, pays the burst in ore and shows a ring in the capturer's colour. Made by GameManager only when the rule is on,
-    /// so a normal match never builds it or spends a frame on it. Not saved: a skirmish loaded from a save plays without it.
+    /// so a normal match never builds it or spends a frame on it. Saved with the match (SurgeSave): a loaded skirmish puts the
+    /// node back where it was, in the state it was in, with the rule numbers it started with.
     /// </summary>
     public sealed class SeamSurge
     {
@@ -13,6 +14,8 @@ namespace RTS
         readonly Player p0, p1;
         readonly SeamSurgeRules rules;
         public readonly SeamSurgeNode node;
+        /// <summary>The rule numbers this match plays (a copy, kept in its saves).</summary>
+        public SeamSurgeRules Rules => rules;
         public Vector3 Position { get; }
         readonly ArmyTally tally0 = new ArmyTally(), tally1 = new ArmyTally();
         // one material for every match's ring (self-play plays thousands of matches in one process)
@@ -22,13 +25,18 @@ namespace RTS
         static readonly Color Waiting = new Color(0.5f, 0.55f, 0.6f, 0.25f);
         static readonly Color OpenColor = new Color(0.75f, 0.45f, 1f, 0.55f);
 
-        public SeamSurge(World w, Player p0, Player p1, SeamSurgeRules rules)
+        /// <summary><paramref name="at"/>: where a saved node stood; null finds the spot nearest the centre.</summary>
+        public SeamSurge(World w, Player p0, Player p1, SeamSurgeRules rules, Vector3? at = null)
         {
             this.w = w; this.p0 = p0; this.p1 = p1; this.rules = rules;
             node = new SeamSurgeNode(rules);
-            var centre = new Vector3(w.width * 0.5f, 0f, w.height * 0.5f);
-            var cell = w.grid.WorldToCell(centre);
-            Position = w.grid.IsBlocked(cell) ? MapGrid.CellCenter(w.grid.NearestFree(cell, 12)) : centre;
+            if (at.HasValue) Position = at.Value;
+            else
+            {
+                var centre = new Vector3(w.width * 0.5f, 0f, w.height * 0.5f);
+                var cell = w.grid.WorldToCell(centre);
+                Position = w.grid.IsBlocked(cell) ? MapGrid.CellCenter(w.grid.NearestFree(cell, 12)) : centre;
+            }
             // a flat ring the size of the capture area, parented to the world so it goes when the match ends
             if (ringMat == null) ringMat = Visuals.NewUnlit(Waiting);
             var ring = Visuals.Prim(PrimitiveType.Cylinder, w.transform, Position + new Vector3(0f, 0.04f, 0f),

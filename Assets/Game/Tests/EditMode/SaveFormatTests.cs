@@ -719,5 +719,101 @@ namespace RTS.Tests
             Assert.AreEqual(0, back.factionIndex);
             Assert.AreEqual(2, back.enemyFactionIndex);
         }
+
+        static SaveGame SkirmishWithSurge(out SeamSurgeNode node)
+        {
+            var s = Sample();
+            s.scenario = "Skirmish"; s.missionId = ""; s.waves = new WaveSave(); s.mission = new MissionSave();
+            var rules = new SeamSurgeRules { seamSurge = true, baseOre = 60f, gapOre = 300f, respawn = 90f };
+            node = new SeamSurgeNode(rules);
+            node.Step(200f, 1f, 3, 0, 0, 0f, out _);                  // first clash at 200 s, opens by fallback/earliest
+            node.Step(400f, 1f, 3, 0, 0, 0f, out _);                  // open
+            for (float t = 401f; t < 401f + rules.holdSeconds; t += 1f) node.Step(t, 1f, 3, 0, 2, 0.5f, out _);   // slot 1, behind, captures
+            node.Step(500f, 1f, 3, 0, 0, 0f, out _);                  // reopens after the 90 s respawn
+            node.Step(501f, 1f, 3, 2, 0, 0f, out _);                  // slot 0 starts holding it
+            node.Step(502f, 1f, 3, 2, 0, 0f, out _);
+            s.surge = SurgeSave.From(rules, node, new UnityEngine.Vector3(61.5f, 0f, 58.5f));
+            return s;
+        }
+
+        [Test]
+        public void SeamSurgeRoundTripsWithItsRuleAndState()
+        {
+            var s = SkirmishWithSurge(out var node);
+            Assert.AreEqual(SeamSurgeNode.Phase.Open, node.State);
+            Assert.AreEqual(1, node.captures[1]);
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.IsTrue(back.surge.present);
+            Assert.AreEqual(61.5f, back.surge.x, 1e-4f);
+            Assert.AreEqual(58.5f, back.surge.z, 1e-4f);
+            var rules = back.surge.Rules();
+            Assert.IsTrue(rules.seamSurge, "a saved node plays its rule even when today's tuning has it off");
+            Assert.AreEqual(60f, rules.baseOre, 1e-4f);
+            Assert.AreEqual(300f, rules.gapOre, 1e-4f);
+            Assert.AreEqual(90f, rules.respawn, 1e-4f);
+            var again = new SeamSurgeNode(rules);
+            back.surge.ApplyTo(again);
+            Assert.AreEqual(node.State, again.State);
+            Assert.AreEqual(node.Holder, again.Holder);
+            Assert.AreEqual(node.Progress, again.Progress, 1e-4f);
+            Assert.AreEqual(node.ClashAt, again.ClashAt, 1e-4f);
+            Assert.AreEqual(node.firstOpenAt, again.firstOpenAt, 1e-4f);
+            Assert.AreEqual(node.captures[1], again.captures[1]);
+            Assert.AreEqual(node.ore[1], again.ore[1], 1e-4f);
+            Assert.AreEqual(node.capturesBehind, again.capturesBehind);
+            Assert.AreEqual(node.Summary(), again.Summary());
+            // both carry on the same way: slot 0 finishes its hold on the same step
+            int a = -1, b = -1;
+            for (float t = 503f; t < 520f && a < 0; t += 1f) { a = node.Step(t, 1f, 3, 2, 0, 0f, out _); b = again.Step(t, 1f, 3, 2, 0, 0f, out _); }
+            Assert.AreEqual(0, a);
+            Assert.AreEqual(a, b);
+        }
+
+        [Test]
+        public void SavesWithoutASeamSurgeLoadWithout()
+        {
+            var s = Sample();
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.IsFalse(back.surge.present);
+            // a save written before the field existed
+            var json = SaveCodec.ToJson(s).Replace(",\"surge\":", ",\"surgeGone\":");
+            Assert.IsTrue(SaveCodec.TryParse(json, out back, out error), error);
+            Assert.IsNotNull(back.surge);
+            Assert.IsFalse(back.surge.present);
+        }
+
+        [Test]
+        public void ABrokenSeamSurgeIsRejectedCleanly()
+        {
+            var s = SkirmishWithSurge(out _);
+            s.surge.radius = 0f;
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out var error));
+            StringAssert.Contains("Seam Surge", error);
+            s = SkirmishWithSurge(out _);
+            s.surge.progress = float.NaN;
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out error));
+            StringAssert.Contains("Seam Surge", error);
+            s = SkirmishWithSurge(out _);
+            s.scenario = "Holdout";
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out error), "only a skirmish has the node");
+            StringAssert.Contains("Seam Surge", error);
+        }
+
+        [Test]
+        public void ARestoredNodePullsBadStateBackIn()
+        {
+            var n = new SeamSurgeNode(new SeamSurgeRules { seamSurge = true });
+            n.Restore(phase: 7, holder: 3, progress: 99f, opensAt: -1f, clashAt: -5f, firstOpen: -1f, captures0: -2, captures1: 1, ore0: -10f, ore1: 75f, behind: 9);
+            Assert.AreEqual(SeamSurgeNode.Phase.Waiting, n.State);
+            Assert.AreEqual(-1, n.Holder);
+            Assert.AreEqual(0f, n.Progress);
+            Assert.AreEqual(-1f, n.ClashAt);
+            Assert.AreEqual(0, n.captures[0]);
+            Assert.AreEqual(0f, n.ore[0]);
+            Assert.AreEqual(1, n.capturesBehind, "never more captures from behind than captures");
+            n.Restore(phase: (int)SeamSurgeNode.Phase.Open, holder: 1, progress: 99f, opensAt: -1f, clashAt: 10f, firstOpen: 200f, captures0: 0, captures1: 0, ore0: 0f, ore1: 0f, behind: 0);
+            Assert.AreEqual(1, n.Holder);
+            Assert.AreEqual(6f, n.Progress, 1e-4f, "progress is capped at the hold time");
+        }
     }
 }
