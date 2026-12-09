@@ -1,0 +1,126 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+
+namespace RTS.Tests
+{
+    /// <summary>The self-play fight log (FightLog): finding engagements, what each one's line says, and what is left out.</summary>
+    public class FightLogTests
+    {
+        static FightLog.Combatant U(int id, int side, float x, float z, float power, bool hot = false) =>
+            new FightLog.Combatant { id = id, side = side, x = x, z = z, power = power, hot = hot };
+
+        static readonly List<FightLog.Turret> NoTurrets = new List<FightLog.Turret>();
+
+        [Test]
+        public void AClashIsLoggedOnceItGoesQuiet()
+        {
+            var log = new FightLog();
+            // slot 0: three units of 100; slot 1: two of 100, all in reach of each other at (50, 50)
+            var units = new List<FightLog.Combatant>
+            {
+                U(1, 0, 48f, 50f, 100f, hot: true), U(2, 0, 47f, 51f, 100f), U(3, 0, 46f, 49f, 100f),
+                U(4, 1, 52f, 50f, 100f, hot: true), U(5, 1, 53f, 50f, 100f),
+                U(6, 1, 90f, 90f, 100f),   // far away: not in the fight
+            };
+            Assert.IsEmpty(log.Sample(10f, units, NoTurrets));
+            // slot 1's two die, slot 0's first unit is hurt to half
+            units = new List<FightLog.Combatant> { U(1, 0, 49f, 50f, 50f, hot: true), U(2, 0, 47f, 51f, 100f), U(3, 0, 46f, 49f, 100f), U(6, 1, 90f, 90f, 100f) };
+            Assert.IsEmpty(log.Sample(11f, units, NoTurrets));
+            units[0] = U(1, 0, 49f, 50f, 50f);
+            Assert.IsEmpty(log.Sample(16f, units, NoTurrets), "quiet for 5 s: still open");
+            var done = log.Sample(17f, units, NoTurrets);
+            Assert.AreEqual(1, done.Count);
+            var f = done[0];
+            Assert.AreEqual(300f, f.committed[0], 1e-3f);
+            Assert.AreEqual(200f, f.committed[1], 1e-3f);
+            Assert.AreEqual(300f, f.first[0], 1e-3f, "all three were in reach at first contact");
+            Assert.AreEqual(250f / 300f, f.ShareLeft(0), 1e-3f);
+            Assert.AreEqual(0f, f.ShareLeft(1), 1e-3f);
+            Assert.AreEqual(0, f.lost[0]);
+            Assert.AreEqual(2, f.lost[1]);
+            Assert.AreEqual(3, f.units[0]);
+            Assert.AreEqual(2, f.units[1]);
+            Assert.AreEqual(0, f.Winner);
+            Assert.AreEqual(10f, f.start, 1e-3f);
+            Assert.AreEqual(11f, f.end, 1e-3f, "ends at the last moment anyone was hurt");
+            var line = f.Line(1003);
+            StringAssert.StartsWith("seed=1003 t=10 dur=1 p0=300 p1=200 ", line);
+            StringAssert.Contains("winner=p0", line);
+            StringAssert.DoesNotContain("unfinished", line);
+        }
+
+        [Test]
+        public void NoHurtUnitsNoFight()
+        {
+            var log = new FightLog();
+            var units = new List<FightLog.Combatant> { U(1, 0, 50f, 50f, 100f), U(2, 1, 51f, 50f, 100f) };
+            for (float t = 0f; t < 30f; t += 1f) Assert.IsEmpty(log.Sample(t, units, NoTurrets));
+            Assert.IsEmpty(log.Flush(30f, units));
+        }
+
+        [Test]
+        public void AOneSidedHitIsNotAFight()
+        {
+            var log = new FightLog();
+            // a unit hurt by a turret or a faction power with no enemy unit near: nothing to compare
+            var units = new List<FightLog.Combatant> { U(1, 0, 50f, 50f, 80f, hot: true), U(2, 1, 100f, 100f, 100f) };
+            Assert.IsEmpty(log.Sample(0f, units, NoTurrets));
+            units[0] = U(1, 0, 50f, 50f, 80f);
+            Assert.IsEmpty(log.Sample(10f, units, NoTurrets));
+        }
+
+        [Test]
+        public void TwoFightsFarApartAreLoggedApart()
+        {
+            var log = new FightLog();
+            var units = new List<FightLog.Combatant>
+            {
+                U(1, 0, 20f, 20f, 100f, hot: true), U(2, 1, 22f, 20f, 100f, hot: true),
+                U(3, 0, 80f, 80f, 100f, hot: true), U(4, 1, 82f, 80f, 60f, hot: true),
+            };
+            log.Sample(0f, units, NoTurrets);
+            units = new List<FightLog.Combatant> { U(1, 0, 20f, 20f, 100f), U(2, 1, 22f, 20f, 100f), U(3, 0, 80f, 80f, 100f), U(4, 1, 82f, 80f, 60f) };
+            var done = log.Sample(6f, units, NoTurrets);
+            Assert.AreEqual(2, done.Count);
+            Assert.AreEqual(100f, done[0].committed[1] + done[1].committed[1] - 60f, 1e-3f);
+        }
+
+        [Test]
+        public void AUnitIsInOneFightAtATime()
+        {
+            var log = new FightLog();
+            // two fights 15 apart: further than JoinRadius from each other's centre, but a unit between them is in reach of both
+            var units = new List<FightLog.Combatant>
+            {
+                U(1, 0, 40f, 50f, 100f, hot: true), U(2, 1, 41f, 50f, 100f, hot: true),
+                U(3, 0, 55f, 50f, 100f, hot: true), U(4, 1, 56f, 50f, 100f, hot: true),
+                U(5, 0, 48f, 50f, 100f),
+            };
+            log.Sample(0f, units, NoTurrets);
+            var done = log.Flush(1f, units);
+            Assert.AreEqual(2, done.Count);
+            Assert.AreEqual(300f, done[0].committed[0] + done[1].committed[0], 1e-3f, "the unit between counts once");
+        }
+
+        [Test]
+        public void TurretsInReachAreCountedAndFlushMarksUnfinished()
+        {
+            var log = new FightLog();
+            var units = new List<FightLog.Combatant> { U(1, 0, 50f, 50f, 100f, hot: true), U(2, 1, 52f, 50f, 100f, hot: true) };
+            var turrets = new List<FightLog.Turret>
+            {
+                new FightLog.Turret { side = 1, x = 55f, z = 50f }, new FightLog.Turret { side = 1, x = 54f, z = 52f },
+                new FightLog.Turret { side = 0, x = 90f, z = 90f },
+            };
+            log.Sample(0f, units, turrets);
+            var done = log.Flush(2f, units);
+            Assert.AreEqual(1, done.Count);
+            Assert.AreEqual(0, done[0].turrets[0]);
+            Assert.AreEqual(2, done[0].turrets[1]);
+            Assert.IsTrue(done[0].unfinished);
+            Assert.AreEqual(-1, done[0].Winner, "both kept everything: even");
+            StringAssert.Contains("winner=even", done[0].Line(1));
+            StringAssert.Contains("unfinished=1", done[0].Line(1));
+        }
+    }
+}

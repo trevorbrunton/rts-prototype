@@ -54,6 +54,8 @@ namespace RTS
     ///     -rts-rival0 ID, -rts-rival1 ID  a rival commander for that slot (Rivals: unsung, dane, rhee; classic: none)
     ///     -rts-brain                    record both AIs' decisions (BrainLog) and log an "RTS aitest brain:" line per match;
     ///                                   changes no decision, so results match a run without it
+    ///     -rts-fights                   log an "RTS aitest fight:" line per engagement (FightLog), for fitting FightPredictor;
+    ///                                   changes no decision
     ///     -rts-feel                     both sides play their difficulty's feel (DifficultyFeel: reaction delay, mistakes,
     ///                                   adaptation delay, later scout); off by default
     ///     -rts-tuning FILE              balance and AI overrides for this run (TuningOverrides); a bad key stops the run
@@ -279,6 +281,7 @@ namespace RTS
             public RivalDef rival0, rival1;   // rival commanders (null: the classic AI)
             public bool feel;                 // apply DifficultyFeel to both sides (ML phase 4)
             public bool brain;                // record both AIs' decisions (H1 brain log) and log an "RTS aitest brain:" line
+            public bool fights;               // log an "RTS aitest fight:" line per engagement (FightLog)
             public List<TuningOverrides.Override> tuning;
         }
 
@@ -313,6 +316,7 @@ namespace RTS
                 m.rival1 = Rivals.ById(Arg("-rts-rival1"));
                 m.feel = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-feel") >= 0;
                 m.brain = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-brain") >= 0;
+                m.fights = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-rts-fights") >= 0;
                 if (Arg("-rts-tuning") != null)
                 {
                     m.tuning = TuningOverrides.Parse(System.IO.File.ReadAllText(Arg("-rts-tuning")));
@@ -423,11 +427,15 @@ namespace RTS
             string at5 = "", at10 = "";
             int peak0 = 0, peak1 = 0;   // most combat units each side had alive or queued (the phone army cap)
             var fun = new FunMeter();   // who led over time, for the fun proxies in the report
+            var fights = m.fights ? new FightLog() : null;   // each engagement, for fitting the fight predictor
             while (gm.state == GameState.Playing && w.elapsed < m.timeLimit)
             {
                 peak0 = Mathf.Max(peak0, w.local.armyCount); peak1 = Mathf.Max(peak1, gm.enemy.armyCount);
                 fun.NoteLosses(w.elapsed, w.local.unitsLost + gm.enemy.unitsLost);
                 if (fun.Due(w.elapsed)) fun.Sample(w.elapsed, Score(w, w.local), Score(w, gm.enemy), ArmyPower(w, w.local), ArmyPower(w, gm.enemy));
+                if (fights != null && fights.Due(w.elapsed))
+                    foreach (var f in fights.Sample(w.elapsed, FightUnits(w, w.local, gm.enemy), FightTurrets(w, w.local, gm.enemy)))
+                        Debug.Log("RTS aitest fight: " + f.Line(m.seed));
                 if (at5.Length == 0 && w.elapsed >= 300f) at5 = " | at5 p0 " + Snap(w, w.local) + " p1 " + Snap(w, gm.enemy);
                 if (at10.Length == 0 && w.elapsed >= 600f) at10 = " | at10 p0 " + Snap(w, w.local) + " p1 " + Snap(w, gm.enemy);
                 while (nextEvent < v.events.Count && w.elapsed >= v.events[nextEvent].time) MatchEvents.Fire(w, v.events[nextEvent++], w.local, gm.enemy);
@@ -452,6 +460,8 @@ namespace RTS
                       " exceptions=" + exceptions + " | p0 " + Side(w, gm.localAI, m.p0) + " | p1 " + Side(w, gm.ai, m.p1) + at5 + at10 +
                       (m.perturb != PerturbKind.None || m.events != null || m.personality0.HasValue || m.personality1.HasValue ? " | var " + v.Describe() : ""));
             Debug.Log("RTS aitest fun: seed=" + m.seed + " " + fun.Summarise(winner, w.elapsed));
+            if (fights != null)
+                foreach (var f in fights.Flush(w.elapsed, FightUnits(w, w.local, gm.enemy))) Debug.Log("RTS aitest fight: " + f.Line(m.seed));
             if (gm.surge != null) Debug.Log("RTS aitest surge: seed=" + m.seed + " " + gm.surge.node.Summary());
             if (m.brain) Debug.Log("RTS aitest brain: seed=" + m.seed + " p0 " + gm.localAI.brain.Summary() + " | p1 " + gm.ai.brain.Summary());
             Debug.Log("RTS aitest army: seed=" + m.seed + " size=" + gm.armySize.ToString().ToLowerInvariant() + " cap=" + w.local.armyCap + " peak0=" + peak0 + " peak1=" + peak1);
@@ -503,6 +513,33 @@ namespace RTS
         }
 
         /// <summary>Fighting power on the field: every living combat unit (ArmyTally power), no workers or structures.</summary>
+        /// <summary>Every living fighting unit of both slots, for FightLog (hurt in the last FightLog.HotFor seconds: hot).</summary>
+        static List<FightLog.Combatant> FightUnits(World w, Player p0, Player p1)
+        {
+            var list = new List<FightLog.Combatant>();
+            foreach (var u in w.units)
+            {
+                if (u == null || !u.alive || u.IsWorker) continue;
+                int side = u.owner == p0 ? 0 : u.owner == p1 ? 1 : -1;
+                if (side < 0) continue;
+                list.Add(new FightLog.Combatant { id = u.uid, side = side, x = u.Pos.x, z = u.Pos.z, power = CombatMath.Power(u.def, u.hp),
+                                                  hot = w.elapsed - u.lastDamagedTime < FightLog.HotFor });
+            }
+            return list;
+        }
+
+        static List<FightLog.Turret> FightTurrets(World w, Player p0, Player p1)
+        {
+            var list = new List<FightLog.Turret>();
+            foreach (var b in w.buildings)
+            {
+                if (b == null || !b.alive || !b.complete || !b.def.IsTurret) continue;
+                int side = b.owner == p0 ? 0 : b.owner == p1 ? 1 : -1;
+                if (side >= 0) list.Add(new FightLog.Turret { side = side, x = b.Pos.x, z = b.Pos.z });
+            }
+            return list;
+        }
+
         static float ArmyPower(World w, Player p)
         {
             var t = new ArmyTally();

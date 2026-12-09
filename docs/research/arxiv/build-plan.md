@@ -74,6 +74,10 @@ After round 5 lands: `tools/tune.sh boundary --dials ...` steps each dial up and
 
 ## E. Fit the fight predictor (paper 5)
 
+**Logging and the fit built, not yet run on real fights.** `FIGHTS=1 tools/selfplay.sh ROUND` (or `-rts-fights`) logs one `RTS aitest fight:` line per engagement (`SelfPlay/FightLog.cs`, which changes no decision), and `tools/fit_fights.py Logs/selfplay/ROUND` fits `FightPredictor.Steep` on half the matches and scores it against the shipped 4 on the other half, with committed power and with power at first contact, and scores the square-law share left against the linear law. Fights with a turret in reach are left out. `selfplay.sh` now also runs on Linux (Mousey). Next: a FIGHTS=1 round, then put the winning numbers in `FightPredictor.cs`.
+
+The plan as written:
+
 Self-play logs don't record single fights yet: BrainLog only shows a live `fight` overlay line when `fightPredictor` is on, and each match logs one `RTS aitest brain:` summary. So first add an `RTS aitest fight:` line per engagement (both sides' power at contact, the winner, the share of power left), behind `-rts-brain` or a new flag. Then add an offline script that collects those lines and fits the logistic slope in `FightPredictor.cs`, plus a variant where a side's damage falls as its units die. Keep whichever predicts better on held-out fights. Do it in T3, before `ai.all.fightPredictor` is considered for default.
 
 ## I. Win estimate and easing off (papers 13, 14)

@@ -21,21 +21,33 @@
 #   FEEL=1                    both sides play their difficulty's feel (DifficultyFeel.cs: reaction delay, mistakes,
 #                             adaptation delay, later first scout); default off
 #   BRAIN=1                   log each AI's decisions per match ("RTS aitest brain:", AI/BrainLog.cs); changes nothing
+#   FIGHTS=1                  log one "RTS aitest fight:" line per engagement (SelfPlay/FightLog.cs); changes nothing.
+#                             tools/fit_fights.py Logs/selfplay/<round> fits the fight predictor from them
+# Runs on macOS or Linux (Linux needs zsh, perl and Unity's Linux Build Support module; set UNITY if the editor isn't
+# in the usual Hub place).
 set -u
 ROUND=${1:?round name, e.g. round-1}; N=${2:-20}; PAR=${3:-8}
-UNITY=${UNITY:-/Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity}
+if [ "$(uname)" = Linux ]; then
+  UNITY=${UNITY:-$HOME/Unity/Hub/Editor/6000.6.11f1/Editor/Unity}
+  BUILD=(-executeMethod RTS.EditorTools.BuildTools.BuildLinux -rts-dev -buildTarget Linux64)
+  PLAYER_DIR=Builds/selfplay/Linux; PLAYER_OUT=$PLAYER_DIR/RTS.x86_64
+else
+  UNITY=${UNITY:-/Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity}
+  BUILD=(-executeMethod RTS.EditorTools.BuildTools.BuildMac)
+  PLAYER_DIR=Builds/selfplay/RTS.app; PLAYER_OUT=$PLAYER_DIR
+fi
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$ROOT/Logs/selfplay/$ROUND
 (( N % 2 == 0 )) || { echo "MATCHES_PER_PAIRING must be even so both slots play both factions equally"; exit 1; }
 rm -rf "$OUT"; mkdir -p "$OUT" "$ROOT/docs/selfplay"
 if [ "${NO_BUILD:-0}" = 1 ]; then
-  [ -d "$ROOT/Builds/selfplay/RTS.app" ] || { echo "NO_BUILD=1 but no player in Builds/selfplay"; exit 1; }
+  [ -e "$ROOT/$PLAYER_DIR" ] || { echo "NO_BUILD=1 but no player in $PLAYER_DIR"; exit 1; }
 else
-  perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -quit -logFile "$OUT/build.log" -executeMethod RTS.EditorTools.BuildTools.BuildMac -rts-out "$ROOT/Builds/selfplay/RTS.app"
+  perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -quit -logFile "$OUT/build.log" $BUILD -rts-out "$ROOT/$PLAYER_OUT"
   grep -q "RTS build: Succeeded" "$OUT/build.log" || { echo "build failed"; exit 1; }
 fi
 MIRROR=(); [ "${MIRROR_STARTS:-0}" = 1 ] && MIRROR=(-rts-mirror-starts)
-PLAYER=$(ls "$ROOT/Builds/selfplay/RTS.app/Contents/MacOS/"* | head -1)
+if [ "$(uname)" = Linux ]; then PLAYER=$ROOT/$PLAYER_OUT; else PLAYER=$(ls "$ROOT/$PLAYER_DIR/Contents/MacOS/"* | head -1); fi
 
 EXTRA=()
 [ -n "${PERTURB:-}" ] && EXTRA+=(-rts-perturb "$PERTURB")
@@ -44,6 +56,7 @@ EXTRA=()
 [ "${FEEL:-0}" = 1 ] && EXTRA+=(-rts-feel)
 [ -n "${TRACE:-}" ] && EXTRA+=(-rts-trace "$TRACE")
 [ "${BRAIN:-0}" = 1 ] && EXTRA+=(-rts-brain)
+[ "${FIGHTS:-0}" = 1 ] && EXTRA+=(-rts-fights)
 [ -n "${TUNING:-}" ] && EXTRA+=(-rts-tuning "$(cd "$(dirname "$TUNING")" && pwd)/$(basename "$TUNING")")
 FPAIRS=(${=${FACTIONS:-0:1 0:2 1:2}})
 PAIRS=(${=${DIFFS:-easy:easy normal:normal hard:hard hard:normal normal:easy hard:easy}})
