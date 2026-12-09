@@ -19,7 +19,7 @@
 # so a failed step can never be hidden by an earlier run's files.
 # Unity is looked for in the usual Hub folder for the project's editor version; set UNITY to the editor binary otherwise.
 # Linux needs the "Linux Build Support (Mono)" module. The phone, campaign-screen and stress runs open a window:
-# with no display (DISPLAY/WAYLAND_DISPLAY unset) they run under xvfb-run, so install xvfb on a headless machine.
+# with no X display (DISPLAY unset; the Linux player uses X11) they run under xvfb-run, so install xvfb on a headless machine.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$ROOT/Builds/verify
@@ -40,7 +40,7 @@ fi
 [ -n "${UNITY:-}" ] && [ -x "$UNITY" ] || { echo "Unity $VERSION not found; set UNITY to the editor binary."; exit 2; }
 # windowed player runs on a Linux machine with no display go through a virtual X server
 DISPLAY_WRAP=()
-if [ "$OS" = Linux ] && [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+if [ "$OS" = Linux ] && [ -z "${DISPLAY:-}" ]; then
   command -v xvfb-run > /dev/null || { echo "No display and no xvfb-run; install xvfb (sudo apt install xvfb) or run from a desktop session."; exit 2; }
   DISPLAY_WRAP=(xvfb-run -a -s "-screen 0 1920x1080x24")
   echo "no display: windowed runs use xvfb-run"
