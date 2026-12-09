@@ -786,9 +786,10 @@ namespace RTS.Tests
         public void ABrokenSeamSurgeIsRejectedCleanly()
         {
             var s = SkirmishWithSurge(out _);
-            s.surge.baseOre = -5f;
-            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out var error));
-            StringAssert.Contains("Seam Surge", error);
+            s.surge.baseOre = -5f; s.surge.radius = -1f;   // a dev tuning can play these, so the save must load
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual(0f, back.surge.Rules().baseOre, 1e-5f, "a negative burst pays nothing, as in play");
+            Assert.Greater(back.surge.Rules().radius, 0f);
             s = SkirmishWithSurge(out _);
             s.surge.progress = float.NaN;
             Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _), "NaN may already fail as JSON");

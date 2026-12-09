@@ -110,11 +110,12 @@ namespace RTS
             captures0 = n.captures[0], captures1 = n.captures[1], capturesBehind = n.capturesBehind, ore0 = n.ore[0], ore1 = n.ore[1],
         };
 
-        /// <summary>The rule as the match started it (switched on). Validate has already checked the numbers; a zero hold
-        /// time or radius (possible in a dev tuning) loads as 0.1; any positive value loads as saved.</summary>
+        /// <summary>The rule as the match started it (switched on). Validate has already checked the numbers; any number a dev
+        /// tuning can play loads: a negative ore burst plays as 0 (as Burst does), a zero or negative hold time or radius as
+        /// 0.1, and any positive value as saved. So a save that could be written can always be read back.</summary>
         public SeamSurgeRules Rules() => new SeamSurgeRules
         {
-            seamSurge = true, baseOre = baseOre, gapOre = gapOre, holdSeconds = holdSeconds > 0f ? holdSeconds : 0.1f, radius = radius > 0f ? radius : 0.1f, afterClash = afterClash,
+            seamSurge = true, baseOre = Mathf.Max(0f, baseOre), gapOre = Mathf.Max(0f, gapOre), holdSeconds = holdSeconds > 0f ? holdSeconds : 0.1f, radius = radius > 0f ? radius : 0.1f, afterClash = afterClash,
             earliest = earliest, fallback = fallback, respawn = respawn, contestRatio = contestRatio, contestAhead = contestAhead,
             contestMinSupply = contestMinSupply,
         };
@@ -128,7 +129,6 @@ namespace RTS
             foreach (var v in new[] { x, z, baseOre, gapOre, holdSeconds, radius, afterClash, earliest, fallback, respawn, contestRatio, contestAhead,
                                       progress, opensAt, clashAt, firstOpenAt, ore0, ore1 })
                 if (float.IsNaN(v) || float.IsInfinity(v)) return "The save's Seam Surge has a bad number.";
-            if (holdSeconds < 0f || radius < 0f || baseOre < 0f || gapOre < 0f) return "The save's Seam Surge has bad rule numbers.";
             return null;
         }
     }
