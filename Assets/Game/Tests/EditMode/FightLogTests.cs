@@ -190,10 +190,38 @@ namespace RTS.Tests
             var done = log.Sample(6f, units, NoTurrets);
             Assert.AreEqual(1, done.Count, "the first fight went quiet");
             Assert.AreEqual(20.5f, done[0].cx, 1e-3f, "its centre stayed where it was fought");
+            Assert.AreEqual(1f, done[0].ShareLeft(0), 1e-3f, "the damage it took later isn't charged to the first fight");
+            Assert.AreEqual(0, done[0].lost[0]);
             var rest = log.Flush(7f, units);
             Assert.AreEqual(1, rest.Count, "the second fight is its own");
             Assert.AreEqual(100f, rest[0].committed[0], 1e-3f);
             Assert.AreEqual(100f, rest[0].committed[1], 1e-3f);
+        }
+
+        [Test]
+        public void AMergedLaterFightIsNotFirstContact()
+        {
+            var log = new FightLog();
+            var units = new List<FightLog.Combatant> { U(1, 0, 30f, 50f, 100f, hot: true), U(2, 1, 31f, 50f, 100f, hot: true) };
+            log.Sample(0f, units, NoTurrets);
+            // a second clash starts 20 away at 2 s, then the first one moves towards it and they merge
+            units = new List<FightLog.Combatant>
+            {
+                U(1, 0, 30f, 50f, 100f, hot: true), U(2, 1, 31f, 50f, 100f, hot: true),
+                U(3, 0, 50f, 50f, 100f, hot: true), U(4, 1, 51f, 50f, 100f, hot: true),
+            };
+            log.Sample(2f, units, NoTurrets);
+            units = new List<FightLog.Combatant>
+            {
+                U(1, 0, 42f, 50f, 100f, hot: true), U(2, 1, 42f, 50f, 100f, hot: true),
+                U(3, 0, 50f, 50f, 100f, hot: true), U(4, 1, 51f, 50f, 100f, hot: true),
+            };
+            log.Sample(2.5f, units, NoTurrets);
+            var done = log.Flush(3f, units);
+            Assert.AreEqual(1, done.Count);
+            Assert.AreEqual(200f, done[0].committed[0], 1e-3f);
+            Assert.AreEqual(100f, done[0].first[0], 1e-3f, "the later clash's units weren't there at first contact");
+            Assert.AreEqual(0f, done[0].start, 1e-3f);
         }
     }
 }

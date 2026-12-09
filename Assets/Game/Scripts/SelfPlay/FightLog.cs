@@ -76,7 +76,12 @@ namespace RTS
             }
         }
 
-        sealed class Member { public int side; public float power; public bool atFirst; }
+        sealed class Member
+        {
+            public int side; public float power; public bool atFirst;
+            /// <summary>Power when it moved on to another engagement (what it kept from this one); negative while it is still here.</summary>
+            public float leftAt = -1f;
+        }
 
         sealed class Open
         {
@@ -128,7 +133,7 @@ namespace RTS
                 }
                 best.hotNow.Add(u.id);
                 best.lastHot = now;
-                current[u.id] = best;
+                MoveTo(best, u);
                 Join(best, u.id, u.side, PowerBefore(u), now);
             }
             foreach (var o in open)
@@ -146,7 +151,7 @@ namespace RTS
                 {
                     if (Sq(u.x - o.cx, u.z - o.cz) > contact2) continue;
                     if (current.TryGetValue(u.id, out var other) && other != o && other.lastHot >= now) continue;   // fighting elsewhere now
-                    current[u.id] = o;
+                    MoveTo(o, u);
                     Join(o, u.id, u.side, PowerBefore(u), now);
                 }
                 // units in reach at the sample before that died since: they fought here and were lost
@@ -154,7 +159,7 @@ namespace RTS
                 {
                     var u = kv.Value;
                     if (alive.ContainsKey(u.id) || o.members.ContainsKey(u.id) || Sq(u.x - o.cx, u.z - o.cz) > contact2) continue;
-                    if (current.TryGetValue(u.id, out var other) && other != o && other.lastHot >= now) continue;
+                    if (current.TryGetValue(u.id, out var other) && other != o) continue;   // it fell in another engagement
                     current[u.id] = o;
                     Join(o, u.id, u.side, u.power, now);
                 }
@@ -192,6 +197,15 @@ namespace RTS
             return done;
         }
 
+        /// <summary>The unit fights in <paramref name="to"/> from now on. If it was in another open engagement, that one keeps
+        /// the unit as it was at the sample before, so what happens to it next isn't charged there too.</summary>
+        void MoveTo(Open to, Combatant u)
+        {
+            if (current.TryGetValue(u.id, out var from) && from != to && from.members.TryGetValue(u.id, out var m) && m.leftAt < 0f)
+                m.leftAt = Mathf.Min(PowerBefore(u), m.power);
+            current[u.id] = to;
+        }
+
         float PowerBefore(Combatant u) => before.TryGetValue(u.id, out var b) ? Mathf.Max(b.power, u.power) : u.power;
 
         static void Join(Open o, int id, int side, float power, float now)
@@ -208,11 +222,13 @@ namespace RTS
                     Open a = open[i], b = open[j];
                     if (Sq(a.cx - b.cx, a.cz - b.cz) > join2) continue;
                     // b joins a: the older start, the later last hit, everyone in either
+                    // only the older engagement's first contact counts as first contact
                     if (b.start < a.start)
                     {
                         a.start = b.start;
                         foreach (var m in a.members.Values) m.atFirst = false;
                     }
+                    else if (b.start > a.start) foreach (var m in b.members.Values) m.atFirst = false;
                     a.lastHot = Mathf.Max(a.lastHot, b.lastHot);
                     foreach (var kv in b.members) if (!a.members.ContainsKey(kv.Key)) a.members[kv.Key] = kv.Value;
                     foreach (var id in b.hotNow) a.hotNow.Add(id);
@@ -221,6 +237,12 @@ namespace RTS
                     foreach (var kv in current) if (kv.Value == b) ids.Add(kv.Key);
                     foreach (var id in ids) current[id] = a;
                     open.RemoveAt(j);
+                    if (a.hotNow.Count > 0)
+                    {
+                        float sx = 0f, sz = 0f;
+                        foreach (var id in a.hotNow) { var u = alive[id]; sx += u.x; sz += u.z; }
+                        a.cx = sx / a.hotNow.Count; a.cz = sz / a.hotNow.Count;
+                    }
                 }
         }
 
@@ -249,7 +271,8 @@ namespace RTS
                 f.committed[m.side] += m.power;
                 f.units[m.side]++;
                 if (m.atFirst) f.first[m.side] += m.power;
-                if (alive.TryGetValue(kv.Key, out var u)) f.left[m.side] += Mathf.Min(u.power, m.power);
+                if (m.leftAt >= 0f) f.left[m.side] += m.leftAt;   // moved on to another fight alive
+                else if (alive.TryGetValue(kv.Key, out var u)) f.left[m.side] += Mathf.Min(u.power, m.power);
                 else f.lost[m.side]++;
             }
             for (int s = 0; s < 2; s++) f.turrets[s] = o.turrets[s];

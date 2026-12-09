@@ -169,7 +169,8 @@ def report(fights, out=print):
     both = [f for f in good if f["first"][0] > 0 and f["first"][1] > 0]
     train = [f for f in both if not held_out(f)]
     test = [f for f in both if held_out(f)]
-    out("With power at first contact on both sides: %d. Fitting half: %d. Held-out half: %d." % (len(both), len(train), len(test)))
+    out("With power at first contact on both sides: %d (%d left out for having none on a side). Fitting half: %d. Held-out half: %d."
+        % (len(both), len(good) - len(both), len(train), len(test)))
     if len(train) < 10 or not test:
         out("Too few fights in one half to fit.")
         return None
@@ -218,7 +219,7 @@ def selftest():
             fights.append({"seed": m, "t": 100.0, "p": (a, b), "first": (a, b), "left": left, "turrets": (0, 0), "lost": (1, 1),
                            "winner": "p0" if win0 else "p1", "unfinished": False, "match": "selftest#%d" % m})
     # filtered out: unfinished, turrets, even, no power
-    fights.append(dict(fights[0], unfinished=True, left=(0.5, 0.4)))     # still going, nobody wiped out
+    fights.append(dict(fights[0], unfinished=True, left=(0.7, 0.3)))     # still going, nobody wiped out
     fights.append(dict(fights[0], turrets=(1, 0)))
     fights.append(dict(fights[0], left=(0.5, 0.45)))                     # no clear winner
     fights.append(dict(fights[0], lost=(0, 0)))                          # nobody died
