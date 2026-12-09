@@ -246,5 +246,51 @@ namespace RTS.Tests
             Assert.AreEqual(0, second.lost[0], "it left the second fight alive");
             Assert.AreEqual(1f, second.ShareLeft(0), 1e-3f);
         }
+
+        [Test]
+        public void AOneSidedWipeBetweenSamplesIsStillAFight()
+        {
+            var log = new FightLog();
+            var units = new List<FightLog.Combatant> { U(1, 0, 50f, 50f, 100f), U(2, 1, 52f, 50f, 100f), U(3, 1, 90f, 90f, 100f) };
+            log.Sample(0f, units, NoTurrets);
+            // unit 2 is killed before anyone is seen hurt; unit 3 vanishes too, but with no enemy near it
+            units = new List<FightLog.Combatant> { U(1, 0, 50f, 50f, 100f) };
+            log.Sample(0.5f, units, NoTurrets);
+            var done = log.Flush(1f, units);
+            Assert.AreEqual(1, done.Count, "only the death beside an enemy is a fight");
+            Assert.AreEqual(100f, done[0].committed[0], 1e-3f);
+            Assert.AreEqual(100f, done[0].committed[1], 1e-3f);
+            Assert.AreEqual(1, done[0].lost[1]);
+            Assert.AreEqual(0, done[0].Winner);
+        }
+
+        [Test]
+        public void AUnitThatLeftThenDiedIsLostWhenItsFightsMerge()
+        {
+            var log = new FightLog();
+            var units = new List<FightLog.Combatant>
+            {
+                U(1, 0, 30f, 50f, 100f, hot: true), U(2, 1, 31f, 50f, 100f, hot: true),
+                U(3, 0, 50f, 50f, 100f, hot: true), U(4, 1, 51f, 50f, 100f, hot: true),
+            };
+            log.Sample(0f, units, NoTurrets);
+            // unit 1 moves over to the second fight
+            units = new List<FightLog.Combatant>
+            {
+                U(1, 0, 47f, 50f, 100f, hot: true), U(2, 1, 31f, 50f, 100f, hot: true),
+                U(3, 0, 50f, 50f, 100f, hot: true), U(4, 1, 51f, 50f, 100f, hot: true),
+            };
+            log.Sample(0.5f, units, NoTurrets);
+            // it dies there, and the two fights close in and merge
+            units = new List<FightLog.Combatant>
+            {
+                U(2, 1, 40f, 50f, 100f, hot: true), U(3, 0, 50f, 50f, 100f, hot: true), U(4, 1, 51f, 50f, 100f, hot: true),
+            };
+            log.Sample(1f, units, NoTurrets);
+            var done = log.Flush(1.5f, units);
+            Assert.AreEqual(1, done.Count);
+            Assert.AreEqual(1, done[0].lost[0], "it died, so it is lost, not kept as it was when it left");
+            Assert.AreEqual(200f, done[0].committed[0], 1e-3f);
+        }
     }
 }

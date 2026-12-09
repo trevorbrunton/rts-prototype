@@ -136,6 +136,22 @@ namespace RTS
                 MoveTo(best, u);
                 Join(best, u.id, u.side, PowerBefore(u), now);
             }
+            // a unit killed since the sample before, in no engagement yet, with an enemy unit in reach of where it stood:
+            // a fight too quick for anyone to be seen hurt (a one-sided wipe). It keeps a nearby engagement going or starts
+            // one there, and the loop below adds it as lost.
+            foreach (var kv in before)
+            {
+                var d = kv.Value;
+                if (alive.ContainsKey(d.id) || current.ContainsKey(d.id) || !EnemyNear(units, d, contact2)) continue;
+                Open at = null; float bestD = join2;
+                foreach (var o in open)
+                {
+                    float dist = Sq(d.x - o.cx, d.z - o.cz);
+                    if (dist <= bestD) { bestD = dist; at = o; }
+                }
+                if (at == null) { at = new Open { start = now, cx = d.x, cz = d.z }; open.Add(at); }
+                at.lastHot = now;
+            }
             foreach (var o in open)
             {
                 if (o.hotNow.Count == 0) continue;
@@ -231,7 +247,11 @@ namespace RTS
                     }
                     else if (b.start > a.start) foreach (var m in b.members.Values) m.atFirst = false;
                     a.lastHot = Mathf.Max(a.lastHot, b.lastHot);
-                    foreach (var kv in b.members) if (!a.members.ContainsKey(kv.Key)) a.members[kv.Key] = kv.Value;
+                    foreach (var kv in b.members)
+                    {
+                        if (!a.members.TryGetValue(kv.Key, out var mine)) a.members[kv.Key] = kv.Value;
+                        else if (kv.Value.leftAt < 0f) mine.leftAt = -1f;   // it left a for b and was still in b: its fate counts here
+                    }
                     foreach (var id in b.hotNow) a.hotNow.Add(id);
                     for (int s = 0; s < 2; s++) a.turrets[s] = Mathf.Max(a.turrets[s], b.turrets[s]);
                     var ids = new List<int>();
@@ -279,6 +299,12 @@ namespace RTS
             for (int s = 0; s < 2; s++) f.turrets[s] = o.turrets[s];
             // a real fight: both sides put something in
             return f.committed[0] > 0f && f.committed[1] > 0f ? f : null;
+        }
+
+        static bool EnemyNear(IReadOnlyList<Combatant> units, Combatant d, float reach2)
+        {
+            foreach (var u in units) if (u.side != d.side && Sq(u.x - d.x, u.z - d.z) <= reach2) return true;
+            return false;
         }
 
         static float Sq(float dx, float dz) => dx * dx + dz * dz;
