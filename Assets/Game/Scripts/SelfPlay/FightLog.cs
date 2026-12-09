@@ -81,6 +81,8 @@ namespace RTS
             public int side; public float power; public bool atFirst;
             /// <summary>Power when it moved on to another engagement (what it kept from this one); negative while it is still here.</summary>
             public float leftAt = -1f;
+            /// <summary>When it moved on, in the order of all departures (a merge keeps the later of two).</summary>
+            public int leftOrder = -1;
         }
 
         sealed class Open
@@ -218,10 +220,15 @@ namespace RTS
         void MoveTo(Open to, Combatant u)
         {
             if (current.TryGetValue(u.id, out var from) && from != to && from.members.TryGetValue(u.id, out var m) && m.leftAt < 0f)
+            {
                 m.leftAt = Mathf.Min(PowerBefore(u), m.power);
+                m.leftOrder = ++departures;
+            }
             if (to.members.TryGetValue(u.id, out var back)) back.leftAt = -1f;   // back where it was: its fate counts here again
             current[u.id] = to;
         }
+
+        int departures;
 
         float PowerBefore(Combatant u) => before.TryGetValue(u.id, out var b) ? Mathf.Max(b.power, u.power) : u.power;
 
@@ -250,7 +257,17 @@ namespace RTS
                     foreach (var kv in b.members)
                     {
                         if (!a.members.TryGetValue(kv.Key, out var mine)) a.members[kv.Key] = kv.Value;
-                        else if (kv.Value.leftAt < 0f) mine.leftAt = -1f;   // it left a for b and was still in b: its fate counts here
+                        else
+                        {
+                            var theirs = kv.Value;
+                            if (theirs.leftAt < 0f) mine.leftAt = -1f;   // it left a for b and was still in b: its fate counts here
+                            else if (mine.leftAt >= 0f && theirs.leftOrder > mine.leftOrder)
+                            {
+                                mine.leftAt = theirs.leftAt;   // it left both: what it kept is what it had when it left the later one
+                                mine.leftOrder = theirs.leftOrder;
+                            }
+                            mine.atFirst |= theirs.atFirst;   // b's flags are already cleared unless it started at the merged start
+                        }
                     }
                     foreach (var id in b.hotNow) a.hotNow.Add(id);
                     for (int s = 0; s < 2; s++) a.turrets[s] = Mathf.Max(a.turrets[s], b.turrets[s]);

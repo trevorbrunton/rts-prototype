@@ -292,5 +292,60 @@ namespace RTS.Tests
             Assert.AreEqual(1, done[0].lost[0], "it died, so it is lost, not kept as it was when it left");
             Assert.AreEqual(200f, done[0].committed[0], 1e-3f);
         }
+
+        [Test]
+        public void AUnitThatLeftTwoMergedFightsKeepsWhatItHadWhenItLeftTheLaterOne()
+        {
+            var log = new FightLog();
+            // three clashes far apart: A at x=10, B at x=40, C at x=70
+            var units = new List<FightLog.Combatant>
+            {
+                U(1, 0, 10f, 50f, 100f, hot: true), U(2, 1, 11f, 50f, 100f, hot: true), U(5, 0, 9f, 50f, 100f, hot: true),
+                U(3, 0, 40f, 50f, 100f, hot: true), U(4, 1, 41f, 50f, 100f, hot: true),
+                U(6, 1, 70f, 50f, 100f, hot: true), U(7, 0, 71f, 50f, 100f, hot: true),
+            };
+            log.Sample(0f, units, NoTurrets);
+            // unit 1 leaves A for B whole, is hurt to 60 in B, then leaves B for C
+            units[0] = U(1, 0, 39f, 50f, 100f, hot: true);
+            log.Sample(0.5f, units, NoTurrets);
+            units[0] = U(1, 0, 39f, 50f, 60f, hot: true);
+            log.Sample(1f, units, NoTurrets);
+            units[0] = U(1, 0, 69f, 50f, 60f, hot: true);
+            units[1] = U(2, 1, 21f, 50f, 100f, hot: true); units[2] = U(5, 0, 20f, 50f, 100f, hot: true);
+            log.Sample(1.5f, units, NoTurrets);
+            // A walks over to B and they merge, with unit 1 still away in C
+            units[1] = U(2, 1, 31f, 50f, 100f, hot: true); units[2] = U(5, 0, 30f, 50f, 100f, hot: true);
+            log.Sample(2f, units, NoTurrets);
+            var done = log.Flush(2.5f, units);
+            Assert.AreEqual(2, done.Count);
+            var ab = done[0].cx < 55f ? done[0] : done[1];
+            Assert.AreEqual(300f, ab.committed[0], 1e-3f);
+            Assert.AreEqual(260f / 300f, ab.ShareLeft(0), 1e-3f, "it kept 60 when it left B, the later of its two departures");
+            Assert.AreEqual(0, ab.lost[0]);
+        }
+
+        [Test]
+        public void FirstContactSurvivesAMergeOfFightsThatStartedTogether()
+        {
+            var log = new FightLog();
+            // A at x=10 and B at x=40 start at the same moment
+            var units = new List<FightLog.Combatant>
+            {
+                U(1, 0, 10f, 50f, 100f, hot: true), U(2, 1, 11f, 50f, 100f, hot: true),
+                U(3, 0, 40f, 50f, 100f, hot: true), U(4, 1, 41f, 50f, 100f, hot: true),
+            };
+            log.Sample(0f, units, NoTurrets);
+            // unit 3 was at first contact in B, then moves to A (where it is a late arrival)
+            units[2] = U(3, 0, 12f, 50f, 100f, hot: true);
+            log.Sample(0.5f, units, NoTurrets);
+            units[0] = U(1, 0, 20f, 50f, 100f, hot: true); units[1] = U(2, 1, 21f, 50f, 100f, hot: true); units[2] = U(3, 0, 20f, 50f, 100f, hot: true);
+            log.Sample(1f, units, NoTurrets);
+            units[0] = U(1, 0, 30f, 50f, 100f, hot: true); units[1] = U(2, 1, 31f, 50f, 100f, hot: true); units[2] = U(3, 0, 30f, 50f, 100f, hot: true);
+            log.Sample(1.5f, units, NoTurrets);
+            var done = log.Flush(2f, units);
+            Assert.AreEqual(1, done.Count, "A and B merged");
+            Assert.AreEqual(0f, done[0].start, 1e-3f);
+            Assert.AreEqual(200f, done[0].first[0], 1e-3f, "unit 3 was there at the merged fight's first contact, in B");
+        }
     }
 }
