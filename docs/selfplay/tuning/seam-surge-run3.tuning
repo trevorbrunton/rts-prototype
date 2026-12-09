@@ -1,0 +1,6 @@
+# Seam Surge run 3 (arXiv build plan item C): less for any capture, more for the side behind.
+# Run 2 (75 / 250) left the holder winning 88% of easy mirrors; the guard is about 65%.
+# Use:  TUNING=docs/selfplay/tuning/seam-surge-run3.tuning PERTURB=eval tools/selfplay.sh surge-on3
+objective.seamSurge = 1
+objective.baseOre = 40
+objective.gapOre = 350
