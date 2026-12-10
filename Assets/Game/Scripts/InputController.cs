@@ -665,7 +665,7 @@ namespace RTS
             }
             GM.CancelHeldFor(units);   // whatever this right-click becomes, it replaces a held ability
 
-            if (e != null && e.owner != W.local && W.CanSee(W.local, e))
+            if (e != null && W.local != null && W.local.IsEnemy(e.owner) && W.CanSee(W.local, e))   // a click on an ally is a move
             {
                 foreach (var u in units) u.Attack(e);
                 Effect.Marker(e.Pos, new Color(1f, 0.3f, 0.25f));
@@ -677,6 +677,13 @@ namespace RTS
                 foreach (var u in units) { if (u.IsWorker) u.Gather(node); else others.Add(u); }
                 if (others.Count > 0) { var pts = FormationPoints(node.Pos, others.Count); for (int i = 0; i < others.Count; i++) { others[i].followsCommander = false; others[i].MoveTo(pts[i]); } }
                 Effect.Marker(node.Pos, new Color(0.4f, 0.9f, 1f));
+                return;
+            }
+            // an ally's linked Gate Anchors carry our units too (chapter 4, Borrowed Hulls)
+            if (e is Building lent && lent.owner != W.local && W.local != null && W.local.IsAlly(lent.owner) && lent.IsGate && lent.GatePartner != null)
+            {
+                foreach (var u in units) { u.followsCommander = false; u.Transit(lent); }
+                Effect.Marker(lent.Center, new Color(0.4f, 0.9f, 1f));
                 return;
             }
             if (e is Building own && own.owner == W.local)

@@ -30,7 +30,7 @@ namespace RTS
             var to = GatePartner;
             if (!IsGate) reason = "Not a Gate Anchor";
             else if (u == null || !u.alive) reason = "No unit";
-            else if (u.owner != owner) reason = "Not your anchor";
+            else if (u.owner == null || !u.owner.IsAlly(owner)) reason = "Not your anchor";   // an ally's anchors take your units too
             else if (!Working) reason = "Still under construction";
             else if (to == null) reason = "Needs a second finished " + def.name;
             else if (u.InGate || u.Phased) reason = "Busy";
@@ -38,7 +38,7 @@ namespace RTS
             if (reason != null) return false;
             gateCooldown = GateRules.Cooldown(u.def);
             u.EnterGate(this, to, GateTuning.TransitDelay);
-            if (owner == World.I.local) Audio.Play(Sfx.Mine, Center);
+            if (owner == World.I.local || u.owner == World.I.local) Audio.Play(Sfx.Mine, Center);
             return true;
         }
 

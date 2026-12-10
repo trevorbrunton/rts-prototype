@@ -13,6 +13,8 @@ namespace RTS
         float nextAbilityCheck;
         // a stomp this check, so two Rambarges side by side don't stun the same crowd twice
         Vector3 lastStomp; bool stompedThisCheck;
+        /// <summary>Support casts made this check (kind, where), so two casters side by side don't both fire.</summary>
+        readonly System.Collections.Generic.List<(AbilityKind kind, Vector3 at)> boostedAt = new System.Collections.Generic.List<(AbilityKind, Vector3)>();
 
         void UseAbilities()
         {
@@ -27,6 +29,7 @@ namespace RTS
                 return;
             }
             stompedThisCheck = false;
+            boostedAt.Clear();
             foreach (var u in army)
             {
                 var a = u.Ability;
@@ -42,7 +45,7 @@ namespace RTS
                     case AbilityKind.Overclock:
                     {
                         var t = u.target;
-                        bool inRange = t != null && t.alive && t.owner != me && t.EdgeDistance(u.Pos) - u.radius <= u.Range + 0.5f;
+                        bool inRange = t != null && t.alive && me.IsEnemy(t.owner) && t.EdgeDistance(u.Pos) - u.radius <= u.Range + 0.5f;
                         if (AbilityAI.ShouldOverclock(u.hp, u.maxHp, a.hpCost, inRange) && Roll()) Used(u.TryUseAbility(out _), a);
                         break;
                     }
@@ -63,6 +66,25 @@ namespace RTS
                         int n = 0;
                         foreach (var e in seenUnits) if (e.alive && Unit.Dist2D(e.Pos, u.Pos) - e.radius <= a.radius) n++;
                         if (AbilityAI.ShouldStomp(n, 3) && Roll() && Used(u.TryUseAbility(out _), a)) { stompedThisCheck = true; lastStomp = u.Pos; }
+                        break;
+                    }
+                    case AbilityKind.Overhaul:
+                    case AbilityKind.Rally:
+                    case AbilityKind.Swell:
+                    {
+                        // one support cast per spot per check: a second Overhaul or Swell on the same units adds nothing
+                        bool covered = false;
+                        foreach (var (kind, at) in boostedAt) if (kind == a.kind && Unit.Dist2D(at, u.Pos) < a.radius) { covered = true; break; }
+                        if (covered) break;
+                        int hurt = 0, near = 0, foes = 0;
+                        foreach (var o in army)
+                        {
+                            if (!o.alive || o == u || Unit.Dist2D(o.Pos, u.Pos) - o.radius > a.radius) continue;
+                            near++;
+                            if (o.hp < o.maxHp * 0.7f) hurt++;
+                        }
+                        foreach (var e in seenUnits) if (e.alive && !e.IsWorker && Unit.Dist2D(e.Pos, u.Pos) <= 10f) foes++;
+                        if (AbilityAI.ShouldBoost(a.kind, near, hurt, foes, fleeing) && Roll() && Used(u.TryUseAbility(out _), a)) boostedAt.Add((a.kind, u.Pos));
                         break;
                     }
                 }
@@ -128,7 +150,7 @@ namespace RTS
         {
             Unit prey = null; float best = float.MaxValue;
             bool raider = raiderSet.Contains(u);
-            if (u.target is Unit tu && tu.alive && tu.owner != me) { prey = tu; best = tu.EdgeDistance(u.Pos) - u.radius; }
+            if (u.target is Unit tu && tu.alive && me.IsEnemy(tu.owner)) { prey = tu; best = tu.EdgeDistance(u.Pos) - u.radius; }
             else
                 foreach (var e in seenUnits)
                 {

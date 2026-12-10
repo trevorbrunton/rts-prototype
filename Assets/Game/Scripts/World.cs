@@ -18,6 +18,8 @@ namespace RTS
         public readonly List<ResourceNode> resources = new List<ResourceNode>();
         /// <summary>Main-base footprint cell (4x4) of every base and expansion on the map, for computer players.</summary>
         public readonly List<Vector2Int> expansionSites = new List<Vector2Int>();
+        /// <summary>Sites the computer players leave alone (a mission's moor ground or contested middle). Empty in a skirmish.</summary>
+        public readonly List<Vector2Int> aiSkipsSites = new List<Vector2Int>();
         public readonly List<Entity> selection = new List<Entity>();
         public FogOfWar fog;
         public float elapsed;
@@ -202,11 +204,11 @@ namespace RTS
 
         public void NotifyAttacked(Entity victim, Entity source)
         {
-            if (source == null || victim.owner == null) return;
-            // nearby idle soldiers help out
+            if (source == null || victim.owner == null || !victim.owner.IsEnemy(source.owner)) return;
+            // nearby idle soldiers help out, an ally's too
             foreach (var u in units)
             {
-                if (u.owner != victim.owner || u == victim || u.IsWorker || u.order != OrderType.Idle) continue;
+                if (!victim.owner.IsAlly(u.owner) || u == victim || u.IsWorker || u.order != OrderType.Idle) continue;
                 if (Unit.Dist2D(u.Pos, victim.Pos) < 8f) u.Attack(source);
             }
             if (victim.owner == local && Time.time - lastAttackAlert > 10f && GameManager.I != null && GameManager.I.state == GameState.Playing)
@@ -233,6 +235,13 @@ namespace RTS
             return n;
         }
 
+        /// <summary>Whether any player hostile to p still has a structure (a skirmish is won when none does).</summary>
+        public bool AnyEnemyBuilding(Player p)
+        {
+            foreach (var b in buildings) if (b.alive && p.IsEnemy(b.owner)) return true;
+            return false;
+        }
+
         public bool HasAnyBuilding(Player p)
         {
             foreach (var b in buildings) if (b.owner == p) return true;
@@ -257,7 +266,7 @@ namespace RTS
         /// </summary>
         public bool CanSee(Player viewer, Entity e)
         {
-            if (e.owner == viewer) return true;
+            if (e.owner == viewer || viewer != null && viewer.IsAlly(e.owner)) return true;   // allies share sight (chapter 4)
             if (!e.Targetable) return false;
             if (viewer == local && viewer.isHuman) return e.visibleToLocal;
             var v = VisionOf(viewer);
@@ -271,13 +280,20 @@ namespace RTS
         void RefreshVision()
         {
             foreach (var v in visions) v.Clear();
-            foreach (var u in units) if (u.alive && u.owner != null) visions[u.owner.id].Reveal(u.Pos, u.vision);
-            foreach (var b in buildings) if (b.alive && b.owner != null) visions[b.owner.id].Reveal(b.Center, b.vision + b.radius * 0.5f);
+            foreach (var u in units) if (u.alive && u.owner != null) RevealFor(u.owner, u.Pos, u.vision);
+            foreach (var b in buildings) if (b.alive && b.owner != null) RevealFor(b.owner, b.Center, b.vision + b.radius * 0.5f);
+        }
+
+        /// <summary>What a player's units and structures see, every player on its team sees too.</summary>
+        void RevealFor(Player owner, Vector3 at, float radius)
+        {
+            visions[owner.id].Reveal(at, radius);
+            foreach (var p in players) if (p != owner && p.team == owner.team && p.id < visions.Count) visions[p.id].Reveal(at, radius);
         }
 
         public bool IsValidTarget(Entity attacker, Entity t)
         {
-            return t != null && t.alive && t.Targetable && t.owner != attacker.owner && CanSee(attacker.owner, t);
+            return t != null && t.alive && t.Targetable && attacker.owner != null && attacker.owner.IsEnemy(t.owner) && CanSee(attacker.owner, t);
         }
 
         /// <summary>Whether any of this player's structures stands within radius of a point (the Compact's Mandate).</summary>
@@ -310,7 +326,7 @@ namespace RTS
             Vector3 p = from.Pos;
             foreach (var u in units)
             {
-                if (u.owner == from.owner || !u.alive || !u.Targetable || !CanSee(from.owner, u)) continue;
+                if (from.owner == null || !from.owner.IsEnemy(u.owner) || !u.alive || !u.Targetable || !CanSee(from.owner, u)) continue;
                 float d = Unit.Dist2D(p, u.Pos) - u.radius;
                 if (d > range) continue;
                 float score = d - (u.IsWorker ? 0f : 4f);
@@ -318,7 +334,7 @@ namespace RTS
             }
             foreach (var b in buildings)
             {
-                if (b.owner == from.owner || !b.alive || !CanSee(from.owner, b)) continue;
+                if (from.owner == null || !from.owner.IsEnemy(b.owner) || !b.alive || !CanSee(from.owner, b)) continue;
                 float d = Unit.Dist2D(p, b.ClosestPoint(p));
                 if (d > range) continue;
                 float score = d + (b.def.IsTurret ? 0f : 6f);

@@ -26,12 +26,12 @@ namespace RTS
         public Building TransitAnchor => order == OrderType.Transit ? transitAnchor : null;
 
         /// <summary>
-        /// Walk to one of our own anchors and step through it. Ignored for anything that isn't our anchor, and for a unit
+        /// Walk to one of our own anchors, or an ally's (chapter 4, Borrowed Hulls), and step through it. Ignored for any other, and for a unit
         /// already inside a gate or on its way to one (pressing Transit twice must not send it back through).
         /// </summary>
         public void Transit(Building anchor)
         {
-            if (anchor == null || !anchor.alive || !anchor.IsGate || anchor.owner != owner) return;
+            if (anchor == null || !anchor.alive || !anchor.IsGate || owner == null || !owner.IsAlly(anchor.owner)) return;
             if (inGate || order == OrderType.Transit) return;
             ClearOrder(); gatherNode = null;
             order = OrderType.Transit;

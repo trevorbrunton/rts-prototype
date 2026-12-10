@@ -57,7 +57,7 @@ Also worth checking in the same PR: whether `sigma` 0.2 with `span` 0.25 is simp
 
 ## C. Gap-scaled comeback objective (paper 4) — approved, built
 
-**Built** as the Seam Surge node ([docs/selfplay/seam-surge.md](../../selfplay/seam-surge.md)), off by default and turned on with `objective.seamSurge = 1`. It differs from the plan below in two ways. The burst is ore only (no damage and repair field), which keeps it to the economy every faction already has. The AI holds the node with its home army while it gathers (in `ManageArmy`), not through a new strategy-layer stance, so the classic AI and every rival contest it too, and the strategy layer still decides when to attack. **Measured** in two 360-match self-play runs ([results](../../selfplay/seam-surge.md#results)). After the run 1 fixes, army comebacks rose in every mirror and faction balance stayed even. It stays experimental: the easy AI still parks on the node, and `baseOre`/`gapOre` are untuned. The round 5 balance search (item A's first real run) kept the shipped values ([summary](../../selfplay/tuning/balance-round5.md)).
+**Built** as the Seam Surge node ([docs/selfplay/seam-surge.md](../../selfplay/seam-surge.md)), off by default and turned on with `objective.seamSurge = 1`. It differs from the plan below in two ways. The burst is ore only (no damage and repair field), which keeps it to the economy every faction already has. The AI holds the node with its home army while it gathers (in `ManageArmy`), not through a new strategy-layer stance, so the classic AI and every rival contest it too, and the strategy layer still decides when to attack. **Measured** in three 360-match self-play runs ([results](../../selfplay/seam-surge.md#results)). After the run 1 fixes, army comebacks rose in every mirror and faction balance stayed even. Run 3 moved `baseOre`/`gapOre` to 40 / 350, which brought holder wins inside the guard in normal and hard mirrors; those are now the defaults. It stays experimental: easy mirrors still favour the holder (86%), and with the node on Compact reaches 61%.
 
 **What paper 4 says, after reading it in full.** In games where early wins snowball (its MOBA model), the best "game changer" has a real reward even between equal sides, and the reward should grow as the gap between the sides grows. Too big a reward turns the match into a chase for the objective.
 
@@ -73,6 +73,27 @@ Also worth checking in the same PR: whether `sigma` 0.2 with `span` 0.25 is simp
 After round 5 lands: `tools/tune.sh boundary --dials ...` steps each dial up and down from the shipped value, screens each step with a few matches, runs the closest-to-the-edge few in full, and shrinks the step, until it finds where each matchup leaves 45-55%. Output: a table of safe ranges per dial in `docs/selfplay/tuning/boundaries.md`. Use it before monthly drops change a number.
 
 ## E. Fit the fight predictor (paper 5)
+
+**First fit run (round `fights-1`, Dec 2026): no case for changing the numbers yet, and one open question.** 360 self-play matches at dba3466 on Mousey (Linux, 4 at a time), 2603 fights logged, 901 used (878 with power at first contact on both sides), split by match into a fitting half (436) and a held-out half (442):
+
+| Power used | Steep | Held-out log loss | Brier | Accuracy |
+|---|---|---|---|---|
+| committed | shipped 4.00 | **0.185** | **0.054** | 93% |
+| committed | fitted 2.94 | 0.194 | 0.058 | 93% |
+| at first contact | shipped 4.00 | 0.794 | 0.141 | 83% |
+| at first contact | fitted 1.08 | 0.421 | 0.131 | 83% |
+
+- On committed power (everyone who ended up in the fight) the fitted 2.94 does no better than the shipped 4 on fights it didn't see, so the halves disagree and the gap is noise: no evidence to move `Steep`, which stays 4 for now.
+- Open question: which power matches what the AI sees when it calls `WinChance`? Committed power is only known after the fight. On power at first contact the shipped 4 is overconfident (log loss 0.79, worse than a coin flip's 0.69) and 1.08 fits far better. The AI passes its army tally against the enemy it knows of, which sits somewhere between the two. The left-out fights (no clear winner, nobody died, so most retreats) also push the fit steeper.
+- Next: score the AI's own calls instead. With `BRAIN=1` each fight decision logs its odds (`brain.Board("fight", ...)`); join those to the fight that followed and check the odds against how often it was won. Change `Steep` only if that says so.
+- The square law beats the linear law for the share the winner keeps (mean error 0.106 against 0.193 on 330 fights to the end), so `Survivors` stays as shipped.
+- Same round, mirror difficulty: Compact 48%, Drift 50%, Seamkin 52%; slot 0 won 44% (the far-corner start again). Report: `fights-1-data.md` on Mousey (not committed).
+
+The method, for the next fit:
+
+**Logging and the fit.** `FIGHTS=1 tools/selfplay.sh ROUND` (or `-rts-fights`) logs one `RTS aitest fight:` line per engagement (`SelfPlay/FightLog.cs`, which changes no decision), and `tools/fit_fights.py Logs/selfplay/ROUND` fits `FightPredictor.Steep` on half the matches and scores it against the shipped 4 on the other half, with committed power and with power at first contact, and scores the square-law share left against the linear law. Fights a turret could reach, fights where nobody died and fights without a clear winner are left out. The AIs choose which fights happen, so the fit describes the fights they pick; faction powers aren't told apart from other damage. `selfplay.sh` now also runs on Linux (it needs zsh and perl there). Refit after a change to unit stats or the fight rules, and change `FightPredictor.cs` only when the fitted number wins on the held-out half.
+
+The plan as written:
 
 Self-play logs don't record single fights yet: BrainLog only shows a live `fight` overlay line when `fightPredictor` is on, and each match logs one `RTS aitest brain:` summary. So first add an `RTS aitest fight:` line per engagement (both sides' power at contact, the winner, the share of power left), behind `-rts-brain` or a new flag. Then add an offline script that collects those lines and fits the logistic slope in `FightPredictor.cs`, plus a variant where a side's damage falls as its units die. Keep whichever predicts better on held-out fights. Do it in T3, before `ai.all.fightPredictor` is considered for default.
 

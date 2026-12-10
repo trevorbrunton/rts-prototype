@@ -5,6 +5,11 @@ namespace RTS
     public class Player
     {
         public int id;
+        /// <summary>
+        /// Players on the same team are allies: they don't target or hurt each other. Each player starts on a team of its own
+        /// (its id), so a plain two-player match is unchanged; a mission puts allies on one team (chapter 4, Crossed Wires).
+        /// </summary>
+        public int team;
         public string name;
         public FactionDef faction;
         public Color color;
@@ -59,7 +64,7 @@ namespace RTS
 
         public Player(int id, string name, FactionDef faction, Color color, bool isHuman)
         {
-            this.id = id; this.name = name; this.faction = faction; this.color = color; this.isHuman = isHuman;
+            this.id = id; team = id; this.name = name; this.faction = faction; this.color = color; this.isHuman = isHuman;
         }
 
         public bool CanAfford(int o, int f) => ore >= o && flux >= f;
@@ -70,7 +75,9 @@ namespace RTS
         public bool HasArmyRoomFor(UnitDef u) => armyCap <= 0 || !ArmyRules.Counts(u) || armyCount < armyCap;
         /// <summary>True when the army cap is on and full (the computer then stops saving up and attacks).</summary>
         public bool ArmyCapped => armyCap > 0 && armyCount >= armyCap;
-        public bool IsEnemy(Player other) => other != null && other != this;
+        public bool IsEnemy(Player other) => other != null && other != this && other.team != team;
+        /// <summary>This player or one on its team.</summary>
+        public bool IsAlly(Player other) => other != null && (other == this || other.team == team);
 
         FactionDef fieldsFor;
         bool hasFields;

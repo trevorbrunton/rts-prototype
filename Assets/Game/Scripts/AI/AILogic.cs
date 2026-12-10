@@ -66,6 +66,8 @@ namespace RTS
         public static float Power(UnitDef d, float hp)
         {
             if (hp <= 0f) return 0f;
+            // a support unit has no weapon: what its help is worth in damage per second stands in, at no range
+            if (!d.CanFight) return Mathf.Sqrt(hp * (1f + d.armor * 0.1f) * Mathf.Max(0f, d.supportValue));
             return Mathf.Sqrt(hp * (1f + d.armor * 0.1f) * d.damage / Mathf.Max(0.1f, d.cooldown)) * (1f + 0.08f * d.range);
         }
 
@@ -97,6 +99,7 @@ namespace RTS
             foreach (var id in b.trains)
             {
                 var u = f.Unit(id);
+                if (!u.CanFight) continue;   // support units are picked on their own (AIController.SupportPick)
                 float v = Value(u, enemy);
                 if (v > bestV) { bestV = v; best = u; }
             }

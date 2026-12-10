@@ -82,6 +82,16 @@ namespace RTS
         /// <summary>What this AI decided and why (H1: dev overlay, "RTS aitest brain:"). Off by default; recording changes nothing.</summary>
         public readonly BrainLog brain = new BrainLog();
         public Player Owner => me;
+        /// <summary>The player it was set against (its keystones matter; it still fights every enemy it sees).</summary>
+        public Player Foe => foePlayer;
+        /// <summary>A mission foe with no base, only a camp (the Unsung, chapter 4): its known structures count as its home.</summary>
+        public bool foeIsACamp;
+
+        /// <summary>A mission tells the computer where the enemy's structures are (an ally briefed on the Unsung camp).</summary>
+        public void KnowOf(Building b)
+        {
+            if (b != null && b.alive && me.IsEnemy(b.owner)) intel.SeeBuilding(b.uid, b.def, b.hp, b.Center, w.elapsed);
+        }
         readonly System.Random rng, keystoneRng;
         float timer = 1f, sinceThink, now;
 
@@ -142,6 +152,7 @@ namespace RTS
             inView = p => vision != null && vision.IsVisible(p);
             foreach (var c in w.expansionSites)
             {
+                if (w.aiSkipsSites.Contains(c)) continue;
                 siteCells.Add(c);
                 sites.Add(new Vector3(c.x + 2f, 0f, c.y + 2f));
                 siteFree.Add(false);
@@ -272,14 +283,14 @@ namespace RTS
             int fighters = 0;
             foreach (var u in w.units)
             {
-                if (u.owner == me || u.owner == null || !u.alive || !u.Targetable || !vision.IsVisible(u.Pos)) continue;   // nothing seen of a unit in the Seam
+                if (!me.IsEnemy(u.owner) || !u.alive || !u.Targetable || !vision.IsVisible(u.Pos)) continue;   // nothing seen of a unit in the Seam
                 seenUnits.Add(u);
                 intel.SeeUnit(u.uid, u.def, u.hp, u.Pos, now);
                 if (!u.IsWorker) fighters++;
             }
             foreach (var b in w.buildings)
             {
-                if (b.owner == me || b.owner == null || !b.alive || !vision.SeesRect(b.cell, b.def.size)) continue;
+                if (!me.IsEnemy(b.owner) || !b.alive || !vision.SeesRect(b.cell, b.def.size)) continue;
                 seenBuildings.Add(b);
                 intel.SeeBuilding(b.uid, b.def, b.hp, b.Center, now);
             }

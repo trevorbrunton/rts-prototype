@@ -14,6 +14,10 @@ namespace RTS
         public string drop;
         /// <summary>Faction ids (Factions.ById): who the player commands and who they face.</summary>
         public string playerFaction, enemyFaction;
+        /// <summary>Chapter 4: a computer ally on the player's team (a faction id), or null for none. It is the third player.</summary>
+        public string allyFaction;
+        /// <summary>Names the sides go by in this mission instead of their faction's name (the Unsung, the Long Tally), or null.</summary>
+        public string enemyName, allyName;
         public List<ObjectiveDef> objectives = new List<ObjectiveDef>();
         /// <summary>Square map size in cells.</summary>
         public int mapSize = 96;
@@ -24,6 +28,7 @@ namespace RTS
         public bool gateCloses;
         public FactionDef PlayerFaction => Factions.ById(playerFaction);
         public FactionDef EnemyFaction => Factions.ById(enemyFaction);
+        public FactionDef AllyFaction => allyFaction != null ? Factions.ById(allyFaction) : null;
     }
 
     /// <summary>One chapter of Season One (docs/story/outline.md). A chapter with no faction is story only for now.</summary>
@@ -69,7 +74,8 @@ namespace RTS
                 summary = "Captain Rhee Aldana's fleet, the Long Tally, raids Compact salvage. The Ledger keeps count. Pike Sorensen dives the wrecks." },
             new ChapterDef { number = 3, title = "Nine Silences", place = "The Seam, beneath Gate 3", faction = SeamkinId,
                 summary = "The Cantor of Nine Silences prepares to collapse a gate. Vey, young, is learning human speech." },
-            new ChapterDef { number = 4, title = "Crossed Wires", place = "", summary = "The Compact and the Drift make a truce against the Unsung." },
+            new ChapterDef { number = 4, title = "Crossed Wires", place = "Ashfall, outside Gate 7", faction = CompactId,
+                summary = "The Compact and the Drift make a truce against the Unsung." },
             new ChapterDef { number = 5, title = "The Bleed", place = "", summary = "A rebuilt gate tears the Seam." },
             new ChapterDef { number = 6, title = "Vey", place = "", summary = "Vey's chapter." },
             new ChapterDef { number = 7, title = "The Chancellor's Hand", place = "", summary = "Chancellor Aurel Dane's past comes out." },
@@ -261,6 +267,99 @@ namespace RTS
                         new ObjectiveDef { id = "charge", text = "Hold the gate core while the Cantor sings it closed", target = 60,
                             hintMouse = "Keep soldiers on the platform; Carders don't count. The song pauses while Compact soldiers stand on it. Stay inside a field if you can.",
                             hintTouch = "Keep soldiers on the platform; Carders don't count. The song pauses while Compact soldiers stand on it. Stay inside a field if you can." },
+                    },
+                },
+
+                // ---------- Chapter 4: Crossed Wires (the Compact, with the Drift as allies) ----------
+                new MissionDef
+                {
+                    id = "handshake", chapter = 4, playerFaction = CompactId, enemyFaction = SeamkinId, allyFaction = DriftId,
+                    enemyName = "The Unsung", allyName = "The Long Tally",
+                    title = "Handshake", subtitle = "Ashfall, outside Gate 7", mapSize = 96, build = Scenarios.BuildHandshake,
+                    story =
+                        "Gate 7 burns again. Something keeps trying to put it out.\n\n" +
+                        "Not the Seamkin of the Cantor. A splinter that left the song, and calls itself the Unsung. " +
+                        "They hit Compact relays and Drift moorings alike, and they don't stop to count losses.\n\n" +
+                        "So Captain Rhee Aldana has done something no Drift captain has done in eleven years. She has asked to land. " +
+                        "The Long Tally is coming down beside your colony, Commander Varga, under a white beacon.\n\n" +
+                        "Oren Mbeki doesn't trust it. The Ledger, on an open channel, says it doesn't trust you either. " +
+                        "\"Which makes us even, Commander. Shall we begin there?\"",
+                    debrief = "The Unsung pull back into the dark past the ridge. Rhee Aldana walks into your command post without her sidearm, " +
+                              "which Oren notes, twice. The Ledger has opened a new column: \"Debts, mutual.\" Nobody has written anything in it yet.",
+                    defeat = "Your colony is gone. The Long Tally lifts off before the Unsung reach the landing, and doesn't look back.",
+                    objectives =
+                    {
+                        new ObjectiveDef { id = "meet", text = "Send a soldier to meet the Drift at their landing",
+                            hintMouse = "Select a soldier and right-click inside the marker. The Drift are allies: they show blue on the minimap, they share what they see, and they won't fire on you.",
+                            hintTouch = "Tap a soldier, then tap inside the marker. The Drift are allies: they show blue on the minimap, they share what they see, and they won't fire on you." },
+                        new ObjectiveDef { id = "waves", text = "Hold the crossing with the Drift through four Unsung attacks",
+                            hintMouse = "The Unsung come for the crossing between the two bases. Keep soldiers there and a Redoubt behind them. The Drift fight too, but they fight their own way.",
+                            hintTouch = "The Unsung come for the crossing between the two bases. Keep soldiers there and a Redoubt behind them. The Drift fight too, but they fight their own way." },
+                        new ObjectiveDef { id = "ally", text = "Keep the Long Tally's Mooring standing", bonus = true,
+                            hintMouse = "If the Drift base is pressed, send help. Losing it doesn't lose the mission.",
+                            hintTouch = "If the Drift base is pressed, send help. Losing it doesn't lose the mission." },
+                    },
+                },
+                new MissionDef
+                {
+                    id = "borrowed_hulls", chapter = 4, playerFaction = DriftId, enemyFaction = SeamkinId, allyFaction = CompactId,
+                    enemyName = "The Unsung", allyName = "Varga's Colony",
+                    title = "Borrowed Hulls", subtitle = "Ashfall, the scrap flats", mapSize = 96, build = Scenarios.BuildBorrowedHulls,
+                    story =
+                        "The truce has lasted nine days, which the Ledger says is a record.\n\n" +
+                        "North of the colony lie the scrap flats: the hulls of the first Compact landing, never stripped. " +
+                        "Commander Ilse Varga has offered them to the Long Tally, and the loan of two Gate Anchors to reach them. " +
+                        "Oren Mbeki set the anchors himself and has asked, politely, that the Drift not take those apart too.\n\n" +
+                        "Captain Rhee Aldana has never walked through someone else's gate. Pike Sorensen has already volunteered. " +
+                        "The Unsung have seen the hulls as well.",
+                    debrief = "The flats are bare to the frame. The Long Tally's holds are full for the first time in a year, " +
+                              "and both Gate Anchors still stand, which Oren checks twice. The Ledger logs it as a loan repaid. " +
+                              "Rhee isn't sure who owes whom now. In one of the old hulls, Pike found an old Meridian Authority crate the Unsung had already opened.",
+                    defeat = "Nothing of the Long Tally is left on the flats. Varga's colony closes its anchors, and its gate.",
+                    objectives =
+                    {
+                        new ObjectiveDef { id = "transit", text = "Send a ship through the colony's Gate Anchors",
+                            hintMouse = "Select soldiers and right-click one of the colony's Gate Anchors, or press N (Transit). An ally's anchors carry your units like its own.",
+                            hintTouch = "Tap soldiers, then tap one of the colony's Gate Anchors, or tap Transit. An ally's anchors carry your units like its own." },
+                        new ObjectiveDef { id = "moor", text = "Cast off the Mooring and moor it by the hulls",
+                            hintMouse = "Click the Mooring, press L (Cast Off), then M (Moor) and click open ground inside the marker. Pike is out there, so you can see the ground.",
+                            hintTouch = "Tap the Mooring, tap Cast Off, then Moor, and drag it into the marker. Pike is out there, so you can see the ground." },
+                        new ObjectiveDef { id = "waves", text = "Hold the flats through three Unsung attacks",
+                            hintMouse = "The Unsung come for your Mooring. Keep Deckhands near it, and send for help through the anchors if the colony can spare it.",
+                            hintTouch = "The Unsung come for your Mooring. Keep Deckhands near it, and send for help through the anchors if the colony can spare it." },
+                        new ObjectiveDef { id = "ally", text = "Keep the colony's Gatehouse standing", bonus = true,
+                            hintMouse = "The Unsung may go for the colony too. Losing it doesn't lose the mission.",
+                            hintTouch = "The Unsung may go for the colony too. Losing it doesn't lose the mission." },
+                    },
+                },
+                new MissionDef
+                {
+                    id = "crossed_wires", chapter = 4, playerFaction = CompactId, enemyFaction = SeamkinId, allyFaction = DriftId,
+                    enemyName = "The Unsung", allyName = "The Long Tally",
+                    title = "Crossed Wires", subtitle = "Ashfall, the Unsung hold", mapSize = 110, build = Scenarios.BuildCrossedWires,
+                    story =
+                        "The Unsung have a home on Ashfall after all: a Quietfold in the north-east, ringed by Sounding Posts. " +
+                        "Inside that ring they heal as fast as anyone can hurt them.\n\n" +
+                        "You and Captain Rhee Aldana have agreed on one thing, Commander Varga: it comes down, together. " +
+                        "Break the posts and the field goes quiet. Then the fold.\n\n" +
+                        "Oren Mbeki says it is the first plan he has liked in weeks. The Ledger says it has noticed the colony's guns " +
+                        "are pointed at the Unsung, \"for now\", and would like that in writing.",
+                    debrief = "The Quietfold closes and the Unsung scatter into the Seam. In the wreck of the fold, Pike finds a Compact gate log, " +
+                              "the same Meridian Authority seal as the one from the Graveyard Belt, and hands it to Rhee, not to Varga. " +
+                              "Varga sees. The Ledger closes the column marked \"Debts, mutual\" and opens one marked \"Questions\". " +
+                              "The truce holds the night. Nobody on Ashfall sleeps.",
+                    defeat = "The colony falls under the Unsung field. The Long Tally takes what it can carry and leaves you to the dark.",
+                    objectives =
+                    {
+                        new ObjectiveDef { id = "posts", text = "Break the three Sounding Posts around the Unsung hold", target = 3,
+                            hintMouse = "Seamkin hit harder and heal inside their fields. The posts are the field's edges: attack-move onto one (A, then left-click) with a big group, then the next.",
+                            hintTouch = "Seamkin hit harder and heal inside their fields. The posts are the field's edges: long-press one to attack-move with a big group, then the next." },
+                        new ObjectiveDef { id = "stronghold", text = "Bring down the Quietfold",
+                            hintMouse = "With the posts down, the fold has only its own field. Bring the Drift with you: they hit hard and leave fast.",
+                            hintTouch = "With the posts down, the fold has only its own field. Bring the Drift with you: they hit hard and leave fast." },
+                        new ObjectiveDef { id = "ally", text = "Keep the Long Tally's Mooring standing", bonus = true,
+                            hintMouse = "The Unsung will raid the Drift landing too. Losing it doesn't lose the mission.",
+                            hintTouch = "The Unsung will raid the Drift landing too. Losing it doesn't lose the mission." },
                     },
                 },
             };

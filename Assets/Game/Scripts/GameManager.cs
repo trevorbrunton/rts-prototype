@@ -31,6 +31,11 @@ namespace RTS
         public string endTitle = "", endDetail = "";
         public string objective = "";
         public AIController ai;
+        /// <summary>
+        /// Computer players beyond the main opponent: an ally or a third side in a chapter 4 mission. Ticked after ai.
+        /// Only the scenario's setup adds to it: a load rebuilds the scenario, then recreates these, so one added mid-match would be lost.
+        /// </summary>
+        public readonly System.Collections.Generic.List<AIController> moreAIs = new System.Collections.Generic.List<AIController>();
         /// <summary>An AI playing the local slot (self-play tests only). Ticked here with the other so the order is fixed.</summary>
         public AIController localAI;
         /// <summary>The Seam Surge node (SeamSurgeRules, objective.seamSurge): skirmish only, null when the rule is off.</summary>
@@ -266,7 +271,7 @@ namespace RTS
             for (int i = 0; i < 6; i++) w.SpawnUnit(light, enemy, MapGrid.CellCenter(w.grid.NearestFree(mid + new Vector2Int(-2 + i, 4), 12)));
             var hq = w.MainBase(w.local);
             var squad = new System.Collections.Generic.List<UnitDef>();
-            foreach (var u in mf.units.Values) if (!u.IsWorker) { int n = u.role == UnitRole.Light ? 6 : 2; for (int i = 0; i < n; i++) squad.Add(u); }
+            foreach (var u in mf.units.Values) if (!u.IsWorker && u.CanFight) { int n = u.role == UnitRole.Light ? 6 : 2; for (int i = 0; i < n; i++) squad.Add(u); }
             foreach (var d in squad) w.SpawnUnit(d, w.local, w.FreeSpotNear(hq, MapGrid.CellCenter(mid)));
             HUD.Message(drill.name + ": " + drill.goal);
         }
@@ -417,7 +422,7 @@ namespace RTS
             Time.timeScale = 1f;
             ClearWorld();
             pendingPowers.Clear(); fieldEarnTimer = 1f;   // a new match earns its first Resonance a second in
-            ai = null; localAI = null; surge = null; waves = null; enemy = null; mission = null; tips = null; pacing = null; workers = null; commanders = null; won = false;
+            ai = null; moreAIs.Clear(); localAI = null; surge = null; waves = null; enemy = null; mission = null; tips = null; pacing = null; workers = null; commanders = null; won = false;
             int size = Scenarios.MapSize(scenario, missionIndex);
             var world = World.Create(size, size);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
@@ -425,10 +430,23 @@ namespace RTS
             else Scenarios.BuildMission(this, world, missionIndex, restore);
             foreach (var p in world.players) p.armyCap = ArmyRules.CapFor(armySize);
             ApplyMutation(world);
-            // the comeback node: an opt-in skirmish rule (off by default; not kept in saves). Plain skirmishes only:
-            // medal drills compare times like for like, and Gauntlet fights have their own rules.
-            if (scenario == ScenarioId.Skirmish && drill == null && !InGauntletFight && restore == null && SeamSurgeRules.Current.seamSurge && world.local != null && enemy != null)
-                surge = new SeamSurge(world, world.local, enemy, SeamSurgeRules.Current);
+            // the comeback node: an opt-in skirmish rule (off by default). Plain skirmishes only: medal drills compare times
+            // like for like, and Gauntlet fights have their own rules. A new match copies today's rule; a loaded one plays
+            // the rule it was saved with (or none), whatever today's tuning says.
+            if (scenario == ScenarioId.Skirmish && drill == null && !InGauntletFight && world.local != null && enemy != null)
+            {
+                if (restore == null && SeamSurgeRules.Current.seamSurge)
+                    surge = new SeamSurge(world, world.local, enemy, SeamSurgeRules.Current.Clone());
+                else if (restore != null && restore.surge != null && restore.surge.present)
+                {
+                    // a position off the map or on blocked ground (a damaged file) falls back to the usual spot
+                    var at = new Vector3(restore.surge.x, 0f, restore.surge.z);
+                    bool usable = at.x >= 0f && at.z >= 0f && at.x < world.width && at.z < world.height && !world.grid.IsBlockedWorld(at);
+                    surge = new SeamSurge(world, world.local, enemy, restore.surge.Rules(), usable ? at : (Vector3?)null);
+                    restore.surge.ApplyTo(surge.node);
+                    surge.Refresh();
+                }
+            }
             shipPerks = restore != null && restore.shipGather > 0f
                 ? new ShipRules.Perks { health = restore.shipHealth, gather = restore.shipGather, sight = restore.shipSight, oreShare = 1f, fluxShare = 1f }
                 : new ShipRules.Perks { health = 1f, gather = 1f, sight = 1f, oreShare = 1f, fluxShare = 1f };
@@ -851,6 +869,7 @@ namespace RTS
             if (dt <= 0f) return;   // tactical pause: the match is frozen, only the player's input runs
             localAI?.Tick(dt);
             ai?.Tick(dt);
+            foreach (var more in moreAIs) more.Tick(dt);
             surge?.Tick(dt);
             waves?.Tick(dt);
             TickPowers(dt);
@@ -875,7 +894,7 @@ namespace RTS
             if (scenario == ScenarioId.Skirmish)
             {
                 if (!w.HasAnyBuilding(w.local)) End(false, "All your structures were destroyed.");
-                else if (!w.HasAnyBuilding(enemy)) End(true, "You destroyed every enemy structure.");
+                else if (!w.AnyEnemyBuilding(w.local)) End(true, "You destroyed every enemy structure.");
             }
             else
             {

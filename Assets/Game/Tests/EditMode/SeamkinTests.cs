@@ -53,7 +53,7 @@ namespace RTS.Tests
         [Test]
         public void TheRosterIsSmallAndComplete()
         {
-            CollectionAssert.AreEquivalent(new[] { "carder", "thrum", "purl", "bourdon" }, S.units.Keys);
+            CollectionAssert.AreEquivalent(new[] { "carder", "thrum", "purl", "bourdon", "chorister" }, S.units.Keys);
             CollectionAssert.AreEquivalent(new[] { "quietfold", "sounding_post", "tenter", "belfry", "knell" }, S.buildings.Keys);
             Assert.AreEqual("carder", S.worker);
             Assert.AreEqual("quietfold", S.hq);

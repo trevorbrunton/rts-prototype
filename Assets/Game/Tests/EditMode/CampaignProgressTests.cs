@@ -28,7 +28,7 @@ namespace RTS.Tests
             Assert.IsFalse(p.CampaignComplete);
             p.RecordVictory(2, 500f, false);
             Assert.IsTrue(p.ChapterComplete(1));
-            Assert.IsFalse(p.CampaignComplete, "chapters 2 and 3 are still to play");
+            Assert.IsFalse(p.CampaignComplete, "chapters 2 to 4 are still to play");
         }
 
         [Test]
@@ -169,8 +169,8 @@ namespace RTS.Tests
                 p.RecordVictory(i, 100f, false);
             }
             Assert.IsTrue(p.CampaignComplete);
-            for (int c = 1; c <= 3; c++) Assert.IsTrue(p.ChapterComplete(c), "chapter " + c);
-            Assert.IsFalse(p.ChapterComplete(4), "a story-only chapter has nothing to complete");
+            for (int c = 1; c <= 4; c++) Assert.IsTrue(p.ChapterComplete(c), "chapter " + c);
+            Assert.IsFalse(p.ChapterComplete(5), "a story-only chapter has nothing to complete");
         }
     }
 }

@@ -48,8 +48,11 @@ namespace RTS
             var mine = restore != null ? Factions.All[restore.factionIndex] : def.PlayerFaction;
             var theirs = restore != null ? Factions.All[restore.enemyFactionIndex] : def.EnemyFaction;
             var me = w.AddPlayer(mine.name, mine, PlayerBlue, true);
-            var foe = w.AddPlayer(theirs.name, theirs, EnemyRed, false);
+            var foe = w.AddPlayer(def.enemyName ?? theirs.name, theirs, EnemyRed, false);
             gm.enemy = foe;
+            // chapter 4: a computer ally on the player's team, always the third player (saves keep players by index)
+            var allied = def.AllyFaction;
+            if (allied != null) w.AddPlayer(def.allyName ?? allied.name, allied, AllyTeal, false).team = me.team;
             var gate = def.build(gm, w, me, foe);
             gm.mission = new MissionDirector(gm, w, index, gate);
             gm.objective = def.title;
@@ -113,6 +116,210 @@ namespace RTS
             CameraRig.I.JumpTo(HoldGate + new Vector3(-6, 0, -6));
             return GateProp.Create(HoldGate, 0.25f);
         }
+
+        /// <summary>Handshake: where the Drift land (the meet objective's marker) and the crossing the Unsung attack.</summary>
+        public static readonly Vector3 DriftLanding = new Vector3(44, 0, 14);
+        public static readonly Vector3 Crossing = new Vector3(30, 0, 30);
+        public const float MeetRadius = 6f;
+        static readonly RectInt[] HandshakeRocks = { new RectInt(50, 30, 6, 10), new RectInt(30, 52, 10, 6), new RectInt(62, 50, 5, 5), new RectInt(84, 30, 6, 6), new RectInt(28, 82, 6, 6), new RectInt(4, 34, 9, 4) };
+
+        /// <summary>The ally in a chapter 4 mission: the third player (BuildMission adds it), or null.</summary>
+        public static Player Ally(World w) => w.players.Count > 2 && w.players[2].team == w.players[0].team ? w.players[2] : null;
+
+        /// <summary>
+        /// Crossed Wires 1: the Compact colony and a Drift landing side by side, the Unsung camp to the north-east.
+        /// The Unsung send waves at the crossing between the bases; the Drift are a computer player on the player's team.
+        /// </summary>
+        internal static GateProp BuildHandshake(GameManager gm, World w, Player me, Player foe)
+        {
+            Ground(w, new Color(0.25f, 0.24f, 0.23f));
+            foreach (var r in HandshakeRocks) Rock(w, r);
+            var f = me.faction;
+            var hq = Base(w, me, new Vector2Int(12, 12), new Vector2(-1, -1), true, 4);
+            w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(22, 8), true);
+            var rax = w.SpawnBuilding(f.Building(f.barracks), me, new Vector2Int(10, 22), true);
+            rax.SetRally(Crossing + new Vector3(-3, 0, -3), null);
+            var light = Role(f, UnitRole.Light);
+            for (int i = 0; i < 5; i++) w.SpawnUnit(light, me, new Vector3(22 + (i % 3) * 1.3f, 0, 20 + (i / 3) * 1.3f));
+            me.ore = 400; me.flux = 100;
+
+            // the Drift landing, east of the colony
+            var ally = Ally(w);
+            if (ally != null)
+            {
+                var af = ally.faction;
+                Base(w, ally, new Vector2Int(42, 12), new Vector2(1, -1), true, 4);
+                w.SpawnBuilding(af.Building(af.supply), ally, new Vector2Int(52, 18), true);
+                w.SpawnBuilding(af.Building(af.barracks), ally, new Vector2Int(40, 22), true);
+                var raider = Role(af, UnitRole.Light);
+                for (int i = 0; i < 4; i++) w.SpawnUnit(raider, ally, new Vector3(36 + i * 1.3f, 0, 26));
+                ally.ore = 300; ally.flux = 50;
+            }
+
+            // the Unsung camp to the north-east
+            var camp = UnsungCamp(w, foe);
+            if (ally != null)
+            {
+                // the Drift know where the camp is, and that it is all there is of the Unsung here
+                var allyAI = CreateAI(gm, w, ally, foe);
+                allyAI.foeIsACamp = true;
+                foreach (var c in camp) allyAI.KnowOf(c);
+                gm.moreAIs.Add(allyAI);
+            }
+            Expansion(w, new Vector2Int(14, 56), new Vector2(-1, 0), 700);
+
+            gm.waves = new WaveDirector(w, foe, me, gm.difficulty)
+            {
+                totalWaves = 4, nextWaveAt = 100f, interval = 60f, sizeScale = 0.75f, finalHeavy = true,
+                spawns = new[] { new Vector3(92, 0, 56), new Vector3(56, 0, 92) },
+                gateNames = new[] { "east", "north" },
+                targetOverride = Crossing,     // between the two bases: both sides have to hold it
+            };
+            CameraRig.I.distance = 30f;
+            CameraRig.I.JumpTo(hq.Center + new Vector3(8, 0, 8));
+            return null;
+        }
+
+        /// <summary>
+        /// Crossed Wires 2: the Drift play, beside a Compact colony (the ally) that owns two linked Gate Anchors, one by the
+        /// Drift landing and one by the hulls. The Unsung camp is north-east; its waves go for the Drift's main base.
+        /// The hulls are Cold Salvage's wreck field and moor site, so the Moorings objective is the same.
+        /// </summary>
+        internal static GateProp BuildBorrowedHulls(GameManager gm, World w, Player me, Player foe)
+        {
+            Ground(w, new Color(0.23f, 0.24f, 0.25f));
+            foreach (var r in HoldRocks) Rock(w, r);
+            var f = me.faction;
+            var hq = Base(w, me, new Vector2Int(12, 12), new Vector2(-1, -1), true, 4);
+            w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(22, 10), true);
+            w.SpawnBuilding(f.Building(f.barracks), me, new Vector2Int(11, 22), true).SetRally(new Vector3(24, 0, 24), null);
+            for (int i = 0; i < 4; i++) w.SpawnUnit(Role(f, UnitRole.Light), me, new Vector3(23 + (i % 2) * 1.3f, 0, 24 + (i / 2) * 1.3f));
+            for (int i = 0; i < 2; i++) w.SpawnUnit(Role(f, UnitRole.Raider), me, new Vector3(26 + i * 1.3f, 0, 22));
+            me.ore = 350; me.flux = 50;
+            w.SpawnUnit(f.WorkerDef, me, WreckMoorSite + new Vector3(-3.5f, 0, -3.5f));   // Pike, already on the hulls
+
+            // the Compact colony to the north-west, and its two anchors on loan
+            var ally = Ally(w);
+            if (ally != null)
+            {
+                var af = ally.faction;
+                Base(w, ally, new Vector2Int(10, 70), new Vector2(-1, 1), true, 4);
+                w.SpawnBuilding(af.Building(af.supply), ally, new Vector2Int(20, 72), true);
+                w.SpawnBuilding(af.Building(af.barracks), ally, new Vector2Int(18, 62), true);
+                for (int i = 0; i < 4; i++) w.SpawnUnit(Role(af, UnitRole.Light), ally, new Vector3(22 + i * 1.3f, 0, 58));
+                if (af.gate != null)
+                {
+                    w.SpawnBuilding(af.Building(af.gate), ally, LentAnchorHome, true);
+                    w.SpawnBuilding(af.Building(af.gate), ally, LentAnchorHulls, true);
+                }
+                ally.ore = 300; ally.flux = 75;
+            }
+
+            var camp = UnsungCamp(w, foe);
+            if (ally != null)
+            {
+                var allyAI = CreateAI(gm, w, ally, foe);
+                allyAI.foeIsACamp = true;
+                foreach (var c in camp) allyAI.KnowOf(c);
+                gm.moreAIs.Add(allyAI);
+            }
+            // the hulls: not a base site for the colony's computer player (the Drift moor there), after a load too
+            Expansion(w, new Vector2Int(38, 42), new Vector2(1, 1), 900);
+            w.aiSkipsSites.Add(new Vector2Int(38, 42));
+            gm.waves = new WaveDirector(w, foe, me, gm.difficulty)
+            {
+                totalWaves = 3, nextWaveAt = 180f, interval = 60f, sizeScale = 0.7f, finalHeavy = true,
+                spawns = new[] { new Vector3(92, 0, 56), new Vector3(56, 0, 92) },
+                gateNames = new[] { "east", "north" },
+            };
+            CameraRig.I.distance = 30f;
+            CameraRig.I.JumpTo(hq.Center + new Vector3(8, 0, 10));
+            return null;
+        }
+
+        /// <summary>Borrowed Hulls: the colony's two Gate Anchors, by the Drift landing and by the hulls.</summary>
+        public static readonly Vector2Int LentAnchorHome = new Vector2Int(28, 16), LentAnchorHulls = new Vector2Int(32, 36);
+
+        /// <summary>The Unsung camp in the north-east corner (chapter 4): a barracks, a supply structure and a turret, four guards.</summary>
+        static Building[] UnsungCamp(World w, Player foe)
+        {
+            var tf = foe.faction;
+            var camp = new[]
+            {
+                w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(76, 76), true),
+                w.SpawnBuilding(tf.Building(tf.supply), foe, new Vector2Int(82, 70), true),
+                w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(72, 72), true),
+            };
+            var guard = Role(tf, UnitRole.Light);
+            for (int i = 0; i < 4; i++) w.SpawnUnit(guard, foe, new Vector3(72 + i * 1.4f, 0, 68));
+            return camp;
+        }
+
+        /// <summary>Crossed Wires: the Unsung Quietfold's cell and the three Sounding Posts around it (the posts objective).</summary>
+        public static readonly Vector2Int UnsungHold = new Vector2Int(92, 92);
+        public static readonly Vector2Int[] UnsungPosts = { new Vector2Int(82, 98), new Vector2Int(98, 82), new Vector2Int(84, 84) };
+        static readonly RectInt[] CrossedRocks = { new RectInt(40, 40, 6, 6), new RectInt(64, 64, 6, 6), new RectInt(30, 70, 8, 4), new RectInt(70, 30, 4, 8), new RectInt(20, 40, 6, 3), new RectInt(40, 20, 3, 6) };
+
+        /// <summary>
+        /// Crossed Wires 3: the Compact and the Drift side by side in the south-west, the Unsung hold in the north-east,
+        /// a real base with a computer player behind it. Three Sounding Posts ring the Quietfold.
+        /// </summary>
+        internal static GateProp BuildCrossedWires(GameManager gm, World w, Player me, Player foe)
+        {
+            Ground(w, new Color(0.23f, 0.22f, 0.25f));
+            foreach (var r in CrossedRocks) Rock(w, r);
+            var f = me.faction;
+            var hq = Base(w, me, new Vector2Int(14, 14), new Vector2(-1, -1), true, 6);
+            w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(24, 12), true);
+            w.SpawnBuilding(f.Building(f.barracks), me, new Vector2Int(12, 24), true).SetRally(new Vector3(30, 0, 30), null);
+            for (int i = 0; i < 6; i++) w.SpawnUnit(Role(f, UnitRole.Light), me, new Vector3(27 + (i % 3) * 1.3f, 0, 27 + (i / 3) * 1.3f));
+            for (int i = 0; i < 2; i++) w.SpawnUnit(Role(f, UnitRole.Heavy), me, new Vector3(31 + i * 1.6f, 0, 25));
+            me.ore = 500; me.flux = 150;
+
+            var ally = Ally(w);
+            if (ally != null)
+            {
+                var af = ally.faction;
+                Base(w, ally, new Vector2Int(58, 14), new Vector2(0, -1), true, 5);
+                w.SpawnBuilding(af.Building(af.supply), ally, new Vector2Int(66, 18), true);
+                w.SpawnBuilding(af.Building(af.barracks), ally, new Vector2Int(56, 22), true);
+                for (int i = 0; i < 5; i++) w.SpawnUnit(Role(af, UnitRole.Light), ally, new Vector3(58 + i * 1.3f, 0, 28));
+                ally.ore = 400; ally.flux = 100;
+            }
+
+            // the Unsung hold: the Quietfold, three posts, a Tenter and a Knell, and a computer player that rebuilds
+            var tf = foe.faction;
+            Base(w, foe, UnsungHold, new Vector2(1, 1), true, 6);
+            foreach (var c in UnsungPosts) w.SpawnBuilding(tf.Building(tf.supply), foe, c, true);
+            w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(90, 84), true);
+            w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(87, 89), true);
+            for (int i = 0; i < 6; i++) w.SpawnUnit(Role(tf, UnitRole.Light), foe, new Vector3(86 + (i % 3) * 1.4f, 0, 80 + (i / 3) * 1.4f));
+            foe.ore = 300; foe.flux = 100;
+            Expansion(w, new Vector2Int(53, 53), new Vector2(1, -1), 1000);
+            w.aiSkipsSites.Add(new Vector2Int(53, 53));   // the middle is the players' to take, not the computers'
+            gm.ai = CreateAI(gm, w, foe, me);
+            if (ally != null) gm.moreAIs.Add(CreateAI(gm, w, ally, foe));
+            CameraRig.I.distance = 30f;
+            CameraRig.I.JumpTo(hq.Center + new Vector3(10, 0, 10));
+            return null;
+        }
+
+        /// <summary>Crossed Wires: how many of the three posts still stand (a post the Unsung rebuild on the same spot counts again).</summary>
+        public static int UnsungPostsStanding(World w, Player foe)
+        {
+            if (foe == null) return 0;
+            int n = 0;
+            foreach (var c in UnsungPosts)
+            {
+                var at = new Vector3(c.x + 1f, 0, c.y + 1f);
+                if (w.buildings.Exists(b => b.alive && b.owner == foe && b.def.id == foe.faction.supply && Unit.Dist2D(b.Center, at) < 3f)) n++;
+            }
+            return n;
+        }
+
+        /// <summary>Crossed Wires: the Quietfold at the hold still stands.</summary>
+        public static bool UnsungHoldStands(World w, Player foe) =>
+            foe != null && w.buildings.Exists(b => b.alive && b.owner == foe && b.def.id == foe.faction.hq && Unit.Dist2D(b.Center, new Vector3(UnsungHold.x + 2f, 0, UnsungHold.y + 2f)) < 4f);
 
         static readonly RectInt[] CoreRockHalf = { new RectInt(30, 44, 6, 10), new RectInt(44, 26, 10, 6), new RectInt(8, 50, 10, 4), new RectInt(50, 8, 4, 10), new RectInt(36, 70, 6, 6) };
 

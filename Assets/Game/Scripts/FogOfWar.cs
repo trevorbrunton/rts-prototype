@@ -65,18 +65,25 @@ namespace RTS
             Refresh();
         }
 
+        /// <summary>The local player's own or an ally's (allies share sight, chapter 4).</summary>
+        static bool Friendly(Player me, Player owner) => me != null && me.IsAlly(owner);
+
         public void Refresh()
         {
             for (int i = 0; i < state.Length; i++) if (state[i] == 2) state[i] = 1;
             var me = world.local;
-            foreach (var u in world.units) if (u.owner == me && u.alive) Reveal(u.Pos, u.vision);
-            foreach (var b in world.buildings) if (b.owner == me && b.alive) Reveal(b.Center, b.vision + b.radius * 0.5f);
+            // allies share sight (chapter 4): their units light the fog and are always shown, like your own
+            foreach (var u in world.units) if (Friendly(me, u.owner) && u.alive) Reveal(u.Pos, u.vision);
+            foreach (var b in world.buildings) if (Friendly(me, b.owner) && b.alive) Reveal(b.Center, b.vision + b.radius * 0.5f);
 
             foreach (var u in world.units)
-                if (u.owner != me) u.SetVisible(IsVisible(u.Pos) && u.Targetable);   // a unit in the Seam can't be seen
+                if (u.owner == me) continue;
+                else if (Friendly(me, u.owner)) u.SetVisible(!u.InGate);   // an ally inside a gate stays hidden (ShowInGate)
+                else u.SetVisible(IsVisible(u.Pos) && u.Targetable);   // a unit in the Seam can't be seen
             foreach (var b in world.buildings)
             {
                 if (b.owner == me) continue;
+                if (Friendly(me, b.owner)) { b.seenByLocal = true; b.SetVisible(true); continue; }
                 bool vis = IsVisible(b.Center) || IsVisible(b.ClosestPoint(b.Center + Vector3.one * 99f)) || IsVisible(b.ClosestPoint(b.Center - Vector3.one * 99f));
                 // a hulk adrift (Moorings) shows only while in sight, like a unit; it is remembered again once moored
                 if (b.Adrift) { b.SetVisible(vis); continue; }

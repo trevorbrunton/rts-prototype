@@ -72,7 +72,7 @@ namespace RTS
         public float BonusDamage => def.bonusDamage * FieldRules.DamageFactor(owner.faction, inField);
         /// <summary>Damage of a Volley or Stomp (Dissonance, the Toll), boosted by a resonance field like a shot.</summary>
         public float AbilityDamage => Ability == null ? 0f : Ability.amount * FieldRules.DamageFactor(owner.faction, inField);
-        float Speed => def.speed * owner.KeystoneSpeed * (slowTimer > 0f ? slowFactor : 1f);
+        float Speed => def.speed * owner.KeystoneSpeed * (slowTimer > 0f ? slowFactor : 1f) * SupportSpeedFactor;
 
         // ---------- Checks ----------
 
@@ -83,13 +83,15 @@ namespace RTS
             reason = AbilityRules.CheckUse(Ability, abilityCd, owner.flux, hp);
             if (reason == null && stunTimer > 0f) reason = "Stunned";
             if (reason == null && (leaping || phased || inGate)) reason = "Busy";
+            if (reason == null && Ability.kind == AbilityKind.Swell && !inField) reason = "Only inside a field";
             return reason == null;
         }
 
         public bool CanUseAbility() => AbilityReady;
 
         /// <summary>Whether the ability can be used now, checked with numbers only (no reason text). Cheap enough for every frame.</summary>
-        public bool AbilityReady => alive && owner != null && AbilityRules.IsReady(Ability, abilityCd, owner.flux, hp) && stunTimer <= 0f && !leaping && !phased && !inGate;
+        public bool AbilityReady => alive && owner != null && AbilityRules.IsReady(Ability, abilityCd, owner.flux, hp) && stunTimer <= 0f && !leaping && !phased && !inGate
+            && (Ability.kind != AbilityKind.Swell || inField);
 
         public bool CanUseAbilityOn(Entity t, out string reason)
         {
@@ -137,6 +139,12 @@ namespace RTS
                 case AbilityKind.Stomp:
                     Pay(a);
                     Stomp(a);
+                    return true;
+                case AbilityKind.Overhaul:
+                case AbilityKind.Rally:
+                case AbilityKind.Swell:
+                    Pay(a);
+                    SupportBurst(a);
                     return true;
             }
             reason = "Needs a target";
@@ -241,9 +249,9 @@ namespace RTS
             var hits = scratchEntities;
             hits.Clear();
             foreach (var u in World.I.units)
-                if (u.alive && u.Targetable && u.owner != owner && Dist2D(u.Pos, Pos) - u.radius <= a.radius) hits.Add(u);
+                if (u.alive && u.Targetable && owner.IsEnemy(u.owner) && Dist2D(u.Pos, Pos) - u.radius <= a.radius) hits.Add(u);
             foreach (var b in World.I.buildings)
-                if (b.alive && b.owner != owner && Dist2D(b.ClosestPoint(Pos), Pos) <= a.radius) hits.Add(b);
+                if (b.alive && owner.IsEnemy(b.owner) && Dist2D(b.ClosestPoint(Pos), Pos) <= a.radius) hits.Add(b);
             foreach (var e in hits)
             {
                 if (e is Unit u) u.ApplyStun(a.duration);
@@ -462,7 +470,7 @@ namespace RTS
             var hits = scratchUnits;
             hits.Clear();
             foreach (var u in World.I.units)
-                if (u != mainTarget && u.alive && u.Targetable && u.owner != owner && Dist2D(u.Pos, c) - u.radius <= a.radius) hits.Add(u);
+                if (u != mainTarget && u.alive && u.Targetable && owner.IsEnemy(u.owner) && Dist2D(u.Pos, c) - u.radius <= a.radius) hits.Add(u);
             if (hits.Count > 0) Fx.Play(FxType.Explosion, c + Vector3.up * 0.4f, owner.color, a.radius * 0.5f, 6);
             foreach (var u in hits) u.TakeDamage(ComputeDamage(baseDamage * a.amount, def.hasBonus, BonusDamage * a.amount, def.bonusVs, u), this);
             hits.Clear();

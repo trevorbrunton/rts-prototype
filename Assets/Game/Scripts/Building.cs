@@ -159,6 +159,11 @@ namespace RTS
             reason = null;
             if (!complete) { reason = "Still under construction"; return false; }
             if (adrift) { reason = "Adrift: moor it first"; return false; }
+            if (!string.IsNullOrEmpty(u.requires) && World.I != null && !World.I.HasComplete(owner, u.requires))
+            {
+                reason = "Requires " + owner.faction.Building(u.requires).name;
+                return false;
+            }
             if (queue.Count >= 5) { reason = "Queue is full"; return false; }
             if (owner.ore < u.ore) { reason = "Not enough ore"; return false; }
             if (owner.flux < u.flux) { reason = "Not enough flux"; return false; }

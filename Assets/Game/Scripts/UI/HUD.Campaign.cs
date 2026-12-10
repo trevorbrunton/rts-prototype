@@ -222,10 +222,25 @@ namespace RTS
         Text campaignNote;
 
         /// <summary>"You play the Compact" for a chapter's faction id.</summary>
+        /// <summary>"You play the Compact": one mission's side.</summary>
         static string PlayedBy(string factionId)
         {
             var f = Factions.ById(factionId);
             return f != null ? "You play " + f.name.Replace("The ", "the ") : "";
+        }
+
+        /// <summary>"You play the Compact", or both sides for a chapter played from each (Crossed Wires).</summary>
+        static string PlayedBy(ChapterDef c)
+        {
+            var sides = new System.Collections.Generic.List<string>();
+            foreach (var m in CampaignDefs.Missions)
+            {
+                if (m.chapter != c.number || m.PlayerFaction == null) continue;
+                string name = m.PlayerFaction.name.Replace("The ", "the ");
+                if (!sides.Contains(name)) sides.Add(name);
+            }
+            if (sides.Count == 0) { var f = Factions.ById(c.faction); if (f != null) sides.Add(f.name.Replace("The ", "the ")); }
+            return sides.Count > 0 ? "You play " + string.Join(" and ", sides) : "";
         }
 
         /// <summary>One header row per playable chapter, then its missions; story-only chapters are listed in one line at the end.</summary>
@@ -238,7 +253,7 @@ namespace RTS
             campaignScreen = Backdrop("Campaign", 1f, new Vector2(1300, height), true, out var p, out var footer);
             var t = UIKit.Label(p, "Title", "CAMPAIGN", 56, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
             t.rectTransform.TopRow(-26, 70);
-            var sub = UIKit.Label(p, "Season", CampaignDefs.CampaignTitle + ". The Meridian is broken. Each chapter is told by one side.", 26, UIKit.TextDim);
+            var sub = UIKit.Label(p, "Season", CampaignDefs.CampaignTitle + ". The Meridian is broken. Each chapter is told by one side, until the truce.", 26, UIKit.TextDim);
             sub.rectTransform.TopRow(-100, 40);
             BestFit(sub, 16);
             float y = -156f;
@@ -251,7 +266,7 @@ namespace RTS
                     story.Append(story.Length == 0 ? "Story only for now: " : ", ").Append(c.number).Append(' ').Append(c.title);
                     continue;
                 }
-                var head = UIKit.Label(p, "Chapter " + c.number, "<b>Chapter " + c.number + ": " + c.title + "</b>   " + c.place + "   <color=#41e0d1>" + PlayedBy(c.faction) + "</color>",
+                var head = UIKit.Label(p, "Chapter " + c.number, "<b>Chapter " + c.number + ": " + c.title + "</b>   " + c.place + "   <color=#41e0d1>" + PlayedBy(c) + "</color>",
                     28, UIKit.Accent, TextAnchor.LowerLeft);
                 head.rectTransform.TopRow(y, ChapterH - 8f);
                 BestFit(head, 16);

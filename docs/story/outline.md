@@ -29,7 +29,7 @@ Originality rule for the Seamkin: no hive mind, no swarm, no psionics.
 1. **First Light** (Compact, Ashfall, Gate 7). Varga relights a gate and Seamkin attack it. *Clue:* the Seamkin hit only the gate, never the colony. *New:* core Compact roster, Gate Anchor, tutorial.
 2. **Salt and Ledger** (Drift, Graveyard Belt, Gate 12). Aldana raids Compact salvage; Pike finds a sealed gate log. *Clue:* the failures started at the Spindle. *New:* Drift roster, Moorings, salvage.
 3. **Nine Silences** (Seamkin, the Seam beneath Gate 3). First view inside the Seam; the Cantor prepares to collapse a gate. *Clue:* the Seamkin song of Quiet Hour. *New:* Seamkin roster, Phasing, resonance fields.
-4. **Crossed Wires**: a Compact and Drift truce against the Unsung. *(story only for now)*
+4. **Crossed Wires**: a Compact and Drift truce against the Unsung. Three missions: Handshake, Borrowed Hulls, Crossed Wires.
 5. **The Bleed**: a rebuilt gate tears the Seam. *(story only)*
 6. **Vey**. *(story only)*
 7. **The Chancellor's Hand**: Dane is Senn. *(story only)*

@@ -105,6 +105,9 @@ namespace RTS
             { "first_light", (new[] { "lattice_shard", "lamp_glass", "music_box" }, new[] { "lamp_glass" }) },
             { "cold_salvage", (new[] { "lattice_shard", "gate_log_page", "drift_charm" }, new[] { "gate_log_page" }) },
             { "under_gate_3", (new[] { "lattice_shard", "signal_coil", "seam_bell" }, new[] { "lattice_shard" }) },
+            { "handshake", (new[] { "signal_coil", "drift_charm", "tally_stick" }, new[] { "signal_coil" }) },
+            { "borrowed_hulls", (new[] { "anchor_bolt", "gate_log_page", "drift_charm" }, new[] { "anchor_bolt" }) },
+            { "crossed_wires", (new[] { "seam_bell", "gate_log_page", "tally_stick" }, new[] { "seam_bell" }) },
         };
 
         public static bool HasDrops(string missionId) => drops.ContainsKey(missionId);

@@ -11,12 +11,12 @@ namespace RTS
     /// </summary>
     public sealed class SeamSurgeRules
     {
-        /// <summary>The rules every skirmish reads. Tuning changes these numbers for a run and puts them back after.</summary>
+        /// <summary>The rules a new skirmish copies at its start. Tuning changes these numbers for a run and puts them back after.</summary>
         public static readonly SeamSurgeRules Current = new SeamSurgeRules();
 
         public bool seamSurge;               // the rule is on (skirmish only)
-        public float baseOre = 75f;          // the burst any capturer gets
-        public float gapOre = 250f;          // extra ore per unit of army gap (0..1), only for the side behind
+        public float baseOre = 40f;          // the burst any capturer gets (run 3; run 2 had 75)
+        public float gapOre = 350f;          // extra ore per unit of army gap (0..1), only for the side behind (run 3; run 2 had 250)
         public float holdSeconds = 6f;       // seconds a side must hold the node alone to capture it
         public float radius = 4.5f;          // how close a fighting unit must be to count as holding it
         public float afterClash = 20f;       // the node opens this long after the first unit is lost...
@@ -40,6 +40,9 @@ namespace RTS
         public bool Contest(bool open, bool threat, int homeSupply, float homePower, float enemyKnown) =>
             open && !threat && homeSupply >= contestMinSupply && homeSupply > 0 &&
             (enemyKnown <= 0f || homePower >= contestRatio * enemyKnown && homePower <= contestAhead * enemyKnown);
+
+        /// <summary>A copy, so a match keeps the numbers it started with (a loaded save plays its own rule, not today's tuning).</summary>
+        public SeamSurgeRules Clone() => (SeamSurgeRules)MemberwiseClone();
     }
 
     /// <summary>The node's state. Pure numbers and no scene, so the rule is tested on its own (SeamSurgeTests).</summary>
@@ -99,6 +102,28 @@ namespace RTS
             Holder = -1; Progress = 0f;
             return side;
         }
+
+        /// <summary>
+        /// Puts back a saved node (SurgeSave). Times are game seconds, like <c>World.elapsed</c>. Out-of-range values are
+        /// pulled back in: an unknown phase loads as Waiting, a holder other than 0 or 1 holds nothing.
+        /// </summary>
+        public void Restore(int phase, int holder, float progress, float opensAt, float clashAt, float firstOpen,
+                            int captures0, int captures1, float ore0, float ore1, int behind)
+        {
+            State = phase == (int)Phase.Open ? Phase.Open : phase == (int)Phase.Closed ? Phase.Closed : Phase.Waiting;
+            Holder = State == Phase.Open && (holder == 0 || holder == 1) ? holder : -1;
+            Progress = Holder >= 0 && Finite(progress) ? Mathf.Clamp(progress, 0f, rules.holdSeconds) : 0f;
+            OpensAt = Finite(opensAt) ? opensAt : -1f;
+            if (State == Phase.Closed && OpensAt < 0f) OpensAt = 0f;   // closed with no reopening time: opens at the next step
+            ClashAt = Finite(clashAt) && clashAt >= 0f ? clashAt : -1f;
+            firstOpenAt = Finite(firstOpen) && firstOpen >= 0f ? firstOpen : -1f;
+            if (State != Phase.Waiting && firstOpenAt < 0f) firstOpenAt = 0f;
+            captures[0] = Mathf.Max(0, captures0); captures[1] = Mathf.Max(0, captures1);
+            ore[0] = Finite(ore0) ? Mathf.Max(0f, ore0) : 0f; ore[1] = Finite(ore1) ? Mathf.Max(0f, ore1) : 0f;
+            capturesBehind = Mathf.Clamp(behind, 0, captures[0] + captures[1]);
+        }
+
+        static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
 
         bool OpensFor(float now) =>
             now >= rules.fallback || ClashAt >= 0f && now >= Mathf.Max(rules.earliest, ClashAt + rules.afterClash);

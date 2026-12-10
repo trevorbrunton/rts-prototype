@@ -61,7 +61,7 @@ namespace RTS
             // instead of the rally point (closed between captures too, so it doesn't march home and back). Not straight
             // after a retreat, not when clearly ahead (the leader keeps to its attack plan), and the guard stays home.
             var surge = GameManager.I != null ? GameManager.I.surge : null;
-            var rules = SeamSurgeRules.Current;
+            var rules = surge != null ? surge.Rules : SeamSurgeRules.Current;   // the numbers this match plays (a loaded save keeps its own)
             bool holdSurge = surge != null && surge.Live && now >= plans.RetreatLockUntil && rules.Contest(true, threat, supply, homePower, enemyKnown);
             if (holdSurge)
             {
@@ -569,6 +569,7 @@ namespace RTS
         Vector3? EnemyHome()
         {
             if (intel.TryGetBase(homePos, out var b)) return b;
+            if (foeIsACamp && intel.TryNearestStructure(homePos, out var camp)) return camp;
             int far = -1; float farD = -1f;
             for (int i = 0; i < sites.Count; i++)
             {

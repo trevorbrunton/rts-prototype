@@ -815,13 +815,20 @@ namespace RTS
             foreach (var u in w.units)
             {
                 if (!u.alive || !u.visibleToLocal) continue;
-                Color32 c = u.owner == w.local ? new Color32(90, 255, 120, 255) : new Color32(255, 80, 70, 255);
+                Color32 c = u.owner == w.local ? new Color32(90, 255, 120, 255)
+                    : w.local != null && w.local.IsAlly(u.owner) ? new Color32(90, 190, 255, 255) : new Color32(255, 80, 70, 255);
                 var cell = w.grid.WorldToCell(u.Pos);
                 Plot(cell.x, cell.y, W, H, c, 1);
             }
             minimap.SetPixels32(minimapPixels);
             minimap.Apply(false);
         }
+
+        /// <summary>Green for your own, blue for an ally's (chapter 4), red for an enemy's: on the minimap and health bars.</summary>
+        static Color32 SideColor(Player owner, Player local) =>
+            owner == local ? new Color32(77, 255, 115, 255)
+            : local != null && local.IsAlly(owner) ? new Color32(90, 190, 255, 255)
+            : new Color32(255, 89, 77, 255);
 
         void Plot(int x, int y, int W, int H, Color32 c, int r)
         {
@@ -1176,7 +1183,8 @@ namespace RTS
         void RefreshSingle(Entity e, World w, bool touch)
         {
             bool mine = e.owner == w.local;
-            selName.text = e.DisplayName + (mine ? "" : "  <color=#ff8a80><size=22>enemy</size></color>");
+            bool ally = !mine && w.local != null && w.local.IsAlly(e.owner);
+            selName.text = e.DisplayName + (mine ? "" : ally ? "  <color=#80c8ff><size=22>ally</size></color>" : "  <color=#ff8a80><size=22>enemy</size></color>");
             selHealth.text = "Health " + Mathf.CeilToInt(e.hp) + " / " + Mathf.CeilToInt(e.maxHp) + "     Armor " + e.armor;
             float frac = e.hp / e.maxHp;
             selHpFill.fillAmount = frac;
@@ -1188,7 +1196,9 @@ namespace RTS
 
             if (e is Unit u)
             {
-                selStats.text = "Damage " + RoundStat(u.Damage) + (u.def.hasBonus ? " (+" + RoundStat(u.BonusDamage) + " vs " + u.def.bonusVs.ToString().ToLower() + ")" : "") + "     Range " + u.Range + "     Speed " + u.def.speed;
+                if (!u.def.CanFight)
+                    selStats.text = "No weapon     " + u.def.aura + " " + RoundStat(u.def.aura == AuraKind.Mend ? u.def.auraAmount : u.def.auraAmount * 100f) + (u.def.aura == AuraKind.Mend ? "/s" : "%") + " within " + u.def.auraRadius + (u.def.auraFieldOnly ? " in a field" : "") + "     Speed " + u.def.speed;
+                else selStats.text = "Damage " + RoundStat(u.Damage) + (u.def.hasBonus ? " (+" + RoundStat(u.BonusDamage) + " vs " + u.def.bonusVs.ToString().ToLower() + ")" : "") + "     Range " + u.Range + "     Speed " + u.def.speed;
                 if (!u.IsWorker && (u.owner.WeaponLevel > 0 || u.owner.ArmorLevel > 0))
                     selStats.text += "     <color=#ffd27a>Weapons " + u.owner.WeaponLevel + "  Armour " + u.owner.ArmorLevel + "</color>";
                 if (mine)
@@ -1288,7 +1298,7 @@ namespace RTS
                 if (!u.alive || !u.visibleToLocal) continue;
                 bool sel = w.selection.Contains(u);
                 if (!sel && u.hp >= u.maxHp - 0.5f) continue;
-                Bar(cam, u.Pos + Vector3.up * (u.def.Height + 0.45f), Mathf.Clamp(u.radius * 80f, 40f, 96f), u.hp / u.maxHp, u.owner == w.local ? new Color(0.3f, 1f, 0.45f) : new Color(1f, 0.35f, 0.3f));
+                Bar(cam, u.Pos + Vector3.up * (u.def.Height + 0.45f), Mathf.Clamp(u.radius * 80f, 40f, 96f), u.hp / u.maxHp, SideColor(u.owner, w.local));
             }
             foreach (var b in w.buildings)
             {
@@ -1296,7 +1306,7 @@ namespace RTS
                 bool sel = w.selection.Contains(b);
                 Vector3 top = b.Center + Vector3.up * (b.def.height + 0.6f);
                 float width = b.def.size * 26f;
-                if (sel || b.hp < b.maxHp - 0.5f) Bar(cam, top, width, b.hp / b.maxHp, b.owner == w.local ? new Color(0.3f, 1f, 0.45f) : new Color(1f, 0.35f, 0.3f));
+                if (sel || b.hp < b.maxHp - 0.5f) Bar(cam, top, width, b.hp / b.maxHp, SideColor(b.owner, w.local));
                 if (!b.complete) Bar(cam, top + Vector3.up * 0.55f, width, b.progress, new Color(0.4f, 0.7f, 1f));
                 else if (b.Producing && b.owner == w.local) Bar(cam, top + Vector3.up * 0.55f, width, b.ProductionFraction, UIKit.Gold);
                 if (b.complete && b.Researching && b.owner == w.local) Bar(cam, top + Vector3.up * (b.Producing ? 1.1f : 0.55f), width, b.ResearchFraction, new Color(0.75f, 0.5f, 1f));

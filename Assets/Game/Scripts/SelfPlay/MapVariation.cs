@@ -125,7 +125,8 @@ namespace RTS
             var undo = new DefUndo();
             foreach (var f in factions)
             {
-                foreach (var u in Sorted(f.units)) foreach (var field in UnitFields) Jitter(u, field, r, amount, undo);
+                // support units are left out so the draws for every other unit stay what they were before they existed
+                foreach (var u in Sorted(f.units)) { if (u.IsSupport) continue; foreach (var field in UnitFields) Jitter(u, field, r, amount, undo); }
                 foreach (var b in Sorted(f.buildings)) foreach (var field in BuildingFields) Jitter(b, field, r, amount, undo);
             }
             return undo;
