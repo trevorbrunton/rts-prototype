@@ -202,11 +202,11 @@ namespace RTS
 
         public void NotifyAttacked(Entity victim, Entity source)
         {
-            if (source == null || victim.owner == null) return;
-            // nearby idle soldiers help out
+            if (source == null || victim.owner == null || !victim.owner.IsEnemy(source.owner)) return;
+            // nearby idle soldiers help out, an ally's too
             foreach (var u in units)
             {
-                if (u.owner != victim.owner || u == victim || u.IsWorker || u.order != OrderType.Idle) continue;
+                if (!victim.owner.IsAlly(u.owner) || u == victim || u.IsWorker || u.order != OrderType.Idle) continue;
                 if (Unit.Dist2D(u.Pos, victim.Pos) < 8f) u.Attack(source);
             }
             if (victim.owner == local && Time.time - lastAttackAlert > 10f && GameManager.I != null && GameManager.I.state == GameState.Playing)
@@ -257,7 +257,7 @@ namespace RTS
         /// </summary>
         public bool CanSee(Player viewer, Entity e)
         {
-            if (e.owner == viewer) return true;
+            if (e.owner == viewer || viewer != null && viewer.IsAlly(e.owner)) return true;   // allies share sight (chapter 4)
             if (!e.Targetable) return false;
             if (viewer == local && viewer.isHuman) return e.visibleToLocal;
             var v = VisionOf(viewer);
@@ -271,8 +271,15 @@ namespace RTS
         void RefreshVision()
         {
             foreach (var v in visions) v.Clear();
-            foreach (var u in units) if (u.alive && u.owner != null) visions[u.owner.id].Reveal(u.Pos, u.vision);
-            foreach (var b in buildings) if (b.alive && b.owner != null) visions[b.owner.id].Reveal(b.Center, b.vision + b.radius * 0.5f);
+            foreach (var u in units) if (u.alive && u.owner != null) RevealFor(u.owner, u.Pos, u.vision);
+            foreach (var b in buildings) if (b.alive && b.owner != null) RevealFor(b.owner, b.Center, b.vision + b.radius * 0.5f);
+        }
+
+        /// <summary>What a player's units and structures see, every player on its team sees too.</summary>
+        void RevealFor(Player owner, Vector3 at, float radius)
+        {
+            visions[owner.id].Reveal(at, radius);
+            foreach (var p in players) if (p != owner && p.team == owner.team && p.id < visions.Count) visions[p.id].Reveal(at, radius);
         }
 
         public bool IsValidTarget(Entity attacker, Entity t)

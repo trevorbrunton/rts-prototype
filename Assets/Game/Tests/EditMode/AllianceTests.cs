@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -83,6 +82,50 @@ namespace RTS.Tests
             Assert.IsTrue(w.IsValidTarget(mine, theirs));
             Assert.AreSame(theirs, w.FindNearestEnemy(mine, 10f));
             Assert.IsFalse(w.IsValidTarget(mine, mine));
+        }
+        [Test]
+        public void AlliesShareSight()
+        {
+            var w = NewWorld(3);
+            var a = w.players[0]; var ally = w.players[1]; var foe = w.players[2];
+            ally.team = a.team;
+            w.SpawnUnit(Picket, a, new Vector3(6f, 0f, 6f));
+            w.SpawnUnit(Picket, ally, new Vector3(40f, 0f, 40f));
+            var enemy = w.SpawnUnit(Picket, foe, new Vector3(42f, 0f, 40f));
+            w.RefreshVisionNow();
+            Assert.IsTrue(w.VisionOf(a).IsVisible(new Vector3(40f, 0f, 40f)), "the ally's unit lights my map");
+            Assert.IsTrue(w.CanSee(a, enemy), "an enemy next to my ally is in my sight");
+            Assert.IsFalse(w.VisionOf(foe).IsVisible(new Vector3(6f, 0f, 6f)), "the third side shares nothing");
+        }
+
+        [Test]
+        public void AnAllysShotDoesntProvokeAReply()
+        {
+            var w = NewWorld(2);
+            var a = w.players[0]; var ally = w.players[1];
+            ally.team = a.team;
+            var mine = w.SpawnUnit(Picket, a, new Vector3(20f, 0f, 20f));
+            var helper = w.SpawnUnit(Picket, a, new Vector3(22f, 0f, 20f));
+            var friend = w.SpawnUnit(Picket, ally, new Vector3(21.5f, 0f, 22f));
+            w.RefreshVisionNow();
+            mine.TakeDamage(1f, friend);
+            Assert.AreEqual(OrderType.Idle, mine.order, "no return fire on an ally");
+            Assert.AreEqual(OrderType.Idle, helper.order, "no one rushes over to help against an ally");
+            Assert.IsNull(mine.target);
+        }
+
+        [Test]
+        public void AnAllysIdleUnitsHelpAgainstAnAttacker()
+        {
+            var w = NewWorld(3);
+            var a = w.players[0]; var ally = w.players[1]; var foe = w.players[2];
+            ally.team = a.team;
+            var mine = w.SpawnUnit(Picket, a, new Vector3(20f, 0f, 20f));
+            var friend = w.SpawnUnit(Picket, ally, new Vector3(23f, 0f, 20f));
+            var enemy = w.SpawnUnit(Picket, foe, new Vector3(20f, 0f, 24f));
+            w.RefreshVisionNow();
+            mine.TakeDamage(1f, enemy);
+            Assert.AreSame(enemy, friend.target, "the ally's idle soldier joins in");
         }
     }
 }
