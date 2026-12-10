@@ -665,7 +665,7 @@ namespace RTS
             }
             GM.CancelHeldFor(units);   // whatever this right-click becomes, it replaces a held ability
 
-            if (e != null && e.owner != W.local && W.CanSee(W.local, e))
+            if (e != null && W.local != null && W.local.IsEnemy(e.owner) && W.CanSee(W.local, e))   // a click on an ally is a move
             {
                 foreach (var u in units) u.Attack(e);
                 Effect.Marker(e.Pos, new Color(1f, 0.3f, 0.25f));

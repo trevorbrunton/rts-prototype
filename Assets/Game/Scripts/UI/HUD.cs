@@ -815,7 +815,8 @@ namespace RTS
             foreach (var u in w.units)
             {
                 if (!u.alive || !u.visibleToLocal) continue;
-                Color32 c = SideColor(u.owner, w.local);
+                Color32 c = u.owner == w.local ? new Color32(90, 255, 120, 255)
+                    : w.local != null && w.local.IsAlly(u.owner) ? new Color32(90, 190, 255, 255) : new Color32(255, 80, 70, 255);
                 var cell = w.grid.WorldToCell(u.Pos);
                 Plot(cell.x, cell.y, W, H, c, 1);
             }

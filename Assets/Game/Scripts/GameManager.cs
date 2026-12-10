@@ -31,7 +31,10 @@ namespace RTS
         public string endTitle = "", endDetail = "";
         public string objective = "";
         public AIController ai;
-        /// <summary>Computer players beyond the main opponent: an ally or a third side in a chapter 4 mission. Ticked after ai.</summary>
+        /// <summary>
+        /// Computer players beyond the main opponent: an ally or a third side in a chapter 4 mission. Ticked after ai.
+        /// Only the scenario's setup adds to it: a load rebuilds the scenario, then recreates these, so one added mid-match would be lost.
+        /// </summary>
         public readonly System.Collections.Generic.List<AIController> moreAIs = new System.Collections.Generic.List<AIController>();
         /// <summary>An AI playing the local slot (self-play tests only). Ticked here with the other so the order is fixed.</summary>
         public AIController localAI;
