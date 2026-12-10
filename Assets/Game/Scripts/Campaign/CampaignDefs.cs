@@ -314,7 +314,7 @@ namespace RTS
                         "The Unsung have seen the hulls as well.",
                     debrief = "The flats are bare to the frame. The Long Tally's holds are full for the first time in a year, " +
                               "and both Gate Anchors still stand, which Oren checks twice. The Ledger logs it as a loan repaid. " +
-                              "Rhee isn't sure who owes whom now. In one of the old hulls, Pike found a Directorate crate the Unsung had already opened.",
+                              "Rhee isn't sure who owes whom now. In one of the old hulls, Pike found an old Meridian Authority crate the Unsung had already opened.",
                     defeat = "Nothing of the Long Tally is left on the flats. Varga's colony closes its anchors, and its gate.",
                     objectives =
                     {

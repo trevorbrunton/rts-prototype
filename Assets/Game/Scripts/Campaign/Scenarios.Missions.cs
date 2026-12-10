@@ -196,7 +196,6 @@ namespace RTS
             for (int i = 0; i < 4; i++) w.SpawnUnit(Role(f, UnitRole.Light), me, new Vector3(23 + (i % 2) * 1.3f, 0, 24 + (i / 2) * 1.3f));
             for (int i = 0; i < 2; i++) w.SpawnUnit(Role(f, UnitRole.Raider), me, new Vector3(26 + i * 1.3f, 0, 22));
             me.ore = 350; me.flux = 50;
-            Expansion(w, new Vector2Int(38, 42), new Vector2(1, 1), 900);   // the hulls
             w.SpawnUnit(f.WorkerDef, me, WreckMoorSite + new Vector3(-3.5f, 0, -3.5f));   // Pike, already on the hulls
 
             // the Compact colony to the north-west, and its two anchors on loan
@@ -224,6 +223,8 @@ namespace RTS
                 foreach (var c in camp) allyAI.KnowOf(c);
                 gm.moreAIs.Add(allyAI);
             }
+            // the hulls, laid after the colony's computer player is made, so it doesn't count them as a base site to take
+            Expansion(w, new Vector2Int(38, 42), new Vector2(1, 1), 900);
             gm.waves = new WaveDirector(w, foe, me, gm.difficulty)
             {
                 totalWaves = 3, nextWaveAt = 180f, interval = 60f, sizeScale = 0.7f, finalHeavy = true,
