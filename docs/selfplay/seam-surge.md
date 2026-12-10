@@ -6,7 +6,7 @@ An opt-in skirmish rule from arXiv paper 2405.19843 (see [the build plan](../res
 
 - A neutral node opens in the middle of the map (the nearest free cell to the centre) 20 s after the first unit is lost. It never opens before 3:00, and it always opens by 5:30 even if nobody has fought.
 - A side **captures** it by holding it alone for 6 s with fighting units within 4.5 cells (workers, phased and gated units don't count). If both sides are on it, progress waits. If it is left empty, progress starts again.
-- The capturer gets an ore burst: **75 + 250 × army gap**, where the gap is how far the capturer's army was behind at that moment (the FunMeter army lead, 0 to 1). A side that is ahead or even gets the 75 alone, so the node never widens a lead by more than 75 ore, and it still matters between even sides.
+- The capturer gets an ore burst: **40 + 350 × army gap** (run 3's numbers; runs 1 and 2 used 75 + 250), where the gap is how far the capturer's army was behind at that moment (the FunMeter army lead, 0 to 1). A side that is ahead or even gets the 40 alone, so the node never widens a lead by more than 40 ore, and it still matters between even sides.
 - After a capture the node closes for 75 s, then opens again.
 - Once it has opened, the computer players keep their home army by it instead of at the rally point, also while it is closed between captures (so they don't march home and back). They don't when attacked at home, with under 6 supply at home, straight after a retreat (while regrouping), when their whole home army has under half the power of what they know of the enemy (its army plus known turrets at part weight), or when it has over 1.3 times that power (a clear leader keeps to its attack plan, so the node goes to the side that needs it). Time spent waiting by the node counts toward the idle move-out, so an army there still launches attacks. A rival's home guard stays at home. Attacks, retreats and raids work as before, and attacks launch from the node.
 - A ring marks the node: grey while closed, violet when open, and the holder's colour while a side is capturing it.
@@ -18,8 +18,8 @@ Saved with the match: a loaded skirmish puts the node back where it stood, in th
 | Key | Default | What it does |
 |---|---|---|
 | `objective.seamSurge` | 0 | 1 turns the rule on |
-| `objective.baseOre` | 75 | burst for any capture |
-| `objective.gapOre` | 250 | extra ore per unit of army gap, side behind only |
+| `objective.baseOre` | 40 | burst for any capture (75 before run 3) |
+| `objective.gapOre` | 350 | extra ore per unit of army gap, side behind only (250 before run 3) |
 | `objective.holdSeconds` | 6 | seconds held alone to capture |
 | `objective.radius` | 4.5 | capture area |
 | `objective.afterClash`, `objective.earliest`, `objective.fallback` | 20, 180, 330 | when it first opens |
@@ -80,8 +80,8 @@ Open:
 Against the plan's "done when":
 - **Army comebacks:** passed, at or above the 22% baseline in every mirror, and up from 30% to 45% in easy mirrors.
 - **Holder wins:** passed in normal and hard mirrors (55% and 59%, down from 67% and 69% in run 2), and about 68% across the three mirrors together. Easy mirrors are still at 86%.
-- **Faction balance:** Seamkin is at 38 to 39% with the Surge off and on alike, so it comes from the `PERTURB=eval` setting at this commit, not from the node. The same commit without the perturbations (round support-1) had Seamkin at 52%. With the node on, Compact rises from 56% to 61% and Drift falls from 57% to 51%.
+- **Faction balance (the plan asks for Normal faction balance inside 45 to 55%):** not met, on two counts. Seamkin is at 38 to 39% with the Surge off and on alike, so it comes from the `PERTURB=eval` setting at this commit, not from the node. The same commit without the perturbations (round support-1) had Seamkin at 52%. With the node on, Compact rises from 56% to 61%, outside the band, and Drift falls from 57% to 51%. A run without the perturbations is needed before the rule could be on by default.
 
 Result: run 3's numbers are now the defaults (`SeamSurgeRules`), and the rule stays off by default. Open: the easy AI's move-out while the node is up (the easy mirror is the outlier on holder wins and never-attacking sides), and why Seamkin does badly under the eval perturbations.
 
-Data: `surge-off-data.md`, `surge-on-data.md`, `surge-on2-data.md` on the Mac (`~/projects/rts-pr50/docs/selfplay`). Not committed, because they are 3 large generated reports.
+Run 3 data: `surge-off3-data.md` and `surge-on3-data.md` on Mousey (`~/Projects/rts-test-9ajuqj/docs/selfplay`). Earlier data: `surge-off-data.md`, `surge-on-data.md`, `surge-on2-data.md` on the Mac (`~/projects/rts-pr50/docs/selfplay`). Not committed, because they are 3 large generated reports.

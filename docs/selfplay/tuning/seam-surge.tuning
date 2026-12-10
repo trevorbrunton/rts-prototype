@@ -1,3 +1,3 @@
-# The Seam Surge comeback node on (arXiv build plan item C), at its starting numbers.
+# The Seam Surge comeback node on (arXiv build plan item C), at the shipped numbers (run 3's since 11 Dec; runs 1 and 2 used 75 / 250).
 # Use:  TUNING=docs/selfplay/tuning/seam-surge.tuning PERTURB=eval tools/selfplay.sh surge-1
 objective.seamSurge = 1
