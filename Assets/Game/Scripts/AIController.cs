@@ -272,14 +272,14 @@ namespace RTS
             int fighters = 0;
             foreach (var u in w.units)
             {
-                if (u.owner == me || u.owner == null || !u.alive || !u.Targetable || !vision.IsVisible(u.Pos)) continue;   // nothing seen of a unit in the Seam
+                if (!me.IsEnemy(u.owner) || !u.alive || !u.Targetable || !vision.IsVisible(u.Pos)) continue;   // nothing seen of a unit in the Seam
                 seenUnits.Add(u);
                 intel.SeeUnit(u.uid, u.def, u.hp, u.Pos, now);
                 if (!u.IsWorker) fighters++;
             }
             foreach (var b in w.buildings)
             {
-                if (b.owner == me || b.owner == null || !b.alive || !vision.SeesRect(b.cell, b.def.size)) continue;
+                if (!me.IsEnemy(b.owner) || !b.alive || !vision.SeesRect(b.cell, b.def.size)) continue;
                 seenBuildings.Add(b);
                 intel.SeeBuilding(b.uid, b.def, b.hp, b.Center, now);
             }

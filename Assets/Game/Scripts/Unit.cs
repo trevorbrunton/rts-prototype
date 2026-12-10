@@ -298,7 +298,7 @@ namespace RTS
 
         protected override void OnAttacked(Entity source)
         {
-            if (source == null || !source.alive || source.owner == owner) return;
+            if (source == null || !source.alive || owner == null || !owner.IsEnemy(source.owner)) return;
             if (!def.CanFight && !IsWorker) { if (order == OrderType.Idle || order == OrderType.AttackMove) FleeFrom(source.Pos); return; }
             if (order == OrderType.Idle && !IsWorker)
             {

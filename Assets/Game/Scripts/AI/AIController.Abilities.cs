@@ -42,7 +42,7 @@ namespace RTS
                     case AbilityKind.Overclock:
                     {
                         var t = u.target;
-                        bool inRange = t != null && t.alive && t.owner != me && t.EdgeDistance(u.Pos) - u.radius <= u.Range + 0.5f;
+                        bool inRange = t != null && t.alive && me.IsEnemy(t.owner) && t.EdgeDistance(u.Pos) - u.radius <= u.Range + 0.5f;
                         if (AbilityAI.ShouldOverclock(u.hp, u.maxHp, a.hpCost, inRange) && Roll()) Used(u.TryUseAbility(out _), a);
                         break;
                     }
@@ -143,7 +143,7 @@ namespace RTS
         {
             Unit prey = null; float best = float.MaxValue;
             bool raider = raiderSet.Contains(u);
-            if (u.target is Unit tu && tu.alive && tu.owner != me) { prey = tu; best = tu.EdgeDistance(u.Pos) - u.radius; }
+            if (u.target is Unit tu && tu.alive && me.IsEnemy(tu.owner)) { prey = tu; best = tu.EdgeDistance(u.Pos) - u.radius; }
             else
                 foreach (var e in seenUnits)
                 {

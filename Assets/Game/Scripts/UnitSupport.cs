@@ -120,13 +120,13 @@ namespace RTS
             var w = World.I;
             foreach (var u in w.units)
             {
-                if (u.owner == owner || !u.alive || u.IsWorker || !u.def.CanFight || !u.Targetable || !w.CanSee(owner, u)) continue;
+                if (!owner.IsEnemy(u.owner) || !u.alive || u.IsWorker || !u.def.CanFight || !u.Targetable || !w.CanSee(owner, u)) continue;
                 float margin = u.EdgeDistance(Pos) - radius - u.Range;
                 if (margin < worstMargin) { worstMargin = margin; worst = u; }
             }
             foreach (var b in w.buildings)
             {
-                if (b.owner == owner || !b.alive || !b.complete || !b.def.IsTurret || !w.CanSee(owner, b)) continue;
+                if (!owner.IsEnemy(b.owner) || !b.alive || !b.complete || !b.def.IsTurret || !w.CanSee(owner, b)) continue;
                 float margin = Dist2D(Pos, b.ClosestPoint(Pos)) - radius - b.def.range;
                 if (margin < worstMargin) { worstMargin = margin; worst = b; }
             }

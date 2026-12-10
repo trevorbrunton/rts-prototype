@@ -1,0 +1,88 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace RTS.Tests
+{
+    /// <summary>
+    /// Teams (chapter 4a, Crossed Wires): players on one team are allies and don't target each other.
+    /// Each player starts on a team of its own, so a plain match is unchanged.
+    /// </summary>
+    public class AllianceTests
+    {
+        [TearDown]
+        public void CleanUp()
+        {
+            if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
+            LogAssert.ignoreFailingMessages = false;
+        }
+
+        static World NewWorld(int players)
+        {
+            LogAssert.ignoreFailingMessages = true;
+            if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
+            var w = World.Create(48, 48);
+            var factions = new[] { Factions.Compact, Factions.Drift, Factions.Seamkin };
+            for (int i = 0; i < players; i++) w.AddPlayer("P" + i, factions[i % factions.Length], Color.white, false);
+            return w;
+        }
+
+        static UnitDef Picket => Factions.Compact.Unit("picket");
+
+        [Test]
+        public void EachPlayerStartsOnATeamOfItsOwn()
+        {
+            var w = NewWorld(3);
+            var a = w.players[0]; var b = w.players[1]; var c = w.players[2];
+            Assert.AreNotEqual(a.team, b.team); Assert.AreNotEqual(b.team, c.team);
+            Assert.IsTrue(a.IsEnemy(b)); Assert.IsTrue(b.IsEnemy(c));
+            Assert.IsFalse(a.IsEnemy(a), "never your own enemy");
+            Assert.IsFalse(a.IsEnemy(null), "nobody's units are no one's enemy");
+            Assert.IsTrue(a.IsAlly(a)); Assert.IsFalse(a.IsAlly(b));
+        }
+
+        [Test]
+        public void PlayersOnOneTeamAreAlliesNotEnemies()
+        {
+            var w = NewWorld(3);
+            var a = w.players[0]; var b = w.players[1]; var c = w.players[2];
+            b.team = a.team;
+            Assert.IsFalse(a.IsEnemy(b)); Assert.IsFalse(b.IsEnemy(a));
+            Assert.IsTrue(a.IsAlly(b)); Assert.IsTrue(b.IsAlly(a));
+            Assert.IsTrue(a.IsEnemy(c)); Assert.IsTrue(c.IsEnemy(b));
+        }
+
+        [Test]
+        public void PlayersOnOneTeamDontTargetEachOther()
+        {
+            var w = NewWorld(3);
+            var a = w.players[0]; var ally = w.players[1]; var foe = w.players[2];
+            ally.team = a.team;
+            var mine = w.SpawnUnit(Picket, a, new Vector3(20f, 0f, 20f));
+            var friend = w.SpawnUnit(Picket, ally, new Vector3(21.5f, 0f, 20f));
+            w.RefreshVisionNow();
+            Assert.IsFalse(w.IsValidTarget(mine, friend), "an ally is not a target");
+            Assert.IsFalse(w.IsValidTarget(friend, mine));
+            Assert.IsNull(w.FindNearestEnemy(mine, 10f), "no enemy near, only an ally");
+
+            var enemy = w.SpawnUnit(Picket, foe, new Vector3(23f, 0f, 20f));
+            w.RefreshVisionNow();
+            Assert.IsTrue(w.IsValidTarget(mine, enemy));
+            Assert.AreSame(enemy, w.FindNearestEnemy(mine, 10f), "the nearer ally is passed over for the enemy");
+            Assert.AreSame(enemy, w.FindNearestEnemy(friend, 10f));
+        }
+
+        [Test]
+        public void TwoPlayerMatchIsUnchanged()
+        {
+            var w = NewWorld(2);
+            var mine = w.SpawnUnit(Picket, w.players[0], new Vector3(20f, 0f, 20f));
+            var theirs = w.SpawnUnit(Picket, w.players[1], new Vector3(22f, 0f, 20f));
+            w.RefreshVisionNow();
+            Assert.IsTrue(w.IsValidTarget(mine, theirs));
+            Assert.AreSame(theirs, w.FindNearestEnemy(mine, 10f));
+            Assert.IsFalse(w.IsValidTarget(mine, mine));
+        }
+    }
+}

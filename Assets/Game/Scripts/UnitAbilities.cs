@@ -249,9 +249,9 @@ namespace RTS
             var hits = scratchEntities;
             hits.Clear();
             foreach (var u in World.I.units)
-                if (u.alive && u.Targetable && u.owner != owner && Dist2D(u.Pos, Pos) - u.radius <= a.radius) hits.Add(u);
+                if (u.alive && u.Targetable && owner.IsEnemy(u.owner) && Dist2D(u.Pos, Pos) - u.radius <= a.radius) hits.Add(u);
             foreach (var b in World.I.buildings)
-                if (b.alive && b.owner != owner && Dist2D(b.ClosestPoint(Pos), Pos) <= a.radius) hits.Add(b);
+                if (b.alive && owner.IsEnemy(b.owner) && Dist2D(b.ClosestPoint(Pos), Pos) <= a.radius) hits.Add(b);
             foreach (var e in hits)
             {
                 if (e is Unit u) u.ApplyStun(a.duration);
@@ -470,7 +470,7 @@ namespace RTS
             var hits = scratchUnits;
             hits.Clear();
             foreach (var u in World.I.units)
-                if (u != mainTarget && u.alive && u.Targetable && u.owner != owner && Dist2D(u.Pos, c) - u.radius <= a.radius) hits.Add(u);
+                if (u != mainTarget && u.alive && u.Targetable && owner.IsEnemy(u.owner) && Dist2D(u.Pos, c) - u.radius <= a.radius) hits.Add(u);
             if (hits.Count > 0) Fx.Play(FxType.Explosion, c + Vector3.up * 0.4f, owner.color, a.radius * 0.5f, 6);
             foreach (var u in hits) u.TakeDamage(ComputeDamage(baseDamage * a.amount, def.hasBonus, BonusDamage * a.amount, def.bonusVs, u), this);
             hits.Clear();

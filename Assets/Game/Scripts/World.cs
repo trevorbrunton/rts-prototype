@@ -277,7 +277,7 @@ namespace RTS
 
         public bool IsValidTarget(Entity attacker, Entity t)
         {
-            return t != null && t.alive && t.Targetable && t.owner != attacker.owner && CanSee(attacker.owner, t);
+            return t != null && t.alive && t.Targetable && attacker.owner != null && attacker.owner.IsEnemy(t.owner) && CanSee(attacker.owner, t);
         }
 
         /// <summary>Whether any of this player's structures stands within radius of a point (the Compact's Mandate).</summary>
@@ -310,7 +310,7 @@ namespace RTS
             Vector3 p = from.Pos;
             foreach (var u in units)
             {
-                if (u.owner == from.owner || !u.alive || !u.Targetable || !CanSee(from.owner, u)) continue;
+                if (from.owner == null || !from.owner.IsEnemy(u.owner) || !u.alive || !u.Targetable || !CanSee(from.owner, u)) continue;
                 float d = Unit.Dist2D(p, u.Pos) - u.radius;
                 if (d > range) continue;
                 float score = d - (u.IsWorker ? 0f : 4f);
@@ -318,7 +318,7 @@ namespace RTS
             }
             foreach (var b in buildings)
             {
-                if (b.owner == from.owner || !b.alive || !CanSee(from.owner, b)) continue;
+                if (from.owner == null || !from.owner.IsEnemy(b.owner) || !b.alive || !CanSee(from.owner, b)) continue;
                 float d = Unit.Dist2D(p, b.ClosestPoint(p));
                 if (d > range) continue;
                 float score = d + (b.def.IsTurret ? 0f : 6f);
