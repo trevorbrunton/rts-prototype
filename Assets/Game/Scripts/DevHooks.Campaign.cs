@@ -405,6 +405,30 @@ namespace RTS
             Check(gm.waves.Finished, "Borrowed Hulls: all three Unsung attacks came and were beaten");
         }
 
+        /// <summary>Crossed Wires 3: both allies against a real Unsung base; the posts first, then the Quietfold.</summary>
+        IEnumerator DriveCrossedWires()
+        {
+            var gm = GameManager.I; var w = World.I; var me = w.local;
+            var t = gm.mission.tracker;
+            var ally = Scenarios.Ally(w);
+            Check(ally != null && me.IsAlly(ally) && gm.ai != null && gm.ai.Owner == gm.enemy && gm.moreAIs.Count == 1, "Crossed Wires: an Unsung computer player against two allies");
+            Check(Scenarios.UnsungPostsStanding(w, gm.enemy) == 3 && Scenarios.UnsungHoldStands(w, gm.enemy), "Crossed Wires: three posts ring a standing Quietfold");
+            var hitter = w.units.Find(u => u.alive && u.owner == me && !u.IsWorker);
+            Check(hitter != null, "Crossed Wires: a soldier to do the breaking");
+            if (hitter == null) yield break;
+            // the fold falling first doesn't skip the posts: they come first
+            foreach (var b in w.buildings.ToArray())
+                if (b.alive && b.owner == gm.enemy && b.def.id == gm.enemy.faction.supply && t.StateOf("posts") != ObjectiveState.Done)
+                { b.TakeDamage(b.hp + 1000f, hitter); yield return new WaitForSecondsRealtime(0.3f); }
+            yield return new WaitForSecondsRealtime(0.5f);
+            Check(t.StateOf("posts") == ObjectiveState.Done, "Crossed Wires: breaking the three posts completes the first objective (" + t.StateOf("posts") + ", " + Scenarios.UnsungPostsStanding(w, gm.enemy) + " standing)");
+            Check(gm.state == GameState.Playing, "Crossed Wires: still playing while the fold stands");
+            foreach (var b in w.buildings.ToArray())
+                if (b.alive && b.owner == gm.enemy && b.def.id == gm.enemy.faction.hq) b.TakeDamage(b.hp + 1000f, hitter);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Check(t.StateOf("stronghold") == ObjectiveState.Done, "Crossed Wires: the Quietfold down completes the mission (" + t.StateOf("stronghold") + ")");
+        }
+
         /// <summary>Losing every structure ends the mission in defeat with its own line, and records nothing.</summary>
         IEnumerator LoseCheck(int i)
         {
@@ -545,6 +569,7 @@ namespace RTS
                     case "under_gate_3": yield return DriveUnderGate3(); break;
                     case "handshake": yield return DriveHandshake(); break;
                     case "borrowed_hulls": yield return DriveBorrowedHulls(); break;
+                    case "crossed_wires": yield return DriveCrossedWires(); break;
                     default: Check(false, "no test driver for mission " + CampaignDefs.Missions[i].id); break;
                 }
                 yield return WaitForEnd(30f);

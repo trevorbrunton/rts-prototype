@@ -332,6 +332,36 @@ namespace RTS
                             hintTouch = "The Unsung may go for the colony too. Losing it doesn't lose the mission." },
                     },
                 },
+                new MissionDef
+                {
+                    id = "crossed_wires", chapter = 4, playerFaction = CompactId, enemyFaction = SeamkinId, allyFaction = DriftId,
+                    enemyName = "The Unsung", allyName = "The Long Tally",
+                    title = "Crossed Wires", subtitle = "Ashfall, the Unsung hold", mapSize = 110, build = Scenarios.BuildCrossedWires,
+                    story =
+                        "The Unsung have a home on Ashfall after all: a Quietfold in the north-east, ringed by Sounding Posts. " +
+                        "Inside that ring they heal as fast as anyone can hurt them.\n\n" +
+                        "Commander Ilse Varga and Captain Rhee Aldana have agreed on one thing: it comes down, together. " +
+                        "Break the posts and the field goes quiet. Then the fold.\n\n" +
+                        "Oren Mbeki says it is the first plan he has liked in weeks. The Ledger says it has noticed the Long Tally's guns " +
+                        "are pointed at the Unsung, \"for now\", and would like that in writing.",
+                    debrief = "The Quietfold closes and the Unsung scatter into the Seam. In the wreck of the fold, Pike finds a Compact gate log, " +
+                              "the same Meridian Authority seal as the one from the Graveyard Belt, and hands it to Rhee, not to Varga. " +
+                              "Varga sees. The Ledger closes the column marked \"Debts, mutual\" and opens one marked \"Questions\". " +
+                              "The truce holds the night. Nobody on Ashfall sleeps.",
+                    defeat = "The colony falls under the Unsung field. The Long Tally takes what it can carry and leaves you to the dark.",
+                    objectives =
+                    {
+                        new ObjectiveDef { id = "posts", text = "Break the three Sounding Posts around the Unsung hold", target = 3,
+                            hintMouse = "Seamkin hit harder and heal inside their fields. The posts are the field's edges: attack-move onto one (A, then left-click) with a big group, then the next.",
+                            hintTouch = "Seamkin hit harder and heal inside their fields. The posts are the field's edges: long-press one to attack-move with a big group, then the next." },
+                        new ObjectiveDef { id = "stronghold", text = "Bring down the Quietfold",
+                            hintMouse = "With the posts down, the fold has only its own field. Bring the Drift with you: they hit hard and leave fast.",
+                            hintTouch = "With the posts down, the fold has only its own field. Bring the Drift with you: they hit hard and leave fast." },
+                        new ObjectiveDef { id = "ally", text = "Keep the Long Tally's Mooring standing", bonus = true,
+                            hintMouse = "The Unsung will raid the Drift landing too. Losing it doesn't lose the mission.",
+                            hintTouch = "The Unsung will raid the Drift landing too. Losing it doesn't lose the mission." },
+                    },
+                },
             };
         }
 

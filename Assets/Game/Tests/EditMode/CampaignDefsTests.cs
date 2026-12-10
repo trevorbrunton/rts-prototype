@@ -6,7 +6,7 @@ namespace RTS.Tests
 {
     /// <summary>
     /// The campaign's data: Season One's chapters (docs/story/outline.md), their missions, factions and teaching hints.
-    /// Chapter 1 has three missions, chapters 2 and 3 one shell mission each, chapter 4 its first two, and 5 to 8 are story only.
+    /// Chapter 1 has three missions, chapters 2 and 3 one shell mission each, chapter 4 three, and 5 to 8 are story only.
     /// </summary>
     public class CampaignDefsTests
     {
@@ -21,7 +21,7 @@ namespace RTS.Tests
             Assert.AreEqual("landfall", CampaignDefs.Missions[0].id);
             Assert.AreEqual("hold_the_line", CampaignDefs.Missions[1].id);
             Assert.AreEqual("first_light", CampaignDefs.Missions[2].id);
-            Assert.AreEqual(7, CampaignDefs.Missions.Count, "three in chapter 1, one shell each in chapters 2 and 3, two in chapter 4 so far");
+            Assert.AreEqual(8, CampaignDefs.Missions.Count, "three in chapter 1, one shell each in chapters 2 and 3, three in chapter 4");
         }
 
         [Test]
@@ -58,7 +58,7 @@ namespace RTS.Tests
             Assert.AreEqual(3, new List<MissionDef>(InChapter(1)).Count);
             Assert.AreEqual(1, new List<MissionDef>(InChapter(2)).Count);
             Assert.AreEqual(1, new List<MissionDef>(InChapter(3)).Count);
-            Assert.AreEqual(2, new List<MissionDef>(InChapter(4)).Count, "Handshake and Borrowed Hulls; Crossed Wires follows");
+            Assert.AreEqual(3, new List<MissionDef>(InChapter(4)).Count, "Handshake, Borrowed Hulls, Crossed Wires");
         }
 
         [Test]
@@ -256,6 +256,8 @@ namespace RTS.Tests
             p.RecordVictory(CampaignDefs.IndexOf("handshake"), 100f, false);
             StringAssert.Contains("Chapter 3 complete", CampaignDefs.ProgressNote(p), "chapter 4 is half played");
             p.RecordVictory(CampaignDefs.IndexOf("borrowed_hulls"), 100f, false);
+            StringAssert.Contains("Chapter 3 complete", CampaignDefs.ProgressNote(p));
+            p.RecordVictory(CampaignDefs.IndexOf("crossed_wires"), 100f, false);
             StringAssert.Contains("Every chapter", CampaignDefs.ProgressNote(p));
         }
 
@@ -276,7 +278,21 @@ namespace RTS.Tests
             Assert.IsTrue(CampaignDefs.IsLastInChapter(3));
             Assert.IsTrue(CampaignDefs.IsLastInChapter(4));
             Assert.IsFalse(CampaignDefs.IsLastInChapter(5));
-            Assert.IsTrue(CampaignDefs.IsLastInChapter(6));
+            Assert.IsFalse(CampaignDefs.IsLastInChapter(6));
+            Assert.IsTrue(CampaignDefs.IsLastInChapter(7));
+        }
+
+        [Test]
+        public void CrossedWiresBreaksThePostsThenTheFold()
+        {
+            var m = CampaignDefs.Missions[CampaignDefs.IndexOf("crossed_wires")];
+            Assert.AreEqual(4, m.chapter);
+            Assert.AreSame(Factions.Compact, m.PlayerFaction);
+            Assert.AreSame(Factions.Drift, m.AllyFaction);
+            CollectionAssert.AreEqual(new[] { "posts", "stronghold", "ally" }, m.objectives.ConvertAll(o => o.id));
+            Assert.AreEqual(Scenarios.UnsungPosts.Length, m.objectives[0].target);
+            Assert.AreEqual("sounding_post", Factions.Seamkin.supply, "the posts objective counts the Seamkin supply structure");
+            StringAssert.Contains("Questions", m.debrief, "the truce cracks at the end");
         }
 
         [Test]

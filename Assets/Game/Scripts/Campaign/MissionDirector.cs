@@ -185,7 +185,10 @@ namespace RTS
                 // resonance fields: a finished field structure (not the main base) near the gate core
                 // Handshake: a soldier at the Drift landing; the bonus, their Mooring still up when the attacks are over
                 case "meet": return w.units.Exists(u => u.alive && u.owner == me && !u.IsWorker && Unit.Dist2D(u.Pos, Scenarios.DriftLanding) <= Scenarios.MeetRadius);
-                case "ally": { var ally = Scenarios.Ally(w); return ally != null && gm.waves != null && gm.waves.Finished && w.MainBase(ally) != null; }
+                case "ally": { var ally = Scenarios.Ally(w); return ally != null && w.MainBase(ally) != null && (gm.waves != null ? gm.waves.Finished : !Scenarios.UnsungHoldStands(w, gm.enemy)); }
+                // Crossed Wires: the three posts around the Unsung hold, then the Quietfold itself
+                case "posts": return Scenarios.UnsungPostsStanding(w, gm.enemy) == 0;
+                case "stronghold": return !Scenarios.UnsungHoldStands(w, gm.enemy);
                 case "field": return w.buildings.Exists(b => b.alive && b.owner == me && b.complete && b.def.fieldRadius > 0f && b.def.id != f.hq && Unit.Dist2D(b.Center, Scenarios.CoreCenter) <= Scenarios.FieldReach);
                 default: return false;
             }
@@ -215,6 +218,7 @@ namespace RTS
                 case "ore": return Counter(Mathf.FloorToInt(me.oreGathered), d.target);
                 case "flux": return Counter(Mathf.FloorToInt(me.fluxGathered), d.target);
                 case "salvage": return Counter(Mathf.FloorToInt(me.salvaged), d.target);
+                case "posts": return Counter(d.target - Scenarios.UnsungPostsStanding(w, gm.enemy), d.target);
                 case "troopers": return Counter(CountRole(UnitRole.Light), d.target);
                 case "group": return Counter(GroupSoldiers(), d.target);
                 case "waves":

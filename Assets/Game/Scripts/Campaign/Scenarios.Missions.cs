@@ -254,6 +254,71 @@ namespace RTS
             return camp;
         }
 
+        /// <summary>Crossed Wires: the Unsung Quietfold's cell and the three Sounding Posts around it (the posts objective).</summary>
+        public static readonly Vector2Int UnsungHold = new Vector2Int(92, 92);
+        public static readonly Vector2Int[] UnsungPosts = { new Vector2Int(82, 98), new Vector2Int(98, 82), new Vector2Int(84, 84) };
+        static readonly RectInt[] CrossedRocks = { new RectInt(40, 40, 6, 6), new RectInt(64, 64, 6, 6), new RectInt(30, 70, 8, 4), new RectInt(70, 30, 4, 8), new RectInt(20, 40, 6, 3), new RectInt(40, 20, 3, 6) };
+
+        /// <summary>
+        /// Crossed Wires 3: the Compact and the Drift side by side in the south-west, the Unsung hold in the north-east,
+        /// a real base with a computer player behind it. Three Sounding Posts ring the Quietfold.
+        /// </summary>
+        internal static GateProp BuildCrossedWires(GameManager gm, World w, Player me, Player foe)
+        {
+            Ground(w, new Color(0.23f, 0.22f, 0.25f));
+            foreach (var r in CrossedRocks) Rock(w, r);
+            var f = me.faction;
+            var hq = Base(w, me, new Vector2Int(14, 14), new Vector2(-1, -1), true, 6);
+            w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(24, 12), true);
+            w.SpawnBuilding(f.Building(f.barracks), me, new Vector2Int(12, 24), true).SetRally(new Vector3(30, 0, 30), null);
+            for (int i = 0; i < 6; i++) w.SpawnUnit(Role(f, UnitRole.Light), me, new Vector3(27 + (i % 3) * 1.3f, 0, 27 + (i / 3) * 1.3f));
+            for (int i = 0; i < 2; i++) w.SpawnUnit(Role(f, UnitRole.Heavy), me, new Vector3(31 + i * 1.6f, 0, 25));
+            me.ore = 500; me.flux = 150;
+
+            var ally = Ally(w);
+            if (ally != null)
+            {
+                var af = ally.faction;
+                Base(w, ally, new Vector2Int(58, 14), new Vector2(0, -1), true, 5);
+                w.SpawnBuilding(af.Building(af.supply), ally, new Vector2Int(66, 18), true);
+                w.SpawnBuilding(af.Building(af.barracks), ally, new Vector2Int(56, 22), true);
+                for (int i = 0; i < 5; i++) w.SpawnUnit(Role(af, UnitRole.Light), ally, new Vector3(58 + i * 1.3f, 0, 28));
+                ally.ore = 400; ally.flux = 100;
+            }
+
+            // the Unsung hold: the Quietfold, three posts, a Tenter and a Knell, and a computer player that rebuilds
+            var tf = foe.faction;
+            Base(w, foe, UnsungHold, new Vector2(1, 1), true, 6);
+            foreach (var c in UnsungPosts) w.SpawnBuilding(tf.Building(tf.supply), foe, c, true);
+            w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(90, 84), true);
+            w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(87, 89), true);
+            for (int i = 0; i < 6; i++) w.SpawnUnit(Role(tf, UnitRole.Light), foe, new Vector3(86 + (i % 3) * 1.4f, 0, 80 + (i / 3) * 1.4f));
+            foe.ore = 300; foe.flux = 100;
+            gm.ai = CreateAI(gm, w, foe, me);
+            if (ally != null) gm.moreAIs.Add(CreateAI(gm, w, ally, foe));
+            Expansion(w, new Vector2Int(53, 53), new Vector2(1, -1), 1000);   // the middle: after the computer players, so nobody counts on it
+            CameraRig.I.distance = 30f;
+            CameraRig.I.JumpTo(hq.Center + new Vector3(10, 0, 10));
+            return null;
+        }
+
+        /// <summary>Crossed Wires: how many of the three posts still stand (a post the Unsung rebuild on the same spot counts again).</summary>
+        public static int UnsungPostsStanding(World w, Player foe)
+        {
+            if (foe == null) return 0;
+            int n = 0;
+            foreach (var c in UnsungPosts)
+            {
+                var at = new Vector3(c.x + 1f, 0, c.y + 1f);
+                if (w.buildings.Exists(b => b.alive && b.owner == foe && b.def.id == foe.faction.supply && Unit.Dist2D(b.Center, at) < 3f)) n++;
+            }
+            return n;
+        }
+
+        /// <summary>Crossed Wires: the Quietfold at the hold still stands.</summary>
+        public static bool UnsungHoldStands(World w, Player foe) =>
+            foe != null && w.buildings.Exists(b => b.alive && b.owner == foe && b.def.id == foe.faction.hq && Unit.Dist2D(b.Center, new Vector3(UnsungHold.x + 2f, 0, UnsungHold.y + 2f)) < 4f);
+
         static readonly RectInt[] CoreRockHalf = { new RectInt(30, 44, 6, 10), new RectInt(44, 26, 10, 6), new RectInt(8, 50, 10, 4), new RectInt(50, 8, 4, 10), new RectInt(36, 70, 6, 6) };
 
         /// <summary>The gate core map's rocks (First Light, Under Gate 3), mirrored through the centre.</summary>
