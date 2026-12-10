@@ -76,15 +76,16 @@ namespace RTS
 
         /// <summary>
         /// A support unit's area ability, from other friendly units in its radius (near; hurt = under 70% health) and enemy fighters
-        /// within 10. Overhaul: three hurt. Rally: three near and in a fight or pulling back. Swell: three near and a fight on.
+        /// within 10. Overhaul: two hurt. Rally: three near and in a fight or pulling back. Swell: two near and a fight on (self-play
+        /// round support-1: with three, Overhaul came 1.3 times a match and Swell 0.7, as support units keep back from the front).
         /// </summary>
         public static bool ShouldBoost(AbilityKind kind, int near, int hurt, int foes, bool fleeing)
         {
             switch (kind)
             {
-                case AbilityKind.Overhaul: return hurt >= 3;
+                case AbilityKind.Overhaul: return hurt >= 2;
                 case AbilityKind.Rally: return near >= 3 && (foes >= 2 || fleeing);
-                case AbilityKind.Swell: return near >= 3 && foes >= 2 && !fleeing;
+                case AbilityKind.Swell: return near >= 2 && foes >= 1 && !fleeing;
                 default: return false;
             }
         }

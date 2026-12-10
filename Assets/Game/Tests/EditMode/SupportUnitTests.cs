@@ -248,11 +248,13 @@ namespace RTS.Tests
         [Test]
         public void ShouldBoostRules()
         {
-            Assert.IsTrue(AbilityAI.ShouldBoost(AbilityKind.Overhaul, 5, 3, 0, false));
-            Assert.IsFalse(AbilityAI.ShouldBoost(AbilityKind.Overhaul, 5, 2, 4, false));
+            Assert.IsTrue(AbilityAI.ShouldBoost(AbilityKind.Overhaul, 5, 2, 0, false));
+            Assert.IsFalse(AbilityAI.ShouldBoost(AbilityKind.Overhaul, 5, 1, 4, false));
             Assert.IsTrue(AbilityAI.ShouldBoost(AbilityKind.Rally, 3, 0, 0, true), "pulling back");
             Assert.IsFalse(AbilityAI.ShouldBoost(AbilityKind.Rally, 2, 0, 5, false));
-            Assert.IsTrue(AbilityAI.ShouldBoost(AbilityKind.Swell, 3, 0, 2, false));
+            Assert.IsTrue(AbilityAI.ShouldBoost(AbilityKind.Swell, 2, 0, 1, false));
+            Assert.IsFalse(AbilityAI.ShouldBoost(AbilityKind.Swell, 1, 0, 3, false), "not for one unit");
+            Assert.IsFalse(AbilityAI.ShouldBoost(AbilityKind.Swell, 4, 0, 0, false), "not with no fight");
             Assert.IsFalse(AbilityAI.ShouldBoost(AbilityKind.Swell, 3, 0, 2, true), "no Swell on the way out");
         }
     }
