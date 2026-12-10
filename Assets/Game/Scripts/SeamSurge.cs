@@ -15,8 +15,8 @@ namespace RTS
         public static readonly SeamSurgeRules Current = new SeamSurgeRules();
 
         public bool seamSurge;               // the rule is on (skirmish only)
-        public float baseOre = 75f;          // the burst any capturer gets
-        public float gapOre = 250f;          // extra ore per unit of army gap (0..1), only for the side behind
+        public float baseOre = 40f;          // the burst any capturer gets (run 3; run 2 had 75)
+        public float gapOre = 350f;          // extra ore per unit of army gap (0..1), only for the side behind (run 3; run 2 had 250)
         public float holdSeconds = 6f;       // seconds a side must hold the node alone to capture it
         public float radius = 4.5f;          // how close a fighting unit must be to count as holding it
         public float afterClash = 20f;       // the node opens this long after the first unit is lost...

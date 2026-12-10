@@ -66,4 +66,22 @@ Open:
 - In lopsided pairings the stronger side wins faster, so "close" in normal vs easy fell from 65% to 32%.
 - Next levers: `gapOre` up and `baseOre` down, and the easy profile's idle move-out. Search `baseOre` and `gapOre` against fun and balance before any player sees it.
 
+**Run 3 (10 Dec, c473894, same 360 seeds, `baseOre` 40 and `gapOre` 350 from `tuning/seam-surge-run3.tuning`): holder wins inside the guard except in easy mirrors.** Run on Mousey with `PERTURB=eval BRAIN=1 FIGHTS=1`, Surge off and on. The support units were in the game by then, so the "Off" column is a new baseline.
+
+| | Off (c473894) | Run 3 |
+|---|---|---|
+| Faction share, all mirror matches (Compact / Drift / Seamkin) | 56 / 57 / 38% | 61 / 51 / 39% |
+| Army comebacks, easy / normal / hard mirrors | 30 / 25 / 23% | 45 / 25 / 27% |
+| Captures made by the side behind | - | 29-41% (59% in hard vs normal) |
+| Holder wins, easy / normal / hard mirrors | - | 86 / 55 / 59% |
+| Sides never attacking, easy / normal / hard mirrors | 0 / 1 / 0 | 7 / 5 / 2 |
+| Upsets (of 180) | 5 | 2 |
+
+Against the plan's "done when":
+- **Army comebacks:** passed, at or above the 22% baseline in every mirror, and up from 30% to 45% in easy mirrors.
+- **Holder wins:** passed in normal and hard mirrors (55% and 59%, down from 67% and 69% in run 2), and about 68% across the three mirrors together. Easy mirrors are still at 86%.
+- **Faction balance:** Seamkin is at 38 to 39% with the Surge off and on alike, so it comes from the `PERTURB=eval` setting at this commit, not from the node. The same commit without the perturbations (round support-1) had Seamkin at 52%. With the node on, Compact rises from 56% to 61% and Drift falls from 57% to 51%.
+
+Result: run 3's numbers are now the defaults (`SeamSurgeRules`), and the rule stays off by default. Open: the easy AI's move-out while the node is up (the easy mirror is the outlier on holder wins and never-attacking sides), and why Seamkin does badly under the eval perturbations.
+
 Data: `surge-off-data.md`, `surge-on-data.md`, `surge-on2-data.md` on the Mac (`~/projects/rts-pr50/docs/selfplay`). Not committed, because they are 3 large generated reports.
