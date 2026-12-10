@@ -543,7 +543,7 @@ namespace RTS
                 if (!b.hasRally || (b.rallyPoint - rally).sqrMagnitude > 1f) b.SetRally(rally, null);   // follows the main base
                 while (b.queue.Count < profile.queueDepth)
                 {
-                    var pick = Choose(b.def, raidersHave);
+                    var pick = SupportPick(b) ?? Choose(b.def, raidersHave);
                     // keep ore for heavy units when the enemy fields armour and the foundry is waiting
                     bool heavyFirst = heavyShare >= 0.5f;
                     if (heavy != null && heavyFirst && b.def.id != f.foundry && me.flux >= heavy.flux && me.ore - pick.ore < heavy.ore && !threat) break;
@@ -578,7 +578,7 @@ namespace RTS
         /// </summary>
         UnitDef RivalChoose(BuildingDef b)
         {
-            int n = Mathf.Min(b.trains.Count, pickScores.Length);
+            int n = Mathf.Min(Fighters(b), pickScores.Length);
             float bestValue = 0f;
             var seen = CounterView();
             for (int i = 0; i < n; i++)
@@ -595,9 +595,33 @@ namespace RTS
             return f.Unit(b.trains[pick]);
         }
 
+        /// <summary>How many of a structure's units fight. Support units come after them in its list (Factions.AddSupport).</summary>
+        int Fighters(BuildingDef b)
+        {
+            int n = 0;
+            foreach (var id in b.trains) if (f.Unit(id).CanFight) n++;
+            return n;
+        }
+
+        /// <summary>
+        /// A support unit from this structure while the army has fewer than profile.supportShare of them per fighter
+        /// (queued ones count), once what it needs stands. Null otherwise, and then the usual pick runs.
+        /// </summary>
+        UnitDef SupportPick(Building b)
+        {
+            if (profile.supportShare <= 0f) return null;
+            UnitDef support = null;
+            foreach (var id in b.def.trains) { var u = f.Unit(id); if (u.IsSupport) { support = u; break; } }
+            if (support == null || (!string.IsNullOrEmpty(support.requires) && !w.HasComplete(me, support.requires))) return null;
+            int have = 0, fighters = 0;
+            foreach (var u in army) { if (!u.alive) continue; if (u.def.IsSupport) have++; else fighters++; }
+            foreach (var mb in myBuildings) foreach (var q in mb.queue) if (q.IsSupport) have++;
+            return have < Mathf.FloorToInt(fighters * profile.supportShare) ? support : null;
+        }
+
         UnitDef Choose(BuildingDef b, int raidersHave)
         {
-            int n = b.trains.Count;
+            int n = Fighters(b);
             if (n == 1) return f.Unit(b.trains[0]);
             if (profile.harass && raidersHave < profile.raidSize)
                 foreach (var id in b.trains) if (f.Unit(id).role == UnitRole.Raider) return f.Unit(id);

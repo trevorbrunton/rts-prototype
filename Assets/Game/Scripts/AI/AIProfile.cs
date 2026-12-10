@@ -101,6 +101,7 @@ namespace RTS
         // tactics
         public int raidSize = 4;                   // most raiders sent on a raid
         public int raidMin = 3;                    // fewest raiders worth a raid
+        public float supportShare = 0.1f;          // support units wanted per fighting unit once the foundry stands (0: none)
         public float flankShare;                   // 0..0.5: share of a launching army sent at a second target
         public float homeGuardShare;               // 0..0.5: share of the army kept home when an attack goes out
         public float mapControl;                   // 0..1: how far toward the map centre the army waits (0: by the base)

@@ -72,7 +72,7 @@ namespace RTS
         public float BonusDamage => def.bonusDamage * FieldRules.DamageFactor(owner.faction, inField);
         /// <summary>Damage of a Volley or Stomp (Dissonance, the Toll), boosted by a resonance field like a shot.</summary>
         public float AbilityDamage => Ability == null ? 0f : Ability.amount * FieldRules.DamageFactor(owner.faction, inField);
-        float Speed => def.speed * owner.KeystoneSpeed * (slowTimer > 0f ? slowFactor : 1f);
+        float Speed => def.speed * owner.KeystoneSpeed * (slowTimer > 0f ? slowFactor : 1f) * SupportSpeedFactor;
 
         // ---------- Checks ----------
 
@@ -83,13 +83,15 @@ namespace RTS
             reason = AbilityRules.CheckUse(Ability, abilityCd, owner.flux, hp);
             if (reason == null && stunTimer > 0f) reason = "Stunned";
             if (reason == null && (leaping || phased || inGate)) reason = "Busy";
+            if (reason == null && Ability.kind == AbilityKind.Swell && !inField) reason = "Only inside a field";
             return reason == null;
         }
 
         public bool CanUseAbility() => AbilityReady;
 
         /// <summary>Whether the ability can be used now, checked with numbers only (no reason text). Cheap enough for every frame.</summary>
-        public bool AbilityReady => alive && owner != null && AbilityRules.IsReady(Ability, abilityCd, owner.flux, hp) && stunTimer <= 0f && !leaping && !phased && !inGate;
+        public bool AbilityReady => alive && owner != null && AbilityRules.IsReady(Ability, abilityCd, owner.flux, hp) && stunTimer <= 0f && !leaping && !phased && !inGate
+            && (Ability.kind != AbilityKind.Swell || inField);
 
         public bool CanUseAbilityOn(Entity t, out string reason)
         {
@@ -137,6 +139,12 @@ namespace RTS
                 case AbilityKind.Stomp:
                     Pay(a);
                     Stomp(a);
+                    return true;
+                case AbilityKind.Overhaul:
+                case AbilityKind.Rally:
+                case AbilityKind.Swell:
+                    Pay(a);
+                    SupportBurst(a);
                     return true;
             }
             reason = "Needs a target";

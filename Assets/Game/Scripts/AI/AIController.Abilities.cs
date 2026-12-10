@@ -65,6 +65,21 @@ namespace RTS
                         if (AbilityAI.ShouldStomp(n, 3) && Roll() && Used(u.TryUseAbility(out _), a)) { stompedThisCheck = true; lastStomp = u.Pos; }
                         break;
                     }
+                    case AbilityKind.Overhaul:
+                    case AbilityKind.Rally:
+                    case AbilityKind.Swell:
+                    {
+                        int hurt = 0, near = 0, foes = 0;
+                        foreach (var o in army)
+                        {
+                            if (!o.alive || Unit.Dist2D(o.Pos, u.Pos) - o.radius > a.radius) continue;
+                            near++;
+                            if (o.hp < o.maxHp * 0.7f) hurt++;
+                        }
+                        foreach (var e in seenUnits) if (e.alive && !e.IsWorker && Unit.Dist2D(e.Pos, u.Pos) <= 10f) foes++;
+                        if (AbilityAI.ShouldBoost(a.kind, near, hurt, foes, fleeing) && Roll()) Used(u.TryUseAbility(out _), a);
+                        break;
+                    }
                 }
             }
             HealAfterFights();

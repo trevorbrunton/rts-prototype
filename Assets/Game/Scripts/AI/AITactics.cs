@@ -74,6 +74,21 @@ namespace RTS
 
         public static bool ShouldStomp(int enemiesInRadius, int minimum) => enemiesInRadius >= minimum;
 
+        /// <summary>
+        /// A support unit's area ability, from friendly units in its radius (near; hurt = under 70% health) and enemy fighters
+        /// within 10. Overhaul: three hurt. Rally: three near and in a fight or pulling back. Swell: three near and a fight on.
+        /// </summary>
+        public static bool ShouldBoost(AbilityKind kind, int near, int hurt, int foes, bool fleeing)
+        {
+            switch (kind)
+            {
+                case AbilityKind.Overhaul: return hurt >= 3;
+                case AbilityKind.Rally: return near >= 3 && (foes >= 2 || fleeing);
+                case AbilityKind.Swell: return near >= 3 && foes >= 2 && !fleeing;
+                default: return false;
+            }
+        }
+
         /// <summary>Phase out of a fight that is killing the unit: under a third of its health with enemies close.</summary>
         public static bool ShouldPhaseEscape(float hp, float maxHp, int enemiesNear) => enemiesNear > 0 && hp < maxHp * 0.35f;
 

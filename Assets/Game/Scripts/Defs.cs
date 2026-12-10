@@ -5,11 +5,16 @@ namespace RTS
 {
     public enum ArmorType { Light, Armored, Structure }
     public enum ResourceType { Ore, Flux }
-    public enum UnitRole { Worker, Light, Raider, Heavy }
+    public enum UnitRole { Worker, Light, Raider, Heavy, Support }
     public enum Shape { Cube, Sphere, Capsule, Cylinder }
 
     /// <summary>Kinds of ability. New kinds go at the end: self-play reports count uses by kind.</summary>
-    public enum AbilityKind { Overclock, Dash, Anchor, Volley, Pounce, Stomp, Repair, Mend, Phase }
+    public enum AbilityKind { Overclock, Dash, Anchor, Volley, Pounce, Stomp, Repair, Mend, Phase, Overhaul, Rally, Swell }
+    /// <summary>
+    /// A support unit's always-on effect on friendly units near it (AuraRules). Mend: health back per second;
+    /// Haste: move speed up by a share; Tempo: fire rate up by a share. Several of the same kind don't add up: the best one counts.
+    /// </summary>
+    public enum AuraKind { None, Mend, Haste, Tempo }
     /// <summary>Instant: acts on the user. Toggle: switches a mode. Point: needs a ground target. Enemy/Friendly: needs a unit or structure.</summary>
     public enum AbilityTargeting { Instant, Toggle, Point, Enemy, Friendly }
     public enum UpgradeType { Weapons = 0, Armor = 1 }
@@ -102,6 +107,17 @@ namespace RTS
         /// <summary>Optional colour the whole model is shaded with (the Seamkin reuse other factions' models).</summary>
         public Color? modelTint;
         public AbilityDef ability;
+        /// <summary>A structure its owner must have finished before this can be trained (support units).</summary>
+        public string requires;
+        /// <summary>Always-on effect on friendly units within auraRadius (support units; AuraRules). Tempo/fieldOnly: only while it stands in a field.</summary>
+        public AuraKind aura;
+        public float auraRadius, auraAmount;
+        public bool auraFieldOnly;
+        /// <summary>For a unit with no weapon: the damage per second its help is worth in CombatMath.Power, so the AI counts it.</summary>
+        public float supportValue;
+        /// <summary>Has a weapon: picks fights. A support unit has none and keeps out of them.</summary>
+        public bool CanFight => damage > 0f;
+        public bool IsSupport => role == UnitRole.Support;
         /// <summary>Extra damage per weapons research level (0 for workers).</summary>
         public float weaponBonus;
         public bool IsWorker => role == UnitRole.Worker;
@@ -216,6 +232,17 @@ namespace RTS
         static void Add(FactionDef f, UnitDef u) => f.units[u.id] = u;
         static void Add(FactionDef f, BuildingDef b) => f.buildings[b.id] = b;
 
+        /// <summary>A support unit: trained at the barracks once the faction's foundry stands, listed after the fighters.</summary>
+        static void AddSupport(FactionDef f, UnitDef u)
+        {
+            u.role = UnitRole.Support;
+            u.damage = 0f; u.range = 0f;
+            u.requires = f.foundry;
+            u.hotkey = "E";
+            Add(f, u);
+            f.Building(f.barracks).trains.Add(u.id);
+        }
+
         static FactionDef BuildCompact()
         {
             var f = new FactionDef
@@ -262,6 +289,10 @@ namespace RTS
                 ("supply_depot", "Freight Hoist", "Logistics: workers bring back 10% more."),   // the id stays: saves store it; the name was a StarCraft building
                 ("proving_ground", "Proving Ground", "Arsenal: your units deal 8% more damage."),
                 ("relay_mast", "Relay Mast", "Mobility: your units move 8% faster.") });
+            // support (plans for support units, Dec 2026): no weapon; mends friendly units near it. Ability key O for every support unit.
+            AddSupport(f, new UnitDef { id = "fettler", model = "Models/Kenney/craft_miner", modelTint = new Color(0.95f, 0.8f, 0.35f), name = "Fettler", ore = 75, flux = 50, supply = 2, buildTime = 20, hp = 80, armor = 1, speed = 3.0f, radius = 0.5f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.7f, 0.5f, 0.7f),
+                aura = AuraKind.Mend, auraRadius = 4.5f, auraAmount = 2f, supportValue = 5f, description = "Field mechanic crew. No weapon. Mends friendly units near it, 2 health a second. Needs a Machine Works." });
+            f.Unit("fettler").ability = new AbilityDef { kind = AbilityKind.Overhaul, name = "Overhaul", hotkey = "O", targeting = AbilityTargeting.Instant, cooldown = 30f, radius = 5f, amount = 50f, duration = 8f, description = "Every friendly unit within 5 gets 50 health back over 8 seconds." };
             return f;
         }
 
@@ -313,6 +344,10 @@ namespace RTS
                 ("haul_yard", "Haul Yard", "Logistics: workers bring back 10% more."),
                 ("ram_forge", "Ram Forge", "Arsenal: your craft deal 8% more damage."),
                 ("sail_loft", "Sail Loft", "Mobility: your craft move 8% faster.") });
+            // support: no weapon; friendly craft near it move faster
+            AddSupport(f, new UnitDef { id = "bosun", model = "Models/Kenney/craft_speederA", modelTint = DriftShade, name = "Bosun", ore = 60, flux = 25, supply = 1, buildTime = 14, hp = 50, speed = 4.2f, radius = 0.45f, vision = 10, shape = Shape.Sphere, scale = new Vector3(0.7f, 0.45f, 0.8f),
+                aura = AuraKind.Haste, auraRadius = 5f, auraAmount = 0.1f, supportValue = 4f, description = "Keeps the crew moving. No weapon. Friendly craft near it move 10% faster. Needs a Wreckyard." });
+            f.Unit("bosun").ability = new AbilityDef { kind = AbilityKind.Rally, name = "All Hands", hotkey = "O", targeting = AbilityTargeting.Instant, cooldown = 25f, radius = 6f, multiplier = 1.3f, duration = 5f, description = "Every friendly unit within 6 moves 30% faster for 5 seconds." };
             return f;
         }
 
@@ -368,6 +403,10 @@ namespace RTS
                 ("spinning_hall", "Spinning Hall", "Logistics: Carders bring back 10% more."),
                 ("hollow_bell", "Hollow Bell", "Arsenal: your units deal 8% more damage."),
                 ("swift_thread", "Swift Thread", "Mobility: your units move 8% faster.") });
+            // support: no weapon; inside a field, friendly units near it fire faster
+            AddSupport(f, new UnitDef { id = "chorister", model = "Models/Directorate/Astronaut_FinnTheFrog", modelTint = shade, name = "Chorister", ore = 70, flux = 50, supply = 2, buildTime = 18, hp = 70, speed = 3.4f, radius = 0.45f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.6f, 0.6f, 0.6f),
+                aura = AuraKind.Tempo, auraRadius = 5f, auraAmount = 0.12f, auraFieldOnly = true, supportValue = 5f, description = "Holds the note the others play to. No weapon. Inside a field, friendly units near it fire 12% faster. Needs a Belfry." });
+            f.Unit("chorister").ability = new AbilityDef { kind = AbilityKind.Swell, name = "Swell", hotkey = "O", targeting = AbilityTargeting.Instant, cooldown = 28f, radius = 6f, multiplier = 0.75f, duration = 6f, description = "Inside a field: every friendly unit within 6 fires a third faster for 6 seconds." };
             return f;
         }
     }

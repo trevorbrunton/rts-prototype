@@ -128,7 +128,7 @@ namespace RTS
 
         public void Attack(Entity e)
         {
-            if (e == null || e == this) return;
+            if (e == null || e == this || !def.CanFight) return;
             ClearOrder(); gatherNode = null;
             order = OrderType.Attack; target = e;
         }
@@ -171,6 +171,7 @@ namespace RTS
             repathTimer -= dt;
             Regenerate(dt);
             TickField(dt);
+            TickSupport(dt);
             if (TickAbilities(dt))
             {
                 motion.Tick(moving, null, dt);
@@ -181,7 +182,8 @@ namespace RTS
             {
                 case OrderType.Idle:
                     moving = false;
-                    if (!IsWorker && scanTimer <= 0f)
+                    if (!IsWorker && !def.CanFight && scanTimer <= 0f) { scanTimer = 0.3f; KeepClear(); }
+                    else if (!IsWorker && scanTimer <= 0f)
                     {
                         scanTimer = 0.3f;
                         var e = World.I.FindNearestEnemy(this, vision);
@@ -198,6 +200,7 @@ namespace RTS
                     break;
                 case OrderType.Hold:
                     moving = false;
+                    if (!def.CanFight) break;
                     if (!World.I.IsValidTarget(this, target) || target.EdgeDistance(Pos) - radius > Range) target = null;
                     if (target == null && scanTimer <= 0f) { scanTimer = 0.3f; target = World.I.FindNearestEnemy(this, Range + radius); }
                     if (target != null) DoAttack(dt, false);
@@ -221,6 +224,15 @@ namespace RTS
 
         void UpdateAttackMove(float dt)
         {
+            if (!def.CanFight)
+            {
+                // unarmed: goes along with the others but stops short of a fight, and backs off from one that comes close
+                if (scanTimer <= 0f) { scanTimer = 0.25f; waitingClear = KeepClear(); if (order != OrderType.AttackMove) return; }
+                if (waitingClear) return;
+                if (path == null) SetPath(destination);
+                if (MoveAlongPath(dt, 0.3f)) { order = OrderType.Idle; moving = false; }
+                return;
+            }
             if (World.I.IsValidTarget(this, target))
             {
                 // give up a chase that drags us too far from the route
@@ -264,7 +276,7 @@ namespace RTS
 
         void Fire()
         {
-            cooldown = AbilityRules.FireInterval(def, Overclocked, anchored);
+            cooldown = AbilityRules.FireInterval(def, Overclocked, anchored) * SupportFireFactor;
             float baseDmg = Damage;
             // a field boosts the whole shot: Damage and BonusDamage both carry its factor, and armour comes off after
             float dmg = ComputeDamage(baseDmg, def.hasBonus, BonusDamage, def.bonusVs, target);
@@ -286,6 +298,7 @@ namespace RTS
         protected override void OnAttacked(Entity source)
         {
             if (source == null || !source.alive || source.owner == owner) return;
+            if (!def.CanFight && !IsWorker) { if (order == OrderType.Idle || order == OrderType.AttackMove) KeepClear(); return; }
             if (order == OrderType.Idle && !IsWorker)
             {
                 order = OrderType.AttackMove; destination = Pos; target = source;

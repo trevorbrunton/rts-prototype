@@ -190,3 +190,13 @@ Trevor chose these on 2 December 2026 (the Stardew report's recommendations).
 | Lantern Tide | **Swap Meet** | `swap_meet` | Drift boats trade salvage; Pike's gifts count one more | Plain words. |
 | Lantern Tide | **Chorus Night** | `chorus_night` | The Seam hums through the hull; the Ledger's gifts count one more | Plain words. |
 | Lantern Tide | **Spindle Run** | `spindle_run` | A race to the Spindle and back; every crew member's gifts count one more | Plain words, and the outline's Spindle. |
+
+## Support units (Dec 2026)
+
+The first of the "next three" units per faction (docs/design/live-ops.md): one unarmed support unit each, trained at the barracks once the foundry stands. Checked the same way (web searches, 10 Dec 2026, plus general knowledge).
+
+| Faction | Unit | Id | Ability | Clash check |
+|---|---|---|---|---|
+| Compact | **Fettler** (a railway and foundry maintenance worker) | `fettler` | Overhaul | No game unit found. "Field engineer" was the first idea, but it repeats the Rigger's Field Repair. |
+| Drift | **Bosun** (the deck crew's foreman) | `bosun` | All Hands | Generic naval rank; no RTS unit found. "Tally drone" was dropped because it echoes Rhee's fleet, the Long Tally. |
+| Seamkin | **Chorister** | `chorister` | Swell | Music vocabulary, like the rest of the Seamkin. Not on the banned list in SeamkinTests; no game unit found. |
