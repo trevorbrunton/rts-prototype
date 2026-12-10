@@ -35,11 +35,11 @@ From the existing `RTS aitest fun:` lines and the Fun proxies table (`tools/self
 | Army comebacks | 25% | 35% or more | A match you're losing is still worth playing |
 | Army lead changes per match | 0.6 | 1.2 or more | The fight swings back and forth |
 | Comebacks (overall score) | 3% | 10% or more | Swings that change the economy, not just the armies |
-| Idle army seconds per side | 210 | under 90 | The opponent is doing something |
+| Idle army seconds per side | 210 (all Normal sides, every pairing; the report has no mirror-only figure) | under 90, measured over the same population | The opponent is doing something |
 | First attack | 279 s | 150 to 200 s | Contact inside the first third of a phone session |
 | Sides never attacking | 0 (Easy vs Normal: 51) | 0 in every pairing | No match where nothing happens |
 | Length median | 616 s | 480 to 720 s for skirmish; 300 to 480 s for Quick match | Fits a phone session |
-| Faction balance | 43 to 57% | stays inside 45 to 55% | Fun must not cost fairness |
+| Faction balance (faction win shares, mirror difficulty) | Compact 55%, Drift 52%, Seamkin 42% | every faction inside 45 to 55% | Fun must not cost fairness |
 
 New proxies worth adding to `FunMeter.cs` (small): **fights per match** (from the `FightLog` lines PR 52 adds), **power and ability casts per minute** for both sides, and **time to first fight** (not just first attack).
 
@@ -85,7 +85,7 @@ Impact is the expected lift to the scorecard and to what a player feels. Effort 
 
 ### 0. First human playtest (S, do first)
 
-The iPhone build is close. Before any change below lands, run one round with 5 to 8 testers on the current build: one skirmish at Normal, Landfall to Hold the Line, one weekly mutation, one Gauntlet run. Collect `playtest.jsonl` and five minutes of conversation each ("when were you bored, when did you grin, what did you not understand"). Add the one-more-rate and one-tap rating events to `PlaytestLog` first (small). This is the baseline every later item is judged against, and it will probably reorder items 3 to 9.
+The iPhone build is close. Before any change below lands, run one round with 5 to 8 testers on the current build: one skirmish at Normal, Landfall to Hold the Line, one weekly mutation, one Gauntlet run. Collect `playtest.jsonl` and five minutes of conversation each ("when were you bored, when did you grin, what did you not understand"). After the set tasks, leave each tester 20 minutes of free play with no instructions, and count the one more rate only in that period, so a match started because the script said so isn't counted as a replay. Add the one-more-rate and one-tap rating events to `PlaytestLog` first (small). This is the baseline every later item is judged against, and it will probably reorder items 3 to 9.
 
 ### 1. A fight in the first five minutes (S)
 
@@ -95,12 +95,13 @@ Landfall has no enemy. Add a **cold open** before it: 60 to 90 seconds where the
 
 The data says the computer idles and attacks late. All the knobs already exist in `AIProfile` and are searchable (`docs/ai/rivals.md`). For player-facing difficulties (not the balance baselines):
 
+- Lower the first attack lock (`firstAttackTime`: 360 s Easy, 300 s Hard, 260 s Normal in `AIProfile.cs`) to about 150 to 180 s. `AIPlans.TryLaunch` refuses every launch before it, so no other knob can bring the first attack earlier.
 - Lower the idle move-out to 45 to 60 s on Normal and Hard, and let Easy poke with 2 to 3 units at about 3:00, then retreat.
 - Turn on small raids for Normal (`harass` with a later `harassTime` and a smaller `raidSize` than Hard). Raids are the most "something happened" moment in an RTS, and today Normal never raids.
 - Turn on the strategy layer's Raid and Build-up stances where they reduce idling.
 - Use the existing `homeGuardShare` so the AI can attack and still defend, instead of sitting home.
 
-Run a 360-match round, check balance stays in the band, then tune with `tools/tune.sh` against the fun targets. **Measure:** idle army under 90 s, first attack 150 to 200 s, sides never attacking at 0, army lead changes up.
+Run a 360-match round, check balance stays in the band, then tune against the fun targets. Today `tools/tune/metrics.py` scores the share of sides idle for more than half a match and doesn't look at first attack time, so either add average idle seconds and median first attack to it (small), or tune these by hand from the self-play report, one 360-match round per change. **Measure:** idle army under 90 s, first attack 150 to 200 s, sides never attacking at 0, army lead changes up.
 
 ### 3. Juice (M)
 
