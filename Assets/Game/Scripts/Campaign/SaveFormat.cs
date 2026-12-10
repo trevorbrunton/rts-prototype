@@ -16,7 +16,9 @@ namespace RTS
         /// <summary>Keystones dedicated (KeystoneDef ids). One being dedicated isn't saved: its cost is refunded in the save.</summary>
         public List<string> keystones = new List<string>();
         /// <summary>Squad games: seconds until this player's fallen commander returns (0: not waiting). Missing in older saves.</summary>
-        public float commanderRespawn; }
+        public float commanderRespawn;
+        /// <summary>The player's team (chapter 4: a scripted truce can change it mid-mission). -1 in older saves: the scenario's own.</summary>
+        public int team = -1; }
 
     [Serializable]
     public class UnitSave

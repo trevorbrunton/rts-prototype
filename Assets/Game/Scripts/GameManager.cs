@@ -31,6 +31,8 @@ namespace RTS
         public string endTitle = "", endDetail = "";
         public string objective = "";
         public AIController ai;
+        /// <summary>Computer players beyond the main opponent: an ally or a third side in a chapter 4 mission. Ticked after ai.</summary>
+        public readonly System.Collections.Generic.List<AIController> moreAIs = new System.Collections.Generic.List<AIController>();
         /// <summary>An AI playing the local slot (self-play tests only). Ticked here with the other so the order is fixed.</summary>
         public AIController localAI;
         /// <summary>The Seam Surge node (SeamSurgeRules, objective.seamSurge): skirmish only, null when the rule is off.</summary>
@@ -417,7 +419,7 @@ namespace RTS
             Time.timeScale = 1f;
             ClearWorld();
             pendingPowers.Clear(); fieldEarnTimer = 1f;   // a new match earns its first Resonance a second in
-            ai = null; localAI = null; surge = null; waves = null; enemy = null; mission = null; tips = null; pacing = null; workers = null; commanders = null; won = false;
+            ai = null; moreAIs.Clear(); localAI = null; surge = null; waves = null; enemy = null; mission = null; tips = null; pacing = null; workers = null; commanders = null; won = false;
             int size = Scenarios.MapSize(scenario, missionIndex);
             var world = World.Create(size, size);
             if (scenario == ScenarioId.Skirmish) Scenarios.BuildSkirmish(this, world);
@@ -864,6 +866,7 @@ namespace RTS
             if (dt <= 0f) return;   // tactical pause: the match is frozen, only the player's input runs
             localAI?.Tick(dt);
             ai?.Tick(dt);
+            foreach (var more in moreAIs) more.Tick(dt);
             surge?.Tick(dt);
             waves?.Tick(dt);
             TickPowers(dt);
@@ -888,7 +891,7 @@ namespace RTS
             if (scenario == ScenarioId.Skirmish)
             {
                 if (!w.HasAnyBuilding(w.local)) End(false, "All your structures were destroyed.");
-                else if (!w.HasAnyBuilding(enemy)) End(true, "You destroyed every enemy structure.");
+                else if (!w.AnyEnemyBuilding(w.local)) End(true, "You destroyed every enemy structure.");
             }
             else
             {

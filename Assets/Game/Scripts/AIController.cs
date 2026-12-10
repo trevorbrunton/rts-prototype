@@ -82,6 +82,8 @@ namespace RTS
         /// <summary>What this AI decided and why (H1: dev overlay, "RTS aitest brain:"). Off by default; recording changes nothing.</summary>
         public readonly BrainLog brain = new BrainLog();
         public Player Owner => me;
+        /// <summary>The player it was set against (its keystones matter; it still fights every enemy it sees).</summary>
+        public Player Foe => foePlayer;
         readonly System.Random rng, keystoneRng;
         float timer = 1f, sinceThink, now;
 

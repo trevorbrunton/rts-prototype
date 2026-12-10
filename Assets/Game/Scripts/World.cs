@@ -233,6 +233,13 @@ namespace RTS
             return n;
         }
 
+        /// <summary>Whether any player hostile to p still has a structure (a skirmish is won when none does).</summary>
+        public bool AnyEnemyBuilding(Player p)
+        {
+            foreach (var b in buildings) if (b.alive && p.IsEnemy(b.owner)) return true;
+            return false;
+        }
+
         public bool HasAnyBuilding(Player p)
         {
             foreach (var b in buildings) if (b.owner == p) return true;

@@ -127,5 +127,31 @@ namespace RTS.Tests
             mine.TakeDamage(1f, enemy);
             Assert.AreSame(enemy, friend.target, "the ally's idle soldier joins in");
         }
+        [Test]
+        public void TheMatchIsWonWhenNoEnemyStructureStandsAnAllysDontCount()
+        {
+            var w = NewWorld(3);
+            var a = w.players[0]; var ally = w.players[1]; var foe = w.players[2];
+            ally.team = a.team;
+            var hq = Factions.Compact.Building(Factions.Compact.hq);
+            w.SpawnBuilding(hq, ally, new Vector2Int(4, 4), true);
+            var theirs = w.SpawnBuilding(hq, foe, new Vector2Int(30, 30), true);
+            Assert.IsTrue(w.AnyEnemyBuilding(a));
+            theirs.TakeDamageFrom(theirs.hp + 1f, a);
+            Assert.IsFalse(w.AnyEnemyBuilding(a), "the ally's base standing doesn't keep the match going");
+            Assert.IsTrue(w.AnyEnemyBuilding(foe), "for the third side, both of us are enemies");
+        }
+
+        [Test]
+        public void TeamsSurviveASaveAndOlderSavesKeepTheScenariosOwn()
+        {
+            var s = new SaveGame { scenario = "Skirmish", savedAt = "2026-12-10 10:00" };
+            s.players.Add(new PlayerSave { team = 0 }); s.players.Add(new PlayerSave { team = 0 });
+            Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
+            Assert.AreEqual(0, back.players[1].team);
+            var old = SaveCodec.ToJson(s).Replace("\"team\":0", "\"was\":0");
+            Assert.IsTrue(SaveCodec.TryParse(old, out var older, out error), error);
+            Assert.AreEqual(-1, older.players[1].team, "no team in the file: the scenario decides");
+        }
     }
 }

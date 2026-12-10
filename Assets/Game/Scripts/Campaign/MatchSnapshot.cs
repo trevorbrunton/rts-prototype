@@ -40,7 +40,8 @@ namespace RTS
             foreach (var p in w.players)
                 s.players.Add(new PlayerSave { ore = p.ore, flux = p.flux, oreGathered = p.oreGathered, fluxGathered = p.fluxGathered, unitsBuilt = p.unitsBuilt, unitsLost = p.unitsLost, kills = p.kills, salvaged = p.salvaged, oreFromDebris = p.oreFromDebris, upgrades = (int[])p.upgradeLevel.Clone() });
             // the computer's last base move (Moorings), so a load doesn't let it move again at once
-            foreach (var ai in new[] { gm.ai, gm.localAI })
+            foreach (var p in w.players) if (p.id < s.players.Count) s.players[p.id].team = p.team;
+            foreach (var ai in new List<AIController>(gm.moreAIs) { gm.ai, gm.localAI })
                 if (ai != null && ai.Owner != null && ai.Owner.id < s.players.Count) s.players[ai.Owner.id].lastRelocation = ai.LastRelocation;
             // a fallen commander's remaining wait, so a load doesn't restart it
             if (gm.commanders != null)
@@ -268,6 +269,7 @@ namespace RTS
             for (int i = 0; i < w.players.Count && i < s.players.Count; i++)
             {
                 var p = w.players[i]; var ps = s.players[i];
+                if (ps.team >= 0) p.team = ps.team;
                 p.ore = Mathf.Max(0f, ps.ore); p.flux = Mathf.Max(0f, ps.flux);
                 p.oreGathered = ps.oreGathered; p.fluxGathered = ps.fluxGathered;
                 p.power = Mathf.Clamp(ps.power, 0f, FactionPowers.Cap); p.powerUses = Mathf.Max(0, ps.powerUses);
@@ -305,6 +307,12 @@ namespace RTS
             {
                 gm.ai = Scenarios.CreateAI(gm, w, gm.enemy, w.local);
                 if (gm.ai.Owner != null && gm.ai.Owner.id < s.players.Count) gm.ai.LastRelocation = s.players[gm.ai.Owner.id].lastRelocation;
+            }
+            for (int i = 0; i < gm.moreAIs.Count; i++)
+            {
+                var old = gm.moreAIs[i];
+                gm.moreAIs[i] = Scenarios.CreateAI(gm, w, old.Owner, old.Foe);
+                if (old.Owner != null && old.Owner.id < s.players.Count) gm.moreAIs[i].LastRelocation = s.players[old.Owner.id].lastRelocation;
             }
 
             var hq = w.MainBase(w.local);
