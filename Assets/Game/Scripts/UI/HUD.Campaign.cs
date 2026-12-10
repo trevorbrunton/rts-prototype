@@ -222,6 +222,13 @@ namespace RTS
         Text campaignNote;
 
         /// <summary>"You play the Compact" for a chapter's faction id.</summary>
+        /// <summary>"You play the Compact": one mission's side.</summary>
+        static string PlayedBy(string factionId)
+        {
+            var f = Factions.ById(factionId);
+            return f != null ? "You play " + f.name.Replace("The ", "the ") : "";
+        }
+
         /// <summary>"You play the Compact", or both sides for a chapter played from each (Crossed Wires).</summary>
         static string PlayedBy(ChapterDef c)
         {
