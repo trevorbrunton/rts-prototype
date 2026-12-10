@@ -8,8 +8,12 @@ namespace RTS
         /// <summary>Seconds between aura pulses. A boost lasts a little longer than one gap, so it holds while the unit stays near.</summary>
         public const float Pulse = 0.5f;
         public const float BoostHold = 0.75f;
-        /// <summary>Enemies this close send an unarmed unit away; nearer than its sight but farther, it waits where it is.</summary>
-        public const float FleeDistance = 5f;
+        /// <summary>
+        /// An unarmed unit backs off from a threat (an enemy that can fight, or a turret) within the threat's reach plus
+        /// FleeMargin, and on attack-move waits once one is within its reach plus WaitMargin: just behind its own front line,
+        /// where its aura still reaches the fighters.
+        /// </summary>
+        public const float FleeMargin = 1f, WaitMargin = 3f;
         public const float FleeStep = 5f;
         /// <summary>The most a unit's speed or fire rate can be raised by auras and boosts together.</summary>
         public const float MaxSpeedFactor = 1.4f, MinFireFactor = 0.7f;
@@ -44,8 +48,10 @@ namespace RTS
     public partial class Unit
     {
         float auraPulse;
-        // an unarmed unit on attack-move with enemies in sight: it waits instead of walking on
+        // an unarmed unit on attack-move with a threat ahead: it waits instead of walking on
         bool waitingClear;
+        // where an unarmed unit was attack-moving to before it backed off: it carries on once clear
+        Vector3? resumeTo;
         // boosts received from friendly support units: aura shares (best one counts) and ability multipliers, each with a timer
         float hasteShare, hasteLeft, tempoShare, tempoLeft, rallyFactor = 1f, rallyLeft, swellFactor = 1f, swellLeft;
 
@@ -103,19 +109,47 @@ namespace RTS
             Audio.Play(Sfx.Construct, Pos);
         }
 
-        /// <summary>An unarmed unit near enemies: backs off from one that is close; one farther off but in sight holds it where it is.</summary>
-        /// <returns>True if an enemy is in sight (the unit should not walk on).</returns>
+        /// <summary>
+        /// An unarmed unit near threats: backs off from one whose reach it is in (or nearly), and holds where it is while one
+        /// is a little farther off. Workers and ordinary structures are no threat and don't stop it.
+        /// </summary>
+        /// <returns>True if a threat is close enough that the unit should not walk on.</returns>
         bool KeepClear()
         {
-            var e = World.I.FindNearestEnemy(this, vision);
-            if (e == null) return false;
-            if (e.EdgeDistance(Pos) - radius <= AuraRules.FleeDistance)
+            Entity worst = null; float worstMargin = float.MaxValue;
+            var w = World.I;
+            foreach (var u in w.units)
             {
-                MoveTo(AuraRules.FleePoint(Pos, e.Pos, World.I.width, World.I.height));
-                return true;
+                if (u.owner == owner || !u.alive || u.IsWorker || !u.def.CanFight || !u.Targetable || !w.CanSee(owner, u)) continue;
+                float margin = u.EdgeDistance(Pos) - radius - u.Range;
+                if (margin < worstMargin) { worstMargin = margin; worst = u; }
             }
+            foreach (var b in w.buildings)
+            {
+                if (b.owner == owner || !b.alive || !b.complete || !b.def.IsTurret || !w.CanSee(owner, b)) continue;
+                float margin = Dist2D(Pos, b.ClosestPoint(Pos)) - radius - b.def.range;
+                if (margin < worstMargin) { worstMargin = margin; worst = b; }
+            }
+            if (worst == null || worstMargin > AuraRules.WaitMargin) return false;
+            if (worstMargin <= AuraRules.FleeMargin) { FleeFrom(worst.Pos); return true; }
             moving = false; path = null;
             return true;
+        }
+
+        /// <summary>Backs off straight away from a point; an attack-move is taken up again once clear.</summary>
+        void FleeFrom(Vector3 threat)
+        {
+            Vector3? carryOn = order == OrderType.AttackMove ? destination : resumeTo;
+            MoveTo(AuraRules.FleePoint(Pos, threat, World.I.width, World.I.height));
+            resumeTo = carryOn;
+        }
+
+        /// <summary>An unarmed unit standing idle after backing off: back on its attack-move once no threat is near.</summary>
+        void ResumeIfClear()
+        {
+            if (resumeTo == null || KeepClear() || order != OrderType.Idle) return;
+            var to = resumeTo.Value;
+            AttackMoveTo(to);
         }
     }
 }

@@ -266,7 +266,7 @@ namespace RTS
             for (int i = 0; i < 6; i++) w.SpawnUnit(light, enemy, MapGrid.CellCenter(w.grid.NearestFree(mid + new Vector2Int(-2 + i, 4), 12)));
             var hq = w.MainBase(w.local);
             var squad = new System.Collections.Generic.List<UnitDef>();
-            foreach (var u in mf.units.Values) if (!u.IsWorker) { int n = u.role == UnitRole.Light ? 6 : 2; for (int i = 0; i < n; i++) squad.Add(u); }
+            foreach (var u in mf.units.Values) if (!u.IsWorker && u.CanFight) { int n = u.role == UnitRole.Light ? 6 : 2; for (int i = 0; i < n; i++) squad.Add(u); }
             foreach (var d in squad) w.SpawnUnit(d, w.local, w.FreeSpotNear(hq, MapGrid.CellCenter(mid)));
             HUD.Message(drill.name + ": " + drill.goal);
         }

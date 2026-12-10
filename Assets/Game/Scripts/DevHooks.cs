@@ -850,6 +850,28 @@ namespace RTS
                     Expect(s1.abilityUses + s2.abilityUses == 1, tag + ": one caster per press (" + (s1.abilityUses + s2.abilityUses) + ")");
                     break;
                 }
+                case AbilityKind.Overhaul:
+                case AbilityKind.Rally:
+                case AbilityKind.Swell:
+                {
+                    // support units: an area boost on friendly units near it, this one included
+                    var f = TestUnit(p.faction.Unit(p.faction.Building(p.faction.barracks).trains[0]), p, u.Pos + new Vector3(2f, 0f, 0f));
+                    f.HoldPosition();
+                    f.hp = f.maxHp * 0.5f;
+                    float hp0 = f.hp;
+                    if (a.kind == AbilityKind.Swell && !u.InField)
+                    {
+                        Expect(!u.TryUseAbility(out why) && why == "Only inside a field", tag + ": refused outside a field (" + why + ")");
+                        break;
+                    }
+                    Expect(u.TryUseAbility(out why), tag + ": use (" + why + ")");
+                    if (a.kind == AbilityKind.Rally) Expect(f.SupportSpeedFactor > 1f, tag + ": friends move faster");
+                    if (a.kind == AbilityKind.Swell) Expect(f.SupportFireFactor < 1f, tag + ": friends fire faster");
+                    yield return new WaitForSeconds(1f);
+                    if (a.kind == AbilityKind.Overhaul) Expect(f.hp > hp0, tag + ": friends mended (" + hp0 + " -> " + f.hp + ")");
+                    Expect(!u.TryUseAbility(out why) && why != null && why.StartsWith("Recharging"), tag + ": recharging after use (" + why + ")");
+                    break;
+                }
                 case AbilityKind.Repair:
                 case AbilityKind.Mend:
                 {
@@ -944,7 +966,7 @@ namespace RTS
                 var f = p.faction;
                 var pool = new System.Collections.Generic.List<UnitDef>();
                 foreach (var b in new[] { f.Building(f.barracks), f.Building(f.foundry) })
-                    foreach (var id in b.trains) pool.Add(f.Unit(id));
+                    foreach (var id in b.trains) if (f.Unit(id).CanFight) pool.Add(f.Unit(id));
                 int cols = Mathf.CeilToInt(Mathf.Sqrt(perSide * 2f));
                 for (int i = 0; i < perSide; i++)
                 {
@@ -975,7 +997,7 @@ namespace RTS
                 var f = p.faction;
                 foreach (var b in new[] { f.Building(f.barracks), f.Building(f.foundry) })
                     foreach (var id in b.trains)
-                        for (int k = 0; k < 3; k++)
+                        for (int k = 0; k < (f.Unit(id).CanFight ? 3 : 0); k++)
                         {
                             var pos = c + new Vector3((p == me ? -3f : 3f) + Random.Range(-1f, 1f), 0f, (i++ % 6 - 3) * 0.9f);
                             var u = w.SpawnUnit(f.Unit(id), p, pos);

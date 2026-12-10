@@ -36,6 +36,7 @@ namespace RTS.Tests
         {
             for (float t = 0f; t < seconds - 1e-4f; t += dt)
             {
+                w.RefreshVisionNow();
                 foreach (var u in new List<Unit>(w.units)) u.Step(dt);
                 foreach (var b in new List<Building>(w.buildings)) b.Step(dt);
             }

@@ -1188,7 +1188,9 @@ namespace RTS
 
             if (e is Unit u)
             {
-                selStats.text = "Damage " + RoundStat(u.Damage) + (u.def.hasBonus ? " (+" + RoundStat(u.BonusDamage) + " vs " + u.def.bonusVs.ToString().ToLower() + ")" : "") + "     Range " + u.Range + "     Speed " + u.def.speed;
+                if (!u.def.CanFight)
+                    selStats.text = "No weapon     " + u.def.aura + " " + RoundStat(u.def.aura == AuraKind.Mend ? u.def.auraAmount : u.def.auraAmount * 100f) + (u.def.aura == AuraKind.Mend ? "/s" : "%") + " within " + u.def.auraRadius + (u.def.auraFieldOnly ? " in a field" : "") + "     Speed " + u.def.speed;
+                else selStats.text = "Damage " + RoundStat(u.Damage) + (u.def.hasBonus ? " (+" + RoundStat(u.BonusDamage) + " vs " + u.def.bonusVs.ToString().ToLower() + ")" : "") + "     Range " + u.Range + "     Speed " + u.def.speed;
                 if (!u.IsWorker && (u.owner.WeaponLevel > 0 || u.owner.ArmorLevel > 0))
                     selStats.text += "     <color=#ffd27a>Weapons " + u.owner.WeaponLevel + "  Armour " + u.owner.ArmorLevel + "</color>";
                 if (mine)

@@ -75,7 +75,7 @@ namespace RTS
         public static bool ShouldStomp(int enemiesInRadius, int minimum) => enemiesInRadius >= minimum;
 
         /// <summary>
-        /// A support unit's area ability, from friendly units in its radius (near; hurt = under 70% health) and enemy fighters
+        /// A support unit's area ability, from other friendly units in its radius (near; hurt = under 70% health) and enemy fighters
         /// within 10. Overhaul: three hurt. Rally: three near and in a fight or pulling back. Swell: three near and a fight on.
         /// </summary>
         public static bool ShouldBoost(AbilityKind kind, int near, int hurt, int foes, bool fleeing)

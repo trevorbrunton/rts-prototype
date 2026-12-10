@@ -107,6 +107,7 @@ namespace RTS
         void ClearOrder()
         {
             orderVersion++;
+            waitingClear = false; resumeTo = null;
             target = null; buildTarget = null; path = null; mineTimer = 0f; moving = false; abilityTarget = null; transitAnchor = null;
         }
 
@@ -182,7 +183,7 @@ namespace RTS
             {
                 case OrderType.Idle:
                     moving = false;
-                    if (!IsWorker && !def.CanFight && scanTimer <= 0f) { scanTimer = 0.3f; KeepClear(); }
+                    if (!IsWorker && !def.CanFight && scanTimer <= 0f) { scanTimer = 0.3f; if (resumeTo != null) ResumeIfClear(); else KeepClear(); }
                     else if (!IsWorker && scanTimer <= 0f)
                     {
                         scanTimer = 0.3f;
@@ -298,7 +299,7 @@ namespace RTS
         protected override void OnAttacked(Entity source)
         {
             if (source == null || !source.alive || source.owner == owner) return;
-            if (!def.CanFight && !IsWorker) { if (order == OrderType.Idle || order == OrderType.AttackMove) KeepClear(); return; }
+            if (!def.CanFight && !IsWorker) { if (order == OrderType.Idle || order == OrderType.AttackMove) FleeFrom(source.Pos); return; }
             if (order == OrderType.Idle && !IsWorker)
             {
                 order = OrderType.AttackMove; destination = Pos; target = source;

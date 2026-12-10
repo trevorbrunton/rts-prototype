@@ -292,7 +292,7 @@ namespace RTS
             // support (plans for support units, Dec 2026): no weapon; mends friendly units near it. Ability key O for every support unit.
             AddSupport(f, new UnitDef { id = "fettler", model = "Models/Kenney/craft_miner", modelTint = new Color(0.95f, 0.8f, 0.35f), name = "Fettler", ore = 75, flux = 50, supply = 2, buildTime = 20, hp = 80, armor = 1, speed = 3.0f, radius = 0.5f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.7f, 0.5f, 0.7f),
                 aura = AuraKind.Mend, auraRadius = 4.5f, auraAmount = 2f, supportValue = 5f, description = "Field mechanic crew. No weapon. Mends friendly units near it, 2 health a second. Needs a Machine Works." });
-            f.Unit("fettler").ability = new AbilityDef { kind = AbilityKind.Overhaul, name = "Overhaul", hotkey = "O", targeting = AbilityTargeting.Instant, cooldown = 30f, radius = 5f, amount = 50f, duration = 8f, description = "Every friendly unit within 5 gets 50 health back over 8 seconds." };
+            f.Unit("fettler").ability = new AbilityDef { kind = AbilityKind.Overhaul, name = "Overhaul", oneCasterPerUse = true, hotkey = "O", targeting = AbilityTargeting.Instant, cooldown = 30f, radius = 5f, amount = 50f, duration = 8f, description = "Every friendly unit within 5 gets 50 health back over 8 seconds." };
             return f;
         }
 
@@ -347,7 +347,7 @@ namespace RTS
             // support: no weapon; friendly craft near it move faster
             AddSupport(f, new UnitDef { id = "bosun", model = "Models/Kenney/craft_speederA", modelTint = DriftShade, name = "Bosun", ore = 60, flux = 25, supply = 1, buildTime = 14, hp = 50, speed = 4.2f, radius = 0.45f, vision = 10, shape = Shape.Sphere, scale = new Vector3(0.7f, 0.45f, 0.8f),
                 aura = AuraKind.Haste, auraRadius = 5f, auraAmount = 0.1f, supportValue = 4f, description = "Keeps the crew moving. No weapon. Friendly craft near it move 10% faster. Needs a Wreckyard." });
-            f.Unit("bosun").ability = new AbilityDef { kind = AbilityKind.Rally, name = "All Hands", hotkey = "O", targeting = AbilityTargeting.Instant, cooldown = 25f, radius = 6f, multiplier = 1.3f, duration = 5f, description = "Every friendly unit within 6 moves 30% faster for 5 seconds." };
+            f.Unit("bosun").ability = new AbilityDef { kind = AbilityKind.Rally, name = "All Hands", oneCasterPerUse = true, hotkey = "O", targeting = AbilityTargeting.Instant, cooldown = 25f, radius = 6f, multiplier = 1.3f, duration = 5f, description = "Every friendly unit within 6 moves 30% faster for 5 seconds." };
             return f;
         }
 
@@ -406,7 +406,7 @@ namespace RTS
             // support: no weapon; inside a field, friendly units near it fire faster
             AddSupport(f, new UnitDef { id = "chorister", model = "Models/Directorate/Astronaut_FinnTheFrog", modelTint = shade, name = "Chorister", ore = 70, flux = 50, supply = 2, buildTime = 18, hp = 70, speed = 3.4f, radius = 0.45f, vision = 9, shape = Shape.Capsule, scale = new Vector3(0.6f, 0.6f, 0.6f),
                 aura = AuraKind.Tempo, auraRadius = 5f, auraAmount = 0.12f, auraFieldOnly = true, supportValue = 5f, description = "Holds the note the others play to. No weapon. Inside a field, friendly units near it fire 12% faster. Needs a Belfry." });
-            f.Unit("chorister").ability = new AbilityDef { kind = AbilityKind.Swell, name = "Swell", hotkey = "O", targeting = AbilityTargeting.Instant, cooldown = 28f, radius = 6f, multiplier = 0.75f, duration = 6f, description = "Inside a field: every friendly unit within 6 fires a third faster for 6 seconds." };
+            f.Unit("chorister").ability = new AbilityDef { kind = AbilityKind.Swell, name = "Swell", oneCasterPerUse = true, hotkey = "O", targeting = AbilityTargeting.Instant, cooldown = 28f, radius = 6f, multiplier = 0.75f, duration = 6f, description = "Inside a field: every friendly unit within 6 fires a third faster for 6 seconds." };
             return f;
         }
     }

@@ -22,9 +22,9 @@ namespace RTS.Tests
         [Test]
         public void RosterIdsMatchTheNewNames()
         {
-            CollectionAssert.AreEquivalent(new[] { "rigger", "picket", "ringrunner", "gantry" }, Factions.Compact.units.Keys);
+            CollectionAssert.AreEquivalent(new[] { "rigger", "picket", "ringrunner", "gantry", "fettler" }, Factions.Compact.units.Keys);
             CollectionAssert.AreEquivalent(new[] { "gatehouse", "bunkhouse", "muster_yard", "machine_works", "redoubt", "gate_anchor" }, Factions.Compact.buildings.Keys);
-            CollectionAssert.AreEquivalent(new[] { "diver", "deckhand", "scrapjack", "rambarge" }, Factions.Drift.units.Keys);
+            CollectionAssert.AreEquivalent(new[] { "diver", "deckhand", "scrapjack", "rambarge", "bosun" }, Factions.Drift.units.Keys);
             CollectionAssert.AreEquivalent(new[] { "mooring", "berth", "slipway", "wreckyard", "gun_mast" }, Factions.Drift.buildings.Keys);
         }
 

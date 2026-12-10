@@ -612,7 +612,11 @@ namespace RTS
             if (profile.supportShare <= 0f) return null;
             UnitDef support = null;
             foreach (var id in b.def.trains) { var u = f.Unit(id); if (u.IsSupport) { support = u; break; } }
-            if (support == null || (!string.IsNullOrEmpty(support.requires) && !w.HasComplete(me, support.requires))) return null;
+            if (support == null || !b.CanTrain(support, out _)) return null;
+            // the same purse checks as any other unit, so an unaffordable support unit never holds up the fighters
+            if (!ExpansionPlanner.MaySpend(saving, threat, me.ore, support.ore, f.Building(f.hq).ore)) return null;
+            if (keepRebuildFunds && me.ore - support.ore < f.Building(f.hq).ore) return null;
+            if (researchHoldOre > 0f && (me.ore - support.ore < researchHoldOre || support.flux > 0 && me.flux - support.flux < researchHoldFlux)) return null;
             int have = 0, fighters = 0;
             foreach (var u in army) { if (!u.alive) continue; if (u.def.IsSupport) have++; else fighters++; }
             foreach (var mb in myBuildings) foreach (var q in mb.queue) if (q.IsSupport) have++;

@@ -72,7 +72,7 @@ namespace RTS
                         int hurt = 0, near = 0, foes = 0;
                         foreach (var o in army)
                         {
-                            if (!o.alive || Unit.Dist2D(o.Pos, u.Pos) - o.radius > a.radius) continue;
+                            if (!o.alive || o == u || Unit.Dist2D(o.Pos, u.Pos) - o.radius > a.radius) continue;
                             near++;
                             if (o.hp < o.maxHp * 0.7f) hurt++;
                         }
