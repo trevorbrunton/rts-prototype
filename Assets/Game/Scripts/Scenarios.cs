@@ -8,6 +8,8 @@ namespace RTS
     {
         static readonly Color PlayerBlue = new Color(0.25f, 0.6f, 1f);
         static readonly Color EnemyRed = new Color(0.95f, 0.3f, 0.25f);
+        /// <summary>A computer ally's colour (chapter 4): not the player's blue, not an enemy's red.</summary>
+        static readonly Color AllyTeal = new Color(0.3f, 0.85f, 0.7f);
 
         // ---------- Skirmish: "Ridgeline" ----------
 

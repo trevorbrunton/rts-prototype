@@ -14,6 +14,10 @@ namespace RTS
         public string drop;
         /// <summary>Faction ids (Factions.ById): who the player commands and who they face.</summary>
         public string playerFaction, enemyFaction;
+        /// <summary>Chapter 4: a computer ally on the player's team (a faction id), or null for none. It is the third player.</summary>
+        public string allyFaction;
+        /// <summary>Names the sides go by in this mission instead of their faction's name (the Unsung, the Long Tally), or null.</summary>
+        public string enemyName, allyName;
         public List<ObjectiveDef> objectives = new List<ObjectiveDef>();
         /// <summary>Square map size in cells.</summary>
         public int mapSize = 96;
@@ -24,6 +28,7 @@ namespace RTS
         public bool gateCloses;
         public FactionDef PlayerFaction => Factions.ById(playerFaction);
         public FactionDef EnemyFaction => Factions.ById(enemyFaction);
+        public FactionDef AllyFaction => allyFaction != null ? Factions.ById(allyFaction) : null;
     }
 
     /// <summary>One chapter of Season One (docs/story/outline.md). A chapter with no faction is story only for now.</summary>
@@ -69,7 +74,8 @@ namespace RTS
                 summary = "Captain Rhee Aldana's fleet, the Long Tally, raids Compact salvage. The Ledger keeps count. Pike Sorensen dives the wrecks." },
             new ChapterDef { number = 3, title = "Nine Silences", place = "The Seam, beneath Gate 3", faction = SeamkinId,
                 summary = "The Cantor of Nine Silences prepares to collapse a gate. Vey, young, is learning human speech." },
-            new ChapterDef { number = 4, title = "Crossed Wires", place = "", summary = "The Compact and the Drift make a truce against the Unsung." },
+            new ChapterDef { number = 4, title = "Crossed Wires", place = "Ashfall, outside Gate 7", faction = CompactId,
+                summary = "The Compact and the Drift make a truce against the Unsung." },
             new ChapterDef { number = 5, title = "The Bleed", place = "", summary = "A rebuilt gate tears the Seam." },
             new ChapterDef { number = 6, title = "Vey", place = "", summary = "Vey's chapter." },
             new ChapterDef { number = 7, title = "The Chancellor's Hand", place = "", summary = "Chancellor Aurel Dane's past comes out." },
@@ -261,6 +267,37 @@ namespace RTS
                         new ObjectiveDef { id = "charge", text = "Hold the gate core while the Cantor sings it closed", target = 60,
                             hintMouse = "Keep soldiers on the platform; Carders don't count. The song pauses while Compact soldiers stand on it. Stay inside a field if you can.",
                             hintTouch = "Keep soldiers on the platform; Carders don't count. The song pauses while Compact soldiers stand on it. Stay inside a field if you can." },
+                    },
+                },
+
+                // ---------- Chapter 4: Crossed Wires (the Compact, with the Drift as allies) ----------
+                new MissionDef
+                {
+                    id = "handshake", chapter = 4, playerFaction = CompactId, enemyFaction = SeamkinId, allyFaction = DriftId,
+                    enemyName = "The Unsung", allyName = "The Long Tally",
+                    title = "Handshake", subtitle = "Ashfall, outside Gate 7", mapSize = 96, build = Scenarios.BuildHandshake,
+                    story =
+                        "Gate 7 burns again. Something keeps trying to put it out.\n\n" +
+                        "Not the Seamkin of the Cantor. A splinter that left the song, and calls itself the Unsung. " +
+                        "They hit Compact relays and Drift moorings alike, and they don't stop to count losses.\n\n" +
+                        "So Captain Rhee Aldana has done something no Drift captain has done in eleven years. She has asked to land. " +
+                        "The Long Tally is coming down beside your colony, Commander Varga, under a white beacon.\n\n" +
+                        "Oren Mbeki doesn't trust it. The Ledger, on an open channel, says it doesn't trust you either. " +
+                        "\"Which makes us even, Commander. Shall we begin there?\"",
+                    debrief = "The Unsung pull back into the dark past the ridge. Rhee Aldana walks into your command post without her sidearm, " +
+                              "which Oren notes, twice. The Ledger has opened a new column: \"Debts, mutual.\" Nobody has written anything in it yet.",
+                    defeat = "Your colony is gone. The Long Tally lifts off before the Unsung reach the landing, and doesn't look back.",
+                    objectives =
+                    {
+                        new ObjectiveDef { id = "meet", text = "Send a soldier to meet the Drift at their landing",
+                            hintMouse = "Select a soldier and right-click inside the marker. The Drift are allies: their units show blue, they share what they see, and they won't fire on you.",
+                            hintTouch = "Tap a soldier, then tap inside the marker. The Drift are allies: their units show blue, they share what they see, and they won't fire on you." },
+                        new ObjectiveDef { id = "waves", text = "Hold the crossing with the Drift through four Unsung attacks",
+                            hintMouse = "The Unsung come for the crossing between the two bases. Keep soldiers there and a Redoubt behind them. The Drift fight too, but they fight their own way.",
+                            hintTouch = "The Unsung come for the crossing between the two bases. Keep soldiers there and a Redoubt behind them. The Drift fight too, but they fight their own way." },
+                        new ObjectiveDef { id = "ally", text = "Keep the Long Tally's Mooring standing", bonus = true,
+                            hintMouse = "If the Drift base is pressed, send help. Losing it doesn't lose the mission.",
+                            hintTouch = "If the Drift base is pressed, send help. Losing it doesn't lose the mission." },
                     },
                 },
             };

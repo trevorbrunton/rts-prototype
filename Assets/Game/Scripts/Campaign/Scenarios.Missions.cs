@@ -48,8 +48,11 @@ namespace RTS
             var mine = restore != null ? Factions.All[restore.factionIndex] : def.PlayerFaction;
             var theirs = restore != null ? Factions.All[restore.enemyFactionIndex] : def.EnemyFaction;
             var me = w.AddPlayer(mine.name, mine, PlayerBlue, true);
-            var foe = w.AddPlayer(theirs.name, theirs, EnemyRed, false);
+            var foe = w.AddPlayer(def.enemyName ?? theirs.name, theirs, EnemyRed, false);
             gm.enemy = foe;
+            // chapter 4: a computer ally on the player's team, always the third player (saves keep players by index)
+            var allied = def.AllyFaction;
+            if (allied != null) w.AddPlayer(def.allyName ?? allied.name, allied, AllyTeal, false).team = me.team;
             var gate = def.build(gm, w, me, foe);
             gm.mission = new MissionDirector(gm, w, index, gate);
             gm.objective = def.title;
@@ -112,6 +115,67 @@ namespace RTS
             CameraRig.I.distance = 30f;
             CameraRig.I.JumpTo(HoldGate + new Vector3(-6, 0, -6));
             return GateProp.Create(HoldGate, 0.25f);
+        }
+
+        /// <summary>Handshake: where the Drift land (the meet objective's marker) and the crossing the Unsung attack.</summary>
+        public static readonly Vector3 DriftLanding = new Vector3(44, 0, 14);
+        public static readonly Vector3 Crossing = new Vector3(30, 0, 30);
+        public const float MeetRadius = 6f;
+        static readonly RectInt[] HandshakeRocks = { new RectInt(50, 30, 6, 10), new RectInt(30, 52, 10, 6), new RectInt(62, 50, 5, 5), new RectInt(84, 30, 6, 6), new RectInt(28, 82, 6, 6), new RectInt(4, 34, 9, 4) };
+
+        /// <summary>The ally in a chapter 4 mission: the third player (BuildMission adds it), or null.</summary>
+        public static Player Ally(World w) => w.players.Count > 2 && w.players[2].team == w.players[0].team ? w.players[2] : null;
+
+        /// <summary>
+        /// Crossed Wires 1: the Compact colony and a Drift landing side by side, the Unsung camp to the north-east.
+        /// The Unsung send waves at the crossing between the bases; the Drift are a computer player on the player's team.
+        /// </summary>
+        internal static GateProp BuildHandshake(GameManager gm, World w, Player me, Player foe)
+        {
+            Ground(w, new Color(0.25f, 0.24f, 0.23f));
+            foreach (var r in HandshakeRocks) Rock(w, r);
+            var f = me.faction;
+            var hq = Base(w, me, new Vector2Int(12, 12), new Vector2(-1, -1), true, 4);
+            w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(22, 8), true);
+            var rax = w.SpawnBuilding(f.Building(f.barracks), me, new Vector2Int(10, 22), true);
+            rax.SetRally(Crossing + new Vector3(-3, 0, -3), null);
+            var light = Role(f, UnitRole.Light);
+            for (int i = 0; i < 5; i++) w.SpawnUnit(light, me, new Vector3(22 + (i % 3) * 1.3f, 0, 20 + (i / 3) * 1.3f));
+            me.ore = 400; me.flux = 100;
+
+            // the Drift landing, east of the colony
+            var ally = Ally(w);
+            if (ally != null)
+            {
+                var af = ally.faction;
+                Base(w, ally, new Vector2Int(42, 12), new Vector2(1, -1), true, 4);
+                w.SpawnBuilding(af.Building(af.supply), ally, new Vector2Int(52, 18), true);
+                w.SpawnBuilding(af.Building(af.barracks), ally, new Vector2Int(40, 22), true);
+                var raider = Role(af, UnitRole.Light);
+                for (int i = 0; i < 4; i++) w.SpawnUnit(raider, ally, new Vector3(36 + i * 1.3f, 0, 26));
+                ally.ore = 300; ally.flux = 50;
+                gm.moreAIs.Add(CreateAI(gm, w, ally, foe));
+            }
+
+            // the Unsung camp to the north-east
+            var tf = foe.faction;
+            w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(76, 76), true);
+            w.SpawnBuilding(tf.Building(tf.supply), foe, new Vector2Int(82, 70), true);
+            w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(72, 72), true);
+            var guard = Role(tf, UnitRole.Light);
+            for (int i = 0; i < 4; i++) w.SpawnUnit(guard, foe, new Vector3(72 + i * 1.4f, 0, 68));
+            Expansion(w, new Vector2Int(14, 56), new Vector2(-1, 0), 700);
+
+            gm.waves = new WaveDirector(w, foe, me, gm.difficulty)
+            {
+                totalWaves = 4, nextWaveAt = 100f, interval = 60f, sizeScale = 0.75f, finalHeavy = true,
+                spawns = new[] { new Vector3(92, 0, 56), new Vector3(56, 0, 92) },
+                gateNames = new[] { "east", "north" },
+                targetOverride = Crossing,     // between the two bases: both sides have to hold it
+            };
+            CameraRig.I.distance = 30f;
+            CameraRig.I.JumpTo(hq.Center + new Vector3(8, 0, 8));
+            return null;
         }
 
         static readonly RectInt[] CoreRockHalf = { new RectInt(30, 44, 6, 10), new RectInt(44, 26, 10, 6), new RectInt(8, 50, 10, 4), new RectInt(50, 8, 4, 10), new RectInt(36, 70, 6, 6) };

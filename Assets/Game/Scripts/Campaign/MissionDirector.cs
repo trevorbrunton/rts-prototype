@@ -183,6 +183,9 @@ namespace RTS
                 case "salvage": return me.salvaged >= Target(id);
                 case "phase": return w.units.Exists(u => u.alive && u.owner == me && u.Phased);
                 // resonance fields: a finished field structure (not the main base) near the gate core
+                // Handshake: a soldier at the Drift landing; the bonus, their Mooring still up when the attacks are over
+                case "meet": return w.units.Exists(u => u.alive && u.owner == me && !u.IsWorker && Unit.Dist2D(u.Pos, Scenarios.DriftLanding) <= Scenarios.MeetRadius);
+                case "ally": { var ally = Scenarios.Ally(w); return ally != null && gm.waves != null && gm.waves.Finished && w.MainBase(ally) != null; }
                 case "field": return w.buildings.Exists(b => b.alive && b.owner == me && b.complete && b.def.fieldRadius > 0f && b.def.id != f.hq && Unit.Dist2D(b.Center, Scenarios.CoreCenter) <= Scenarios.FieldReach);
                 default: return false;
             }
@@ -239,6 +242,7 @@ namespace RTS
             {
                 case "beacon": at = Scenarios.LandfallBeacon; radius = 2f; return true;
                 case "moor": at = Scenarios.WreckMoorSite; radius = Scenarios.MoorRadius; return true;
+                case "meet": at = Scenarios.DriftLanding; radius = Scenarios.MeetRadius; return true;
                 default: at = default; radius = 0f; return false;
             }
         }

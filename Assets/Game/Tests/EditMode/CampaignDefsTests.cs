@@ -6,7 +6,7 @@ namespace RTS.Tests
 {
     /// <summary>
     /// The campaign's data: Season One's chapters (docs/story/outline.md), their missions, factions and teaching hints.
-    /// Chapter 1 has three missions, chapters 2 and 3 one shell mission each, and chapters 4 to 8 are story only.
+    /// Chapter 1 has three missions, chapters 2 and 3 one shell mission each, chapter 4 its first mission, and 5 to 8 are story only.
     /// </summary>
     public class CampaignDefsTests
     {
@@ -21,7 +21,7 @@ namespace RTS.Tests
             Assert.AreEqual("landfall", CampaignDefs.Missions[0].id);
             Assert.AreEqual("hold_the_line", CampaignDefs.Missions[1].id);
             Assert.AreEqual("first_light", CampaignDefs.Missions[2].id);
-            Assert.AreEqual(5, CampaignDefs.Missions.Count, "three in chapter 1, one shell each in chapters 2 and 3");
+            Assert.AreEqual(6, CampaignDefs.Missions.Count, "three in chapter 1, one shell each in chapters 2 and 3, chapter 4's first");
         }
 
         [Test]
@@ -46,11 +46,11 @@ namespace RTS.Tests
         }
 
         [Test]
-        public void ChaptersOneToThreeArePlayableAndFourToEightAreStoryOnly()
+        public void ChaptersOneToFourArePlayableAndFiveToEightAreStoryOnly()
         {
             foreach (var c in CampaignDefs.Chapters)
             {
-                bool playable = c.number <= 3;
+                bool playable = c.number <= 4;
                 Assert.AreEqual(playable, c.Playable, "chapter " + c.number);
                 Assert.AreEqual(playable, new List<MissionDef>(InChapter(c.number)).Count > 0, "chapter " + c.number + " missions");
                 Assert.IsFalse(string.IsNullOrEmpty(c.summary), "chapter " + c.number + " summary");
@@ -58,6 +58,7 @@ namespace RTS.Tests
             Assert.AreEqual(3, new List<MissionDef>(InChapter(1)).Count);
             Assert.AreEqual(1, new List<MissionDef>(InChapter(2)).Count);
             Assert.AreEqual(1, new List<MissionDef>(InChapter(3)).Count);
+            Assert.AreEqual(1, new List<MissionDef>(InChapter(4)).Count, "Handshake first; Borrowed Hulls and Crossed Wires follow");
         }
 
         [Test]
@@ -85,7 +86,8 @@ namespace RTS.Tests
             Assert.AreEqual("compact", CampaignDefs.Chapter(1).faction);
             Assert.AreEqual("drift", CampaignDefs.Chapter(2).faction);
             Assert.AreEqual("seamkin", CampaignDefs.Chapter(3).faction);
-            for (int n = 4; n <= 8; n++) Assert.IsNull(CampaignDefs.Chapter(n).faction, "chapter " + n + " is story only");
+            Assert.AreEqual("compact", CampaignDefs.Chapter(4).faction, "Crossed Wires opens with the Compact, the Drift beside them");
+            for (int n = 5; n <= 8; n++) Assert.IsNull(CampaignDefs.Chapter(n).faction, "chapter " + n + " is story only");
         }
 
         [Test]
@@ -155,7 +157,7 @@ namespace RTS.Tests
         [Test]
         public void ShellMissionsHaveTwoOrThreeObjectivesAndAWinCondition()
         {
-            foreach (int n in new[] { 2, 3 })
+            foreach (int n in new[] { 2, 3, 4 })
                 foreach (var m in InChapter(n))
                 {
                     int primaries = m.objectives.FindAll(o => !o.bonus).Count;
@@ -208,6 +210,7 @@ namespace RTS.Tests
             AssertMentions(1, "Varga", "Mbeki", "Ashfall", "Gate 7");
             AssertMentions(2, "Aldana", "Long Tally", "Ledger", "Pike", "Graveyard Belt", "Gate 12", "Spindle");
             AssertMentions(3, "Cantor", "Vey", "Seam", "Gate 3", "Quiet Hour");
+            AssertMentions(4, "Unsung", "Aldana", "Varga", "Long Tally", "Ledger", "Mbeki");
         }
 
         static void AssertMentions(int chapter, params string[] words)
@@ -247,6 +250,8 @@ namespace RTS.Tests
             p.RecordVictory(CampaignDefs.IndexOf("cold_salvage"), 100f, false);
             StringAssert.Contains("Chapter 2 complete", CampaignDefs.ProgressNote(p), "chapters 1 and 2 done, 3 to play");
             p.RecordVictory(CampaignDefs.IndexOf("under_gate_3"), 100f, false);
+            StringAssert.Contains("Chapter 3 complete", CampaignDefs.ProgressNote(p));
+            p.RecordVictory(CampaignDefs.IndexOf("handshake"), 100f, false);
             StringAssert.Contains("Every chapter", CampaignDefs.ProgressNote(p));
         }
 
@@ -266,6 +271,21 @@ namespace RTS.Tests
             Assert.IsTrue(CampaignDefs.IsLastInChapter(2));
             Assert.IsTrue(CampaignDefs.IsLastInChapter(3));
             Assert.IsTrue(CampaignDefs.IsLastInChapter(4));
+            Assert.IsTrue(CampaignDefs.IsLastInChapter(5));
+        }
+
+        [Test]
+        public void HandshakePutsTheDriftOnThePlayersSide()
+        {
+            var m = CampaignDefs.Missions[CampaignDefs.IndexOf("handshake")];
+            Assert.AreEqual(4, m.chapter);
+            Assert.AreSame(Factions.Compact, m.PlayerFaction);
+            Assert.AreSame(Factions.Seamkin, m.EnemyFaction, "the Unsung are a Seamkin splinter");
+            Assert.AreSame(Factions.Drift, m.AllyFaction);
+            Assert.AreEqual("The Unsung", m.enemyName);
+            CollectionAssert.AreEqual(new[] { "meet", "waves", "ally" }, m.objectives.ConvertAll(o => o.id));
+            Assert.IsTrue(m.objectives.Find(o => o.id == "ally").bonus, "losing the ally never loses the mission");
+            foreach (var other in CampaignDefs.Missions) if (other != m) Assert.IsNull(other.AllyFaction, other.id + " has no ally");
         }
     }
 }

@@ -327,6 +327,43 @@ namespace RTS
         }
 
         /// <summary>Losing every structure ends the mission in defeat with its own line, and records nothing.</summary>
+        /// <summary>Crossed Wires 1: the Drift are a computer ally that survives a load; meet them, then hold the crossing.</summary>
+        IEnumerator DriveHandshake()
+        {
+            var gm = GameManager.I; var w = World.I; var me = w.local;
+            var ally = Scenarios.Ally(w);
+            Check(ally != null && ally.faction == Factions.Drift && me.IsAlly(ally) && !me.IsEnemy(ally) && me.IsEnemy(gm.enemy) && ally.IsEnemy(gm.enemy),
+                  "Handshake: the Drift are on the player's team, the Unsung against both");
+            Check(gm.moreAIs.Count == 1 && gm.moreAIs[0].Owner == ally, "Handshake: a computer player runs the Drift");
+            Check(gm.enemy.name == "The Unsung", "Handshake: the enemy goes by the Unsung (" + gm.enemy.name + ")");
+            // a load keeps the alliance and the Drift's computer player
+            Check(gm.SaveCurrentGame(out var msg), "Handshake: save: " + msg);
+            gm.QuitToMenu();
+            Check(gm.ContinueSavedGame(out msg), "Handshake: load: " + msg);
+            yield return new WaitForSecondsRealtime(0.3f);
+            w = World.I; me = w.local; ally = Scenarios.Ally(w);
+            Check(ally != null && me.IsAlly(ally) && gm.moreAIs.Count == 1 && gm.moreAIs[0].Owner == ally, "Handshake: the alliance survives a load");
+            Check(w.units.Exists(u => u.alive && u.owner == ally), "Handshake: the Drift's units came back");
+            // meet the Drift at their landing
+            var walker = w.units.Find(u => u.alive && u.owner == me && !u.IsWorker);
+            if (walker != null) walker.MoveTo(Scenarios.DriftLanding);
+            float by = Time.realtimeSinceStartup + 20f;
+            while (gm.mission.tracker.StateOf("meet") != ObjectiveState.Done && Time.realtimeSinceStartup < by) yield return null;
+            Check(gm.mission.tracker.StateOf("meet") == ObjectiveState.Done, "Handshake: a soldier at the landing completes the meeting (" + gm.mission.tracker.StateOf("meet") + ")");
+            Check(!w.units.Exists(u => u.alive && u.owner == me && u.target != null && u.target.owner == ally), "Handshake: nobody of ours targets an ally");
+            Check(!w.units.Exists(u => u.alive && u.owner == ally && u.target != null && u.target.owner == me), "Handshake: no Drift unit targets ours");
+            float until = Time.realtimeSinceStartup + 60f;
+            while (!gm.waves.Finished && Time.realtimeSinceStartup < until)
+            {
+                if (gm.waves.wave < gm.waves.totalWaves && gm.waves.TimeToNext > 1f) gm.waves.nextWaveAt = w.elapsed + 0.5f;
+                yield return new WaitForSecondsRealtime(0.3f);
+                KillEnemyUnits(u => gm.waves.IsWaveUnit(u));
+            }
+            Check(gm.waves.Finished, "Handshake: all four Unsung attacks came and were beaten");
+            yield return new WaitForSecondsRealtime(0.5f);
+            Check(gm.mission.tracker.StateOf("ally") == ObjectiveState.Done, "Handshake: the Drift Mooring stood, so the bonus is earned (" + gm.mission.tracker.StateOf("ally") + ")");
+        }
+
         IEnumerator LoseCheck(int i)
         {
             var gm = GameManager.I;
@@ -464,6 +501,7 @@ namespace RTS
                     case "first_light": yield return DriveFirstLight(); break;
                     case "cold_salvage": yield return DriveColdSalvage(); break;
                     case "under_gate_3": yield return DriveUnderGate3(); break;
+                    case "handshake": yield return DriveHandshake(); break;
                     default: Check(false, "no test driver for mission " + CampaignDefs.Missions[i].id); break;
                 }
                 yield return WaitForEnd(30f);
