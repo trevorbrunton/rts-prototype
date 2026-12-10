@@ -6,7 +6,7 @@ namespace RTS.Tests
 {
     /// <summary>
     /// The campaign's data: Season One's chapters (docs/story/outline.md), their missions, factions and teaching hints.
-    /// Chapter 1 has three missions, chapters 2 and 3 one shell mission each, chapter 4 its first mission, and 5 to 8 are story only.
+    /// Chapter 1 has three missions, chapters 2 and 3 one shell mission each, chapter 4 its first two, and 5 to 8 are story only.
     /// </summary>
     public class CampaignDefsTests
     {
@@ -21,7 +21,7 @@ namespace RTS.Tests
             Assert.AreEqual("landfall", CampaignDefs.Missions[0].id);
             Assert.AreEqual("hold_the_line", CampaignDefs.Missions[1].id);
             Assert.AreEqual("first_light", CampaignDefs.Missions[2].id);
-            Assert.AreEqual(6, CampaignDefs.Missions.Count, "three in chapter 1, one shell each in chapters 2 and 3, chapter 4's first");
+            Assert.AreEqual(7, CampaignDefs.Missions.Count, "three in chapter 1, one shell each in chapters 2 and 3, two in chapter 4 so far");
         }
 
         [Test]
@@ -58,7 +58,7 @@ namespace RTS.Tests
             Assert.AreEqual(3, new List<MissionDef>(InChapter(1)).Count);
             Assert.AreEqual(1, new List<MissionDef>(InChapter(2)).Count);
             Assert.AreEqual(1, new List<MissionDef>(InChapter(3)).Count);
-            Assert.AreEqual(1, new List<MissionDef>(InChapter(4)).Count, "Handshake first; Borrowed Hulls and Crossed Wires follow");
+            Assert.AreEqual(2, new List<MissionDef>(InChapter(4)).Count, "Handshake and Borrowed Hulls; Crossed Wires follows");
         }
 
         [Test]
@@ -76,7 +76,9 @@ namespace RTS.Tests
                 Assert.IsNotNull(m.PlayerFaction, m.id + " player faction " + m.playerFaction);
                 Assert.IsNotNull(m.EnemyFaction, m.id + " enemy faction " + m.enemyFaction);
                 Assert.AreNotSame(m.PlayerFaction, m.EnemyFaction, m.id);
-                Assert.AreEqual(CampaignDefs.Chapter(m.chapter).faction, m.playerFaction, m.id + ": a chapter is played by one faction");
+                // a chapter is played by one faction, except Crossed Wires: the truce, played from both sides
+                if (m.chapter == 4) Assert.That(m.playerFaction, Is.EqualTo("compact").Or.EqualTo("drift"), m.id);
+                else Assert.AreEqual(CampaignDefs.Chapter(m.chapter).faction, m.playerFaction, m.id + ": a chapter is played by one faction");
             }
         }
 
@@ -252,6 +254,8 @@ namespace RTS.Tests
             p.RecordVictory(CampaignDefs.IndexOf("under_gate_3"), 100f, false);
             StringAssert.Contains("Chapter 3 complete", CampaignDefs.ProgressNote(p));
             p.RecordVictory(CampaignDefs.IndexOf("handshake"), 100f, false);
+            StringAssert.Contains("Chapter 3 complete", CampaignDefs.ProgressNote(p), "chapter 4 is half played");
+            p.RecordVictory(CampaignDefs.IndexOf("borrowed_hulls"), 100f, false);
             StringAssert.Contains("Every chapter", CampaignDefs.ProgressNote(p));
         }
 
@@ -271,7 +275,8 @@ namespace RTS.Tests
             Assert.IsTrue(CampaignDefs.IsLastInChapter(2));
             Assert.IsTrue(CampaignDefs.IsLastInChapter(3));
             Assert.IsTrue(CampaignDefs.IsLastInChapter(4));
-            Assert.IsTrue(CampaignDefs.IsLastInChapter(5));
+            Assert.IsFalse(CampaignDefs.IsLastInChapter(5));
+            Assert.IsTrue(CampaignDefs.IsLastInChapter(6));
         }
 
         [Test]
@@ -285,7 +290,19 @@ namespace RTS.Tests
             Assert.AreEqual("The Unsung", m.enemyName);
             CollectionAssert.AreEqual(new[] { "meet", "waves", "ally" }, m.objectives.ConvertAll(o => o.id));
             Assert.IsTrue(m.objectives.Find(o => o.id == "ally").bonus, "losing the ally never loses the mission");
-            foreach (var other in CampaignDefs.Missions) if (other != m) Assert.IsNull(other.AllyFaction, other.id + " has no ally");
+            foreach (var other in CampaignDefs.Missions) if (other.chapter != 4) Assert.IsNull(other.AllyFaction, other.id + " has no ally");
+        }
+
+        [Test]
+        public void BorrowedHullsLendsTheDriftTheColonysAnchors()
+        {
+            var m = CampaignDefs.Missions[CampaignDefs.IndexOf("borrowed_hulls")];
+            Assert.AreEqual(4, m.chapter);
+            Assert.AreSame(Factions.Drift, m.PlayerFaction);
+            Assert.AreSame(Factions.Compact, m.AllyFaction, "the anchors' owner is the ally");
+            Assert.IsNull(Factions.Drift.gate, "the Drift have no Gate Anchors of their own");
+            Assert.IsNotNull(Factions.Compact.gate);
+            CollectionAssert.AreEqual(new[] { "transit", "moor", "waves", "ally" }, m.objectives.ConvertAll(o => o.id));
         }
     }
 }

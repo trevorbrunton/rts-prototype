@@ -300,6 +300,38 @@ namespace RTS
                             hintTouch = "If the Drift base is pressed, send help. Losing it doesn't lose the mission." },
                     },
                 },
+                new MissionDef
+                {
+                    id = "borrowed_hulls", chapter = 4, playerFaction = DriftId, enemyFaction = SeamkinId, allyFaction = CompactId,
+                    enemyName = "The Unsung", allyName = "Varga's Colony",
+                    title = "Borrowed Hulls", subtitle = "Ashfall, the scrap flats", mapSize = 96, build = Scenarios.BuildBorrowedHulls,
+                    story =
+                        "The truce has lasted nine days, which the Ledger says is a record.\n\n" +
+                        "North of the colony lie the scrap flats: the hulls of the first Compact landing, never stripped. " +
+                        "Commander Ilse Varga has offered them to the Long Tally, and the loan of two Gate Anchors to reach them. " +
+                        "Oren Mbeki set the anchors himself and has asked, politely, that the Drift not take those apart too.\n\n" +
+                        "Captain Rhee Aldana has never walked through someone else's gate. Pike Sorensen has already volunteered. " +
+                        "The Unsung have seen the hulls as well.",
+                    debrief = "The flats are bare to the frame. The Long Tally's holds are full for the first time in a year, " +
+                              "and both Gate Anchors still stand, which Oren checks twice. The Ledger logs it as a loan repaid. " +
+                              "Rhee isn't sure who owes whom now. In one of the old hulls, Pike found a Directorate crate the Unsung had already opened.",
+                    defeat = "Nothing of the Long Tally is left on the flats. Varga's colony closes its anchors, and its gate.",
+                    objectives =
+                    {
+                        new ObjectiveDef { id = "transit", text = "Send a ship through the colony's Gate Anchors",
+                            hintMouse = "Select soldiers and right-click one of the colony's Gate Anchors, or press N (Transit). An ally's anchors carry your units like its own.",
+                            hintTouch = "Tap soldiers, then tap one of the colony's Gate Anchors, or tap Transit. An ally's anchors carry your units like its own." },
+                        new ObjectiveDef { id = "moor", text = "Cast off the Mooring and moor it by the hulls",
+                            hintMouse = "Click the Mooring, press L (Cast Off), then M (Moor) and click open ground inside the marker. Pike is out there, so you can see the ground.",
+                            hintTouch = "Tap the Mooring, tap Cast Off, then Moor, and drag it into the marker. Pike is out there, so you can see the ground." },
+                        new ObjectiveDef { id = "waves", text = "Hold the flats through three Unsung attacks",
+                            hintMouse = "The Unsung come for your Mooring. Keep Deckhands near it, and send for help through the anchors if the colony can spare it.",
+                            hintTouch = "The Unsung come for your Mooring. Keep Deckhands near it, and send for help through the anchors if the colony can spare it." },
+                        new ObjectiveDef { id = "ally", text = "Keep the colony's Gatehouse standing", bonus = true,
+                            hintMouse = "The Unsung may go for the colony too. Losing it doesn't lose the mission.",
+                            hintTouch = "The Unsung may go for the colony too. Losing it doesn't lose the mission." },
+                    },
+                },
             };
         }
 

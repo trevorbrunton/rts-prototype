@@ -157,13 +157,7 @@ namespace RTS
             }
 
             // the Unsung camp to the north-east
-            var tf = foe.faction;
-            var camp = new[]
-            {
-                w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(76, 76), true),
-                w.SpawnBuilding(tf.Building(tf.supply), foe, new Vector2Int(82, 70), true),
-                w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(72, 72), true),
-            };
+            var camp = UnsungCamp(w, foe);
             if (ally != null)
             {
                 // the Drift know where the camp is, and that it is all there is of the Unsung here
@@ -172,8 +166,6 @@ namespace RTS
                 foreach (var c in camp) allyAI.KnowOf(c);
                 gm.moreAIs.Add(allyAI);
             }
-            var guard = Role(tf, UnitRole.Light);
-            for (int i = 0; i < 4; i++) w.SpawnUnit(guard, foe, new Vector3(72 + i * 1.4f, 0, 68));
             Expansion(w, new Vector2Int(14, 56), new Vector2(-1, 0), 700);
 
             gm.waves = new WaveDirector(w, foe, me, gm.difficulty)
@@ -186,6 +178,79 @@ namespace RTS
             CameraRig.I.distance = 30f;
             CameraRig.I.JumpTo(hq.Center + new Vector3(8, 0, 8));
             return null;
+        }
+
+        /// <summary>
+        /// Crossed Wires 2: the Drift play, beside a Compact colony (the ally) that owns two linked Gate Anchors, one by the
+        /// Drift landing and one by the hulls. The Unsung camp is north-east; its waves go for the Drift's main base.
+        /// The hulls are Cold Salvage's wreck field and moor site, so the Moorings objective is the same.
+        /// </summary>
+        internal static GateProp BuildBorrowedHulls(GameManager gm, World w, Player me, Player foe)
+        {
+            Ground(w, new Color(0.23f, 0.24f, 0.25f));
+            foreach (var r in HoldRocks) Rock(w, r);
+            var f = me.faction;
+            var hq = Base(w, me, new Vector2Int(12, 12), new Vector2(-1, -1), true, 4);
+            w.SpawnBuilding(f.Building(f.supply), me, new Vector2Int(22, 10), true);
+            w.SpawnBuilding(f.Building(f.barracks), me, new Vector2Int(11, 22), true).SetRally(new Vector3(24, 0, 24), null);
+            for (int i = 0; i < 4; i++) w.SpawnUnit(Role(f, UnitRole.Light), me, new Vector3(23 + (i % 2) * 1.3f, 0, 24 + (i / 2) * 1.3f));
+            for (int i = 0; i < 2; i++) w.SpawnUnit(Role(f, UnitRole.Raider), me, new Vector3(26 + i * 1.3f, 0, 22));
+            me.ore = 350; me.flux = 50;
+            Expansion(w, new Vector2Int(38, 42), new Vector2(1, 1), 900);   // the hulls
+            w.SpawnUnit(f.WorkerDef, me, WreckMoorSite + new Vector3(-3.5f, 0, -3.5f));   // Pike, already on the hulls
+
+            // the Compact colony to the north-west, and its two anchors on loan
+            var ally = Ally(w);
+            if (ally != null)
+            {
+                var af = ally.faction;
+                Base(w, ally, new Vector2Int(10, 70), new Vector2(-1, 1), true, 4);
+                w.SpawnBuilding(af.Building(af.supply), ally, new Vector2Int(20, 72), true);
+                w.SpawnBuilding(af.Building(af.barracks), ally, new Vector2Int(18, 62), true);
+                for (int i = 0; i < 4; i++) w.SpawnUnit(Role(af, UnitRole.Light), ally, new Vector3(22 + i * 1.3f, 0, 58));
+                if (af.gate != null)
+                {
+                    w.SpawnBuilding(af.Building(af.gate), ally, LentAnchorHome, true);
+                    w.SpawnBuilding(af.Building(af.gate), ally, LentAnchorHulls, true);
+                }
+                ally.ore = 300; ally.flux = 75;
+            }
+
+            var camp = UnsungCamp(w, foe);
+            if (ally != null)
+            {
+                var allyAI = CreateAI(gm, w, ally, foe);
+                allyAI.foeIsACamp = true;
+                foreach (var c in camp) allyAI.KnowOf(c);
+                gm.moreAIs.Add(allyAI);
+            }
+            gm.waves = new WaveDirector(w, foe, me, gm.difficulty)
+            {
+                totalWaves = 3, nextWaveAt = 180f, interval = 60f, sizeScale = 0.7f, finalHeavy = true,
+                spawns = new[] { new Vector3(92, 0, 56), new Vector3(56, 0, 92) },
+                gateNames = new[] { "east", "north" },
+            };
+            CameraRig.I.distance = 30f;
+            CameraRig.I.JumpTo(hq.Center + new Vector3(8, 0, 10));
+            return null;
+        }
+
+        /// <summary>Borrowed Hulls: the colony's two Gate Anchors, by the Drift landing and by the hulls.</summary>
+        public static readonly Vector2Int LentAnchorHome = new Vector2Int(28, 16), LentAnchorHulls = new Vector2Int(32, 36);
+
+        /// <summary>The Unsung camp in the north-east corner (chapter 4): a barracks, a supply structure and a turret, four guards.</summary>
+        static Building[] UnsungCamp(World w, Player foe)
+        {
+            var tf = foe.faction;
+            var camp = new[]
+            {
+                w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(76, 76), true),
+                w.SpawnBuilding(tf.Building(tf.supply), foe, new Vector2Int(82, 70), true),
+                w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(72, 72), true),
+            };
+            var guard = Role(tf, UnitRole.Light);
+            for (int i = 0; i < 4; i++) w.SpawnUnit(guard, foe, new Vector3(72 + i * 1.4f, 0, 68));
+            return camp;
         }
 
         static readonly RectInt[] CoreRockHalf = { new RectInt(30, 44, 6, 10), new RectInt(44, 26, 10, 6), new RectInt(8, 50, 10, 4), new RectInt(50, 8, 4, 10), new RectInt(36, 70, 6, 6) };

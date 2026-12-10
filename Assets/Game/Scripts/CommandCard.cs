@@ -84,7 +84,7 @@ namespace RTS
 
                 // Gate Anchors: send the selection through once a pair is linked (workers right-click an anchor instead:
                 // their card is full)
-                if (!allWorkers && me.faction.gate != null && LinkedAnchor(me) != null)
+                if (!allWorkers && LinkedAnchor(me) != null)   // own anchors, or an ally's
                     list.Add(new CommandButton { label = "Transit", sub = "Gate Anchor", key = ParseKey(GateTuning.TransitHotkey), tooltip = "Walk to the nearest Gate Anchor and come out at the other one " + GateTuning.TransitDelay + "s later. Each unit recharges the anchor for " + GateTuning.CooldownPerSupply + "s per supply.", action = TransitSelected });
 
                 if (allWorkers)
@@ -267,11 +267,11 @@ namespace RTS
             return btn;
         }
 
-        /// <summary>One of the player's anchors that is linked to the other, or null.</summary>
+        /// <summary>One of the player's (or an ally's) anchors that is linked to the other, or null.</summary>
         static Building LinkedAnchor(Player me)
         {
             foreach (var b in World.I.buildings)
-                if (b.owner == me && b.alive && b.IsGate && b.GatePartner != null) return b;
+                if (me.IsAlly(b.owner) && b.alive && b.IsGate && b.GatePartner != null) return b;
             return null;
         }
 
@@ -286,7 +286,7 @@ namespace RTS
                 Building best = null; float bestD = float.MaxValue;
                 foreach (var b in World.I.buildings)
                 {
-                    if (b.owner != me || !b.alive || !b.IsGate || b.GatePartner == null) continue;
+                    if (!me.IsAlly(b.owner) || !b.alive || !b.IsGate || b.GatePartner == null) continue;
                     float d = Unit.Dist2D(u.Pos, b.Center);
                     if (d < bestD) { bestD = d; best = b; }
                 }

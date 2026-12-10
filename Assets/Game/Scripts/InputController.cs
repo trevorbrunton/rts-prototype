@@ -679,6 +679,13 @@ namespace RTS
                 Effect.Marker(node.Pos, new Color(0.4f, 0.9f, 1f));
                 return;
             }
+            // an ally's linked Gate Anchors carry our units too (chapter 4, Borrowed Hulls)
+            if (e is Building lent && lent.owner != W.local && W.local != null && W.local.IsAlly(lent.owner) && lent.IsGate && lent.GatePartner != null)
+            {
+                foreach (var u in units) { u.followsCommander = false; u.Transit(lent); }
+                Effect.Marker(lent.Center, new Color(0.4f, 0.9f, 1f));
+                return;
+            }
             if (e is Building own && own.owner == W.local)
             {
                 // Gate Anchors: right-clicking a linked anchor sends the selection through it

@@ -363,6 +363,48 @@ namespace RTS
             Check(gm.mission.tracker.StateOf("ally") == ObjectiveState.Done, "Handshake: the Drift Mooring stood, so the bonus is earned (" + gm.mission.tracker.StateOf("ally") + ")");
         }
 
+        /// <summary>Crossed Wires 2 (the Drift): through the colony's lent Gate Anchors, moor by the hulls, hold through three attacks.</summary>
+        IEnumerator DriveBorrowedHulls()
+        {
+            var gm = GameManager.I; var w = World.I; var me = w.local; var f = me.faction;
+            var t = gm.mission.tracker;
+            var ally = Scenarios.Ally(w);
+            Check(ally != null && ally.faction == Factions.Compact && me.IsAlly(ally) && gm.moreAIs.Count == 1, "Borrowed Hulls: the Compact colony is an ally run by the computer");
+            var anchors = w.buildings.FindAll(b => b.alive && b.owner == ally && b.IsGate);
+            Check(anchors.Count == 2 && anchors[0].GatePartner == anchors[1], "Borrowed Hulls: the colony's two anchors are linked (" + anchors.Count + ")");
+            Check(!w.buildings.Exists(b => b.owner == me && b.IsGate), "Borrowed Hulls: the Drift have no anchors of their own");
+            // a Drift ship walks through the colony's anchors
+            var ship = w.units.Find(u => u.alive && u.owner == me && !u.IsWorker);
+            var near = anchors.Count == 2 ? (Unit.Dist2D(anchors[0].Center, ship.Pos) < Unit.Dist2D(anchors[1].Center, ship.Pos) ? anchors[0] : anchors[1]) : null;
+            if (ship != null && near != null) ship.Transit(near);
+            Check(ship != null && ship.order == OrderType.Transit, "Borrowed Hulls: a Drift unit takes a Transit order to an ally's anchor");
+            float until = Time.realtimeSinceStartup + 30f;
+            while (t.StateOf("transit") != ObjectiveState.Done && Time.realtimeSinceStartup < until) yield return null;
+            Check(t.StateOf("transit") == ObjectiveState.Done, "Borrowed Hulls: going through the lent anchors completes the transit objective (" + t.StateOf("transit") + ")");
+            // a load keeps the alliance and the lent anchors
+            Check(gm.SaveCurrentGame(out var msg), "Borrowed Hulls: save: " + msg);
+            gm.QuitToMenu();
+            Check(gm.ContinueSavedGame(out msg), "Borrowed Hulls: load: " + msg);
+            yield return new WaitForSecondsRealtime(0.3f);
+            w = World.I; me = w.local; ally = Scenarios.Ally(w); t = gm.mission.tracker;
+            Check(ally != null && me.IsAlly(ally) && w.buildings.FindAll(b => b.alive && b.owner == ally && b.IsGate).Count == 2, "Borrowed Hulls: the alliance and the lent anchors survive a load");
+            var hq = w.buildings.Find(b => b.alive && b.owner == me && b.def.id == f.hq);
+            var site = hq != null ? FreeCellNear(hq.def, Scenarios.WreckMoorSite - new Vector3(2f, 0, 2f)) : null;
+            string why = "no Mooring or no room";
+            Check(hq != null && site.HasValue && hq.MoorAt(site.Value, out why), "Borrowed Hulls: the Mooring casts off for the hulls (" + why + ")");
+            until = Time.realtimeSinceStartup + 60f;
+            while (t.StateOf("moor") != ObjectiveState.Done && Time.realtimeSinceStartup < until) yield return null;
+            Check(t.StateOf("moor") == ObjectiveState.Done, "Borrowed Hulls: mooring by the hulls completes the Moorings objective (" + t.StateOf("moor") + ")");
+            until = Time.realtimeSinceStartup + 60f;
+            while (!gm.waves.Finished && Time.realtimeSinceStartup < until)
+            {
+                if (gm.waves.wave < gm.waves.totalWaves && gm.waves.TimeToNext > 1f) gm.waves.nextWaveAt = w.elapsed + 0.5f;
+                yield return new WaitForSecondsRealtime(0.3f);
+                KillEnemyUnits(u => gm.waves.IsWaveUnit(u));
+            }
+            Check(gm.waves.Finished, "Borrowed Hulls: all three Unsung attacks came and were beaten");
+        }
+
         /// <summary>Losing every structure ends the mission in defeat with its own line, and records nothing.</summary>
         IEnumerator LoseCheck(int i)
         {
@@ -502,6 +544,7 @@ namespace RTS
                     case "cold_salvage": yield return DriveColdSalvage(); break;
                     case "under_gate_3": yield return DriveUnderGate3(); break;
                     case "handshake": yield return DriveHandshake(); break;
+                    case "borrowed_hulls": yield return DriveBorrowedHulls(); break;
                     default: Check(false, "no test driver for mission " + CampaignDefs.Missions[i].id); break;
                 }
                 yield return WaitForEnd(30f);

@@ -343,5 +343,22 @@ namespace RTS.Tests
             Assert.IsFalse(GatePlanner.ShouldTransit(15f, 5f), "short walks are walked");
             Assert.IsFalse(GatePlanner.ShouldTransit(60f, 50f), "the gate barely helps");
         }
+        [Test]
+        public void AnAllysAnchorsCarryYourUnitsButAnEnemysDont()
+        {
+            var w = NewWorld();
+            var colony = w.players[0]; var other = w.players[1];
+            var drift = w.AddPlayer("Drift", Factions.Drift, Color.yellow, false);
+            drift.team = colony.team;   // Borrowed Hulls: the colony lends its anchors
+            var a = w.SpawnBuilding(Gate, colony, new Vector2Int(5, 5), true);
+            w.SpawnBuilding(Gate, colony, new Vector2Int(32, 32), true);
+            var foe = w.SpawnUnit(Factions.Compact.Unit("picket"), other, new Vector3(8f, 0, 8f));
+            Assert.IsFalse(a.TryAccept(foe, out var why), "an enemy can't use them");
+            foe.Transit(a);
+            Assert.AreNotEqual(OrderType.Transit, foe.order, "nor walk to them for a trip");
+            var ship = w.SpawnUnit(Factions.Drift.WorkerDef, drift, new Vector3(8f, 0, 6f));
+            Assert.IsTrue(a.TryAccept(ship, out why), why);
+            Assert.IsTrue(ship.InGate);
+        }
     }
 }
