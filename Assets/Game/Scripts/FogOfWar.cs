@@ -78,7 +78,7 @@ namespace RTS
 
             foreach (var u in world.units)
                 if (u.owner == me) continue;
-                else if (Friendly(me, u.owner)) u.SetVisible(true);
+                else if (Friendly(me, u.owner)) u.SetVisible(!u.InGate);   // an ally inside a gate stays hidden (ShowInGate)
                 else u.SetVisible(IsVisible(u.Pos) && u.Targetable);   // a unit in the Seam can't be seen
             foreach (var b in world.buildings)
             {

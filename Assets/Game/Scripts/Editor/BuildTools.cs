@@ -35,6 +35,7 @@ namespace RTS.EditorTools
             string team = ArgValue("-rts-team", "");
             bool wasAuto = PlayerSettings.iOS.appleEnableAutomaticSigning;
             string wasTeam = PlayerSettings.iOS.appleDeveloperTeamID;
+            bool ok = false;
             try
             {
                 if (team.Length > 0)
@@ -42,7 +43,7 @@ namespace RTS.EditorTools
                     PlayerSettings.iOS.appleEnableAutomaticSigning = true;
                     PlayerSettings.iOS.appleDeveloperTeamID = team;
                 }
-                Build(BuildTarget.iOS, ArgValue("-rts-out", "Builds/iOS"), HasArg("-rts-dev"));
+                ok = Build(BuildTarget.iOS, ArgValue("-rts-out", "Builds/iOS"), HasArg("-rts-dev"), exitOnFail: false);
             }
             finally
             {
@@ -50,15 +51,18 @@ namespace RTS.EditorTools
                 PlayerSettings.iOS.appleDeveloperTeamID = wasTeam;
                 AssetDatabase.SaveAssets();
             }
+            // exit only after the settings are back, so a failed build can't leave the team id in ProjectSettings
+            if (!ok) EditorApplication.Exit(1);
         }
 
-        static void Build(BuildTarget target, string outPath, bool development)
+        /// <summary>Builds the player; true when it succeeded. With exitOnFail the editor exits with 1 on a failure.</summary>
+        static bool Build(BuildTarget target, string outPath, bool development, bool exitOnFail = true)
         {
             if (!BuildPipeline.IsBuildTargetSupported(BuildPipeline.GetBuildTargetGroup(target), target))
             {
                 Debug.LogError("RTS build: " + target + " is not installed for this editor. Add its Build Support module in Unity Hub.");
-                EditorApplication.Exit(1);
-                return;
+                if (exitOnFail) EditorApplication.Exit(1);
+                return false;
             }
             // automated runs keep going when the window is behind others; only for development builds, restored afterwards
             bool wasRunInBackground = PlayerSettings.runInBackground;
@@ -74,7 +78,9 @@ namespace RTS.EditorTools
                 AssetDatabase.SaveAssets();
             }
             Debug.Log("RTS build: " + r.summary.result + " -> " + outPath + " (" + target + (development ? ", development" : "") + ")");
-            if (r.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
+            bool ok = r.summary.result == BuildResult.Succeeded;
+            if (!ok && exitOnFail) EditorApplication.Exit(1);
+            return ok;
         }
 
         static string ArgValue(string name, string fallback)
