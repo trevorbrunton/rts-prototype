@@ -223,8 +223,9 @@ namespace RTS
                 foreach (var c in camp) allyAI.KnowOf(c);
                 gm.moreAIs.Add(allyAI);
             }
-            // the hulls, laid after the colony's computer player is made, so it doesn't count them as a base site to take
+            // the hulls: not a base site for the colony's computer player (the Drift moor there), after a load too
             Expansion(w, new Vector2Int(38, 42), new Vector2(1, 1), 900);
+            w.aiSkipsSites.Add(new Vector2Int(38, 42));
             gm.waves = new WaveDirector(w, foe, me, gm.difficulty)
             {
                 totalWaves = 3, nextWaveAt = 180f, interval = 60f, sizeScale = 0.7f, finalHeavy = true,
@@ -294,9 +295,10 @@ namespace RTS
             w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(87, 89), true);
             for (int i = 0; i < 6; i++) w.SpawnUnit(Role(tf, UnitRole.Light), foe, new Vector3(86 + (i % 3) * 1.4f, 0, 80 + (i / 3) * 1.4f));
             foe.ore = 300; foe.flux = 100;
+            Expansion(w, new Vector2Int(53, 53), new Vector2(1, -1), 1000);
+            w.aiSkipsSites.Add(new Vector2Int(53, 53));   // the middle is the players' to take, not the computers'
             gm.ai = CreateAI(gm, w, foe, me);
             if (ally != null) gm.moreAIs.Add(CreateAI(gm, w, ally, foe));
-            Expansion(w, new Vector2Int(53, 53), new Vector2(1, -1), 1000);   // the middle: after the computer players, so nobody counts on it
             CameraRig.I.distance = 30f;
             CameraRig.I.JumpTo(hq.Center + new Vector3(10, 0, 10));
             return null;

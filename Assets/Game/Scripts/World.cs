@@ -18,6 +18,8 @@ namespace RTS
         public readonly List<ResourceNode> resources = new List<ResourceNode>();
         /// <summary>Main-base footprint cell (4x4) of every base and expansion on the map, for computer players.</summary>
         public readonly List<Vector2Int> expansionSites = new List<Vector2Int>();
+        /// <summary>Sites the computer players leave alone (a mission's moor ground or contested middle). Empty in a skirmish.</summary>
+        public readonly List<Vector2Int> aiSkipsSites = new List<Vector2Int>();
         public readonly List<Entity> selection = new List<Entity>();
         public FogOfWar fog;
         public float elapsed;

@@ -413,6 +413,15 @@ namespace RTS
             var ally = Scenarios.Ally(w);
             Check(ally != null && me.IsAlly(ally) && gm.ai != null && gm.ai.Owner == gm.enemy && gm.moreAIs.Count == 1, "Crossed Wires: an Unsung computer player against two allies");
             Check(Scenarios.UnsungPostsStanding(w, gm.enemy) == 3 && Scenarios.UnsungHoldStands(w, gm.enemy), "Crossed Wires: three posts ring a standing Quietfold");
+            // a load brings back both computer players: the Unsung against us, the Drift beside us
+            Check(gm.SaveCurrentGame(out var msg), "Crossed Wires: save: " + msg);
+            gm.QuitToMenu();
+            Check(gm.ContinueSavedGame(out msg), "Crossed Wires: load: " + msg);
+            yield return new WaitForSecondsRealtime(0.3f);
+            w = World.I; me = w.local; t = gm.mission.tracker; ally = Scenarios.Ally(w);
+            Check(ally != null && me.IsAlly(ally) && gm.ai != null && gm.ai.Owner == gm.enemy && gm.moreAIs.Count == 1 && gm.moreAIs[0].Owner == ally,
+                  "Crossed Wires: both computer players survive a load");
+            Check(Scenarios.UnsungPostsStanding(w, gm.enemy) == 3, "Crossed Wires: the posts survive a load");
             var hitter = w.units.Find(u => u.alive && u.owner == me && !u.IsWorker);
             Check(hitter != null, "Crossed Wires: a soldier to do the breaking");
             if (hitter == null) yield break;

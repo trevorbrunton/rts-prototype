@@ -31,13 +31,25 @@ namespace RTS.EditorTools
 
         public static void BuildIOS()
         {
+            // the team signs this build only: the project settings keep no one's Apple team id
             string team = ArgValue("-rts-team", "");
-            if (team.Length > 0)
+            bool wasAuto = PlayerSettings.iOS.appleEnableAutomaticSigning;
+            string wasTeam = PlayerSettings.iOS.appleDeveloperTeamID;
+            try
             {
-                PlayerSettings.iOS.appleEnableAutomaticSigning = true;
-                PlayerSettings.iOS.appleDeveloperTeamID = team;
+                if (team.Length > 0)
+                {
+                    PlayerSettings.iOS.appleEnableAutomaticSigning = true;
+                    PlayerSettings.iOS.appleDeveloperTeamID = team;
+                }
+                Build(BuildTarget.iOS, ArgValue("-rts-out", "Builds/iOS"), HasArg("-rts-dev"));
             }
-            Build(BuildTarget.iOS, ArgValue("-rts-out", "Builds/iOS"), HasArg("-rts-dev"));
+            finally
+            {
+                PlayerSettings.iOS.appleEnableAutomaticSigning = wasAuto;
+                PlayerSettings.iOS.appleDeveloperTeamID = wasTeam;
+                AssetDatabase.SaveAssets();
+            }
         }
 
         static void Build(BuildTarget target, string outPath, bool development)

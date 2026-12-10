@@ -185,7 +185,7 @@ namespace RTS
                 // resonance fields: a finished field structure (not the main base) near the gate core
                 // Handshake: a soldier at the Drift landing; the bonus, their Mooring still up when the attacks are over
                 case "meet": return w.units.Exists(u => u.alive && u.owner == me && !u.IsWorker && Unit.Dist2D(u.Pos, Scenarios.DriftLanding) <= Scenarios.MeetRadius);
-                case "ally": { var ally = Scenarios.Ally(w); return ally != null && w.MainBase(ally) != null && (gm.waves != null ? gm.waves.Finished : !Scenarios.UnsungHoldStands(w, gm.enemy)); }
+                case "ally": { var ally = Scenarios.Ally(w); return ally != null && w.MainBase(ally) != null && (gm.waves != null ? gm.waves.Finished : tracker.StateOf("stronghold") == ObjectiveState.Done); }
                 // Crossed Wires: the three posts around the Unsung hold, then the Quietfold itself
                 case "posts": return Scenarios.UnsungPostsStanding(w, gm.enemy) == 0;
                 case "stronghold": return !Scenarios.UnsungHoldStands(w, gm.enemy);

@@ -340,9 +340,9 @@ namespace RTS
                     story =
                         "The Unsung have a home on Ashfall after all: a Quietfold in the north-east, ringed by Sounding Posts. " +
                         "Inside that ring they heal as fast as anyone can hurt them.\n\n" +
-                        "Commander Ilse Varga and Captain Rhee Aldana have agreed on one thing: it comes down, together. " +
+                        "You and Captain Rhee Aldana have agreed on one thing, Commander Varga: it comes down, together. " +
                         "Break the posts and the field goes quiet. Then the fold.\n\n" +
-                        "Oren Mbeki says it is the first plan he has liked in weeks. The Ledger says it has noticed the Long Tally's guns " +
+                        "Oren Mbeki says it is the first plan he has liked in weeks. The Ledger says it has noticed the colony's guns " +
                         "are pointed at the Unsung, \"for now\", and would like that in writing.",
                     debrief = "The Quietfold closes and the Unsung scatter into the Seam. In the wreck of the fold, Pike finds a Compact gate log, " +
                               "the same Meridian Authority seal as the one from the Graveyard Belt, and hands it to Rhee, not to Varga. " +

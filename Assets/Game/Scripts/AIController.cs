@@ -152,6 +152,7 @@ namespace RTS
             inView = p => vision != null && vision.IsVisible(p);
             foreach (var c in w.expansionSites)
             {
+                if (w.aiSkipsSites.Contains(c)) continue;
                 siteCells.Add(c);
                 sites.Add(new Vector3(c.x + 2f, 0f, c.y + 2f));
                 siteFree.Add(false);
