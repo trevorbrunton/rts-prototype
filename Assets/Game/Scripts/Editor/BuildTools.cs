@@ -8,6 +8,9 @@ namespace RTS.EditorTools
     /// Batch-mode build helpers.
     ///   macOS (development): -executeMethod RTS.EditorTools.BuildTools.BuildMac -rts-out PATH
     ///   Linux (x86_64):      -executeMethod RTS.EditorTools.BuildTools.BuildLinux [-rts-out PATH] [-rts-dev]
+    ///   iOS (Xcode project): -executeMethod RTS.EditorTools.BuildTools.BuildIOS [-rts-out DIR] [-rts-dev] [-rts-team TEAMID]
+    /// The iOS build writes an Xcode project (tools/build-ios.sh then builds and installs it with Xcode); it needs a Mac
+    /// with Xcode and Unity's "iOS Build Support" module. -rts-team turns on automatic signing with that Apple team.
     /// The Linux build is a release player unless -rts-dev is given; -rts-dev makes a development player,
     /// which the -rts-aitest, -rts-stress and other test flags need. Building for Linux needs Unity's
     /// "Linux Build Support (Mono)" module for this editor version.
@@ -24,6 +27,17 @@ namespace RTS.EditorTools
         public static void BuildLinux()
         {
             Build(BuildTarget.StandaloneLinux64, ArgValue("-rts-out", "Builds/Linux/ShatteredMeridian.x86_64"), HasArg("-rts-dev"));
+        }
+
+        public static void BuildIOS()
+        {
+            string team = ArgValue("-rts-team", "");
+            if (team.Length > 0)
+            {
+                PlayerSettings.iOS.appleEnableAutomaticSigning = true;
+                PlayerSettings.iOS.appleDeveloperTeamID = team;
+            }
+            Build(BuildTarget.iOS, ArgValue("-rts-out", "Builds/iOS"), HasArg("-rts-dev"));
         }
 
         static void Build(BuildTarget target, string outPath, bool development)

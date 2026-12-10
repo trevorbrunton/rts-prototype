@@ -308,6 +308,15 @@ The game builds for Linux (x86_64, Mono). It has no platform-specific code, so t
 - **Playing it:** `tar -xzf ShatteredMeridian-linux-x86_64.tar.gz && ./Linux/ShatteredMeridian.x86_64`. Needs a 64-bit distro with Vulkan or OpenGL 3.2+ drivers. Keep the `ShatteredMeridian_Data` folder next to the executable.
 - In batch mode: `-buildTarget Linux64 -executeMethod RTS.EditorTools.BuildTools.BuildLinux [-rts-out <path>] [-rts-dev]`.
 
+## iPhone build
+
+The first phone build targets the iPhone. It needs the Mac: Xcode, and **iOS Build Support** added to Unity 6000.6.11f1 in Unity Hub (Installs > ⋯ > Add modules).
+
+- **Xcode project only:** close the project in Unity and run `tools/build-ios.sh`. It writes `Builds/iOS/Unity-iPhone.xcodeproj`; open it in Xcode, pick your team under Signing & Capabilities, choose your iPhone and press Run.
+- **Build and install from the terminal:** `TEAM=<team id> DEVICE=<phone id> tools/build-ios.sh --dev`. The team id is in Xcode > Settings > Accounts; `xcrun devicectl list devices` lists the phone once it is plugged in, unlocked, trusted and in Developer Mode (Settings > Privacy & Security). A free Apple account works for your own phone, but the app expires after 7 days and the placeholder bundle id (`EditorSetup.cs`) may need to be made unique first.
+- **What to check on the phone:** one skirmish to the end, one campaign mission, save and load mid-match, the rotation lock, going to the home screen and back, then frame time in a big fight on the Low and Auto tiers, battery over 20 minutes and heat.
+- In batch mode: `-buildTarget iOS -executeMethod RTS.EditorTools.BuildTools.BuildIOS [-rts-out <dir>] [-rts-dev] [-rts-team <team id>]`.
+
 ## Known limits
 
 - The models are stand-ins from free packs, not final art. The Compact's Picket and Gantry are cartoon animal pilots, and most Drift units and structures are organic stand-ins left over from the Thornwild.
