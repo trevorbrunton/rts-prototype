@@ -154,14 +154,24 @@ namespace RTS
                 var raider = Role(af, UnitRole.Light);
                 for (int i = 0; i < 4; i++) w.SpawnUnit(raider, ally, new Vector3(36 + i * 1.3f, 0, 26));
                 ally.ore = 300; ally.flux = 50;
-                gm.moreAIs.Add(CreateAI(gm, w, ally, foe));
             }
 
             // the Unsung camp to the north-east
             var tf = foe.faction;
-            w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(76, 76), true);
-            w.SpawnBuilding(tf.Building(tf.supply), foe, new Vector2Int(82, 70), true);
-            w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(72, 72), true);
+            var camp = new[]
+            {
+                w.SpawnBuilding(tf.Building(tf.barracks), foe, new Vector2Int(76, 76), true),
+                w.SpawnBuilding(tf.Building(tf.supply), foe, new Vector2Int(82, 70), true),
+                w.SpawnBuilding(tf.Building(tf.turret), foe, new Vector2Int(72, 72), true),
+            };
+            if (ally != null)
+            {
+                // the Drift know where the camp is, and that it is all there is of the Unsung here
+                var allyAI = CreateAI(gm, w, ally, foe);
+                allyAI.foeIsACamp = true;
+                foreach (var c in camp) allyAI.KnowOf(c);
+                gm.moreAIs.Add(allyAI);
+            }
             var guard = Role(tf, UnitRole.Light);
             for (int i = 0; i < 4; i++) w.SpawnUnit(guard, foe, new Vector3(72 + i * 1.4f, 0, 68));
             Expansion(w, new Vector2Int(14, 56), new Vector2(-1, 0), 700);

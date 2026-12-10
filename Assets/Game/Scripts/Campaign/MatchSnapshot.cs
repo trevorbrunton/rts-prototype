@@ -312,6 +312,8 @@ namespace RTS
             {
                 var old = gm.moreAIs[i];
                 gm.moreAIs[i] = Scenarios.CreateAI(gm, w, old.Owner, old.Foe);
+                gm.moreAIs[i].foeIsACamp = old.foeIsACamp;
+                if (old.foeIsACamp) foreach (var b in w.buildings) if (b.owner == old.Foe) gm.moreAIs[i].KnowOf(b);   // still briefed on the camp
                 if (old.Owner != null && old.Owner.id < s.players.Count) gm.moreAIs[i].LastRelocation = s.players[old.Owner.id].lastRelocation;
             }
 

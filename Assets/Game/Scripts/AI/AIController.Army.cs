@@ -569,6 +569,7 @@ namespace RTS
         Vector3? EnemyHome()
         {
             if (intel.TryGetBase(homePos, out var b)) return b;
+            if (foeIsACamp && intel.TryNearestStructure(homePos, out var camp)) return camp;
             int far = -1; float farD = -1f;
             for (int i = 0; i < sites.Count; i++)
             {

@@ -259,6 +259,8 @@ namespace RTS
             {
                 bool free = siteHasOre[i] && (relaxed || now >= siteBlockedUntil[i]) && !intel.AnyStructureNear(sites[i], 7f);
                 if (free) foreach (var b in myBuildings) if (Unit.Dist2D(b.Center, sites[i]) < 7f) { free = false; break; }
+                // an ally's base isn't ours to build on (chapter 4); with no ally this finds nothing
+                if (free) foreach (var b in w.buildings) if (b.alive && b.owner != me && me.IsAlly(b.owner) && Unit.Dist2D(b.Center, sites[i]) < 7f) { free = false; break; }
                 if (free && !relaxed) foreach (var e in seenUnits) if (!e.IsWorker && Unit.Dist2D(e.Pos, sites[i]) < profile.threatRadius - 2f) { free = false; break; }
                 siteFree[i] = free;
             }

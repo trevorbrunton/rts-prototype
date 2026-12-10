@@ -84,6 +84,14 @@ namespace RTS
         public Player Owner => me;
         /// <summary>The player it was set against (its keystones matter; it still fights every enemy it sees).</summary>
         public Player Foe => foePlayer;
+        /// <summary>A mission foe with no base, only a camp (the Unsung, chapter 4): its known structures count as its home.</summary>
+        public bool foeIsACamp;
+
+        /// <summary>A mission tells the computer where the enemy's structures are (an ally briefed on the Unsung camp).</summary>
+        public void KnowOf(Building b)
+        {
+            if (b != null && b.alive && me.IsEnemy(b.owner)) intel.SeeBuilding(b.uid, b.def, b.hp, b.Center, w.elapsed);
+        }
         readonly System.Random rng, keystoneRng;
         float timer = 1f, sinceThink, now;
 

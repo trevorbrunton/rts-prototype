@@ -326,7 +326,6 @@ namespace RTS
             }
         }
 
-        /// <summary>Losing every structure ends the mission in defeat with its own line, and records nothing.</summary>
         /// <summary>Crossed Wires 1: the Drift are a computer ally that survives a load; meet them, then hold the crossing.</summary>
         IEnumerator DriveHandshake()
         {
@@ -364,6 +363,7 @@ namespace RTS
             Check(gm.mission.tracker.StateOf("ally") == ObjectiveState.Done, "Handshake: the Drift Mooring stood, so the bonus is earned (" + gm.mission.tracker.StateOf("ally") + ")");
         }
 
+        /// <summary>Losing every structure ends the mission in defeat with its own line, and records nothing.</summary>
         IEnumerator LoseCheck(int i)
         {
             var gm = GameManager.I;
@@ -560,7 +560,7 @@ namespace RTS
             Check(gm.scenario == ScenarioId.Holdout, "back in the menu the scenario choice is Holdout again, not " + gm.scenario);
             gm.ReloadProgress();   // read it back from disk
             Check(gm.Progress.CampaignComplete, "progress file says the campaign is complete");
-            for (int c = 1; c <= 3; c++) Check(gm.Progress.ChapterComplete(c), "progress file says chapter " + c + " is complete");
+            for (int c = 1; c <= 4; c++) Check(gm.Progress.ChapterComplete(c), "progress file says chapter " + c + " is complete");
             Check(gm.Progress.HasBonus(2), "First Light bonus recorded");
             Check(gm.Progress.BestTime(0) > 0f, "best time recorded");
             Debug.Log(failures == 0 ? "RTS campaign test: PASS" : "RTS campaign test: FAIL (" + failures + " checks)");

@@ -290,8 +290,8 @@ namespace RTS
                     objectives =
                     {
                         new ObjectiveDef { id = "meet", text = "Send a soldier to meet the Drift at their landing",
-                            hintMouse = "Select a soldier and right-click inside the marker. The Drift are allies: their units show blue, they share what they see, and they won't fire on you.",
-                            hintTouch = "Tap a soldier, then tap inside the marker. The Drift are allies: their units show blue, they share what they see, and they won't fire on you." },
+                            hintMouse = "Select a soldier and right-click inside the marker. The Drift are allies: they show blue on the minimap, they share what they see, and they won't fire on you.",
+                            hintTouch = "Tap a soldier, then tap inside the marker. The Drift are allies: they show blue on the minimap, they share what they see, and they won't fire on you." },
                         new ObjectiveDef { id = "waves", text = "Hold the crossing with the Drift through four Unsung attacks",
                             hintMouse = "The Unsung come for the crossing between the two bases. Keep soldiers there and a Redoubt behind them. The Drift fight too, but they fight their own way.",
                             hintTouch = "The Unsung come for the crossing between the two bases. Keep soldiers there and a Redoubt behind them. The Drift fight too, but they fight their own way." },
