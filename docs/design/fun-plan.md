@@ -85,7 +85,7 @@ Impact is the expected lift to the scorecard and to what a player feels. Effort 
 
 ### 0. First human playtest (S, do first)
 
-The iPhone build is close. Before any change below lands, run one round with 5 to 8 testers on the current build: one skirmish at Normal, Landfall to Hold the Line, one weekly mutation, one Gauntlet run. Collect `playtest.jsonl` and five minutes of conversation each ("when were you bored, when did you grin, what did you not understand"). After the set tasks, leave each tester 20 minutes of free play with no instructions, and count the one more rate only in that period, so a match started because the script said so isn't counted as a replay. Add the one-more-rate and one-tap rating events to `PlaytestLog` first (small). This is the baseline every later item is judged against, and it will probably reorder items 3 to 9.
+The iPhone build is close. Before any change below lands, run one round with 5 to 8 testers on the current build: one skirmish at Normal, Landfall to Hold the Line, one weekly mutation, one Gauntlet run. Collect `playtest.jsonl` and five minutes of conversation each ("when were you bored, when did you grin, what did you not understand"). After the set tasks, leave each tester 20 minutes of free play with no instructions, and count the one more rate only in that period, so a match started because the script said so isn't counted as a replay. Add the one-more-rate, one-tap rating and first-fight events to `PlaytestLog` first (small); the first-fight event records the time from first launch to the player's first combat, so item 1 has a baseline. This is the baseline every later item is judged against, and it will probably reorder items 3 to 9.
 
 ### 1. A fight in the first five minutes (S)
 
@@ -211,7 +211,7 @@ Each step is a small PR with its own self-play round where it touches the match,
 | Need | Where | Size |
 |---|---|---|
 | Fights per match, casts per minute, time to first fight | `SelfPlay/FunMeter.cs`, `tools/selfplay_report.py` | S |
-| One more rate, end screen time, one-tap rating | `PlaytestLog`, `tools/playtest_report.py` | S |
+| One more rate, end screen time, one-tap rating, time from first launch to the first fight | `PlaytestLog`, `tools/playtest_report.py` | S |
 | Pick spread for doctrines, keystones and boons | playtest log events plus the report | S |
 | Gauntlet run events (start, step reached, boons, end) | `GameManager.Gauntlet.cs`, `PlaytestLog` | S |
 
