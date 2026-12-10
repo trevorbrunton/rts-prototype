@@ -215,15 +215,15 @@ Each step is a small PR with its own self-play round where it touches the match,
 | Pick spread for doctrines, keystones and boons | playtest log events plus the report | S |
 | Gauntlet run events (start, step reached, boons, end) | `GameManager.Gauntlet.cs`, `PlaytestLog` | S |
 
-## 6. Decisions for Trevor
+## 6. Decisions (approved by Trevor, 10 December 2026)
 
-These change the game's direction, so they're yours:
+Trevor approved all five, as recommended:
 
-1. **Gauntlet boons that change rules** (item 8). The charter already lets Gauntlet boons go past 10%; this takes them from bigger numbers to new behaviours. Recommended: yes.
-2. **Doctrines as behaviours instead of percentages** (item 9). Recommended: yes, with a balance round each.
-3. **Seam Surge on by default in Quick match** (items 5 and 7), while staying off by default in skirmish. Recommended: yes, after the no-perturbation run.
-4. **Rival names and habits** (item 4). `rivals.md` lists them as proposals awaiting your yes.
-5. **A cold open before Landfall** (item 1), which adds a short story scene before the chapter 1 briefing. Recommended: yes.
+1. **Gauntlet boons that change rules** (item 8): yes. The charter already lets Gauntlet boons go past 10%; this takes them from bigger numbers to new behaviours.
+2. **Doctrines as behaviours instead of percentages** (item 9): yes, with a balance round for each.
+3. **Seam Surge on by default in Quick match** (items 5 and 7): yes, after the no-perturbation run. It stays off by default in skirmish.
+4. **Rival names and habits** (item 4): yes, as proposed in `docs/ai/rivals.md` (The Unsung, Chancellor Aurel Dane, Captain Rhee Aldana).
+5. **A cold open before Landfall** (item 1): yes. It adds a short story scene before the chapter 1 briefing.
 
 ## 7. What we won't build
 
