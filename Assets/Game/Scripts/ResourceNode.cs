@@ -11,6 +11,8 @@ namespace RTS
         public float radius = 0.6f;
         public bool depleted;
         public bool seenByLocal;
+        public bool VisibleToLocal { get; private set; } = true;
+        Renderer[] renderers;
         Transform model;
         Vector3 modelBase = Vector3.one;
         float ventTimer;
@@ -39,7 +41,11 @@ namespace RTS
                 {
                     n.radius = 0.9f;
                     // glowing pool in the crater so vents read as flux from far away
-                    if (fluxPool == null) fluxPool = new Material(Resources.Load<Shader>("Frontier/Flux"));
+                    if (fluxPool == null)
+                    {
+                        var shader = Resources.Load<Shader>("Frontier/Flux");
+                        fluxPool = shader != null ? new Material(shader) : Visuals.Unlit(Visuals.FluxColor);
+                    }
                     var pool = Visuals.Prim(PrimitiveType.Quad, go.transform, new Vector3(0, .09f, 0),
                         new Vector3(.86f, .86f, 1), fluxPool, false);
                     pool.transform.localRotation = Quaternion.Euler(90f, 0, 0);
@@ -80,10 +86,18 @@ namespace RTS
             return got;
         }
 
+        internal void RefreshVisibility(bool visible)
+        {
+            if (VisibleToLocal == visible) return;
+            VisibleToLocal = visible;
+            renderers ??= GetComponentsInChildren<Renderer>(true);
+            foreach (var renderer in renderers) renderer.enabled = visible;
+        }
+
         void Update()
         {
             // flux vents puff now and then so they read as vents
-            if (type != ResourceType.Flux) return;
+            if (!VisibleToLocal || type != ResourceType.Flux) return;
             ventTimer -= Time.deltaTime;
             if (ventTimer > 0f) return;
             ventTimer = Random.Range(1.2f, 2.4f);

@@ -769,11 +769,12 @@ namespace RTS
             foreach (var h in Physics.RaycastAll(ray, 500f))
             {
                 var r = h.collider.GetComponentInParent<ResourceNode>();
-                if (r != null && !r.depleted) return r;
+                if (r != null && !r.depleted && r.VisibleToLocal) return r;
             }
             ResourceNode best = null; float bestPx = PickRadiusPx * 0.8f;
             foreach (var r in W.resources)
             {
+                if (!r.VisibleToLocal || r.depleted) continue;
                 Vector3 sp = cam.WorldToScreenPoint(r.Pos + Vector3.up * 0.4f);
                 if (sp.z <= 0) continue;
                 float d = Vector2.Distance(screen, sp);

@@ -112,6 +112,7 @@ namespace RTS
         {
             if (liveries.TryGetValue(teamColor, out var m) && m != null) return m;
             if (hullShader == null) hullShader = Resources.Load<Shader>("Frontier/Hull");
+            if (hullShader == null) return Visuals.Lit(teamColor);
             m = new Material(hullShader) { name = "Frontier livery", mainTexture = Texture("Frontier/Livery"), enableInstancing = true };
             m.SetColor("_TeamColor", teamColor);
             m.SetFloat("_Livery", 1f);
@@ -124,6 +125,7 @@ namespace RTS
             var key = (src, accent, crystal);
             if (finishes.TryGetValue(key, out var m) && m != null) return m;
             if (hullShader == null) hullShader = Resources.Load<Shader>("Frontier/Hull");
+            if (hullShader == null) return src;
             bool metal = src.name.StartsWith("metal") || src.name == "dark";
             m = new Material(hullShader) { name = src.name, mainTexture = src.mainTexture, color = src.color, enableInstancing = true };
             m.mainTextureScale = src.mainTextureScale;

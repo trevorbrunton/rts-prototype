@@ -96,11 +96,11 @@ namespace RTS
             }
         }
 
-        static readonly Dictionary<(string, Color), Material> marks = new Dictionary<(string, Color), Material>();
+        static readonly Dictionary<(string, Color, int), Material> marks = new Dictionary<(string, Color, int), Material>();
 
         public static GameObject GroundMark(Transform parent, string texture, Color color, float diameter, float height, int queue = 3000)
         {
-            var key = (texture, color);
+            var key = (texture, color, queue);
             if (!marks.TryGetValue(key, out var mat) || mat == null)
             {
                 mat = NewUnlit(color);
