@@ -1,6 +1,5 @@
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RTS.Tests
 {
@@ -18,7 +17,6 @@ namespace RTS.Tests
         [SetUp]
         public void MakeWorld()
         {
-            LogAssert.ignoreFailingMessages = true;   // see MatchSnapshotTests: Destroy outside play mode logs an error
             gmObject = new GameObject("test gm");
             gmObject.AddComponent<GameManager>().scenario = ScenarioId.Skirmish;
             w = World.Create(40, 40);
@@ -33,7 +31,6 @@ namespace RTS.Tests
             Object.DestroyImmediate(gmObject);
             var fx = GameObject.Find("Effects");
             if (fx != null) Object.DestroyImmediate(fx);
-            LogAssert.ignoreFailingMessages = false;
         }
 
         Unit Raider() => w.SpawnUnit(drift.faction.Unit("scrapjack"), drift, new Vector3(20, 0, 22));
@@ -43,7 +40,6 @@ namespace RTS.Tests
         [Test]
         public void AKillIsCreditedToTheKillersOwnerNotTheVictims()
         {
-            LogAssert.ignoreFailingMessages = true;
             var picket = w.SpawnUnit(compact.faction.Unit("picket"), compact, new Vector3(20, 0, 20), true);
             Kill(picket, Raider());
             Assert.IsFalse(picket.alive);
@@ -57,7 +53,6 @@ namespace RTS.Tests
         [Test]
         public void TrainedUnitsPaySalvageAndFreeSpawnsDont()
         {
-            LogAssert.ignoreFailingMessages = true;
             var raider = Raider();
             float ore = drift.ore;
             var free = w.SpawnUnit(compact.faction.Unit("picket"), compact, new Vector3(20, 0, 20));   // scenario, wave or starting unit
@@ -76,7 +71,6 @@ namespace RTS.Tests
         [Test]
         public void BuiltStructuresPaySalvageAndScenarioStructuresDont()
         {
-            LogAssert.ignoreFailingMessages = true;
             var raider = Raider();
             var f = compact.faction;
             var placed = w.SpawnBuilding(f.Building(f.supply), compact, new Vector2Int(5, 5), true);   // a starting structure

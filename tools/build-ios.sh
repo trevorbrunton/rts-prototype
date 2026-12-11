@@ -21,15 +21,15 @@ fi
 
 DEV=""
 [ "${1:-}" = "--dev" ] && DEV="-rts-dev"
-TEAMARG=""
-[ -n "${TEAM:-}" ] && TEAMARG="-rts-team $TEAM"
+TEAMARG=()
+[ -n "${TEAM:-}" ] && TEAMARG=(-rts-team "$TEAM")
 OUT=$ROOT/Builds/iOS
 LOG=$ROOT/Logs/build-ios.log
 rm -rf "$OUT"; mkdir -p "$ROOT/Logs"
 
 echo "== writing the Xcode project with $UNITY"
 "$UNITY" -batchmode -nographics -projectPath "$ROOT" -quit -logFile "$LOG" \
-  -buildTarget iOS -executeMethod RTS.EditorTools.BuildTools.BuildIOS -rts-out "$OUT" $DEV $TEAMARG
+  -buildTarget iOS -executeMethod RTS.EditorTools.BuildTools.BuildIOS -rts-out "$OUT" $DEV "${TEAMARG[@]}"
 code=$?
 if ! grep -q "RTS build: Succeeded" "$LOG" || [ $code != 0 ]; then
   echo "FAILED (unity exit $code). See $LOG"

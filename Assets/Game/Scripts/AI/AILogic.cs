@@ -16,7 +16,6 @@ namespace RTS
 
         public bool Known => power > 0f;
         public float ArmoredShare => power > 0f ? armoredPower / power : 0f;
-        public float LightShare => power > 0f ? 1f - ArmoredShare : 0f;
         public float BonusVsLightShare => power > 0f ? bonusVsLightPower / power : 0f;
         public float BonusVsArmoredShare => power > 0f ? bonusVsArmoredPower / power : 0f;
         public float LightArmor => power - armoredPower > 0f ? lightArmorSum / (power - armoredPower) : 0f;

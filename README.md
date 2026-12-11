@@ -13,14 +13,15 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 - **Two scenarios**
   - **Skirmish: Ridgeline.** 1v1 against a computer opponent on a mirrored 120×120 map with a central ridge, six expansions and two contested rich bases. Win by destroying every enemy structure. Difficulty: Easy, Normal or Hard (see [Computer opponent](#computer-opponent)).
   - **Holdout: Last Light.** Defend a walled compound with three gates against 10 growing raider waves. Win by surviving them all.
-- **Campaign: Season One** from the [story outline](docs/story/outline.md). Each chapter is played by one faction, with a briefing before each mission and a debrief after. The Campaign screen lists the chapters, who you play in each, and which missions are open.
+- **Campaign: Season One** from the [story outline](docs/story/outline.md). Each mission has a briefing and debrief. The Campaign screen lists the chapters, who you play in each, and which missions are open.
   - **Chapter 1, "First Light"** (the Compact, Ashfall, Gate 7). Three missions that teach the game. Commander Ilse Varga and Gatewright Oren Mbeki relight Gate 7, and the Seamkin attack it, never the colony. The attackers are one switch, `CampaignDefs.ChapterOneAttacker` (`SeamkinId`, or `DriftId` to put back the Drift who stood in before the Seamkin existed); the briefings follow it.
     - **Landfall:** select, move, gather ore and flux, build a Bunkhouse and a Muster Yard, train Pickets. One objective at a time, each with a hint worded for mouse or touch.
     - **Hold the Line:** a control group, a Redoubt by the gate, a linked pair of Gate Anchors and a soldier sent through them, three attacks on the gate, then attack-move on their camp.
     - **First Light:** take the gate core and hold it while the lattice charges. The attackers' camp guards the core and raids it, but never attacks the colony. Bonus for relighting the gate within 16 minutes.
   - **Chapter 2, "Salt and Ledger"** (the Drift, the Graveyard Belt, Gate 12). One shell mission, **Cold Salvage:** Captain Rhee Aldana's Long Tally raids a Compact salvage camp. Cast off the Mooring and moor it by the wrecks (Moorings), strip 40 ore of salvage, then clear the camp. Pike Sorensen finds a sealed gate log: the failures started at the Spindle.
   - **Chapter 3, "Nine Silences"** (the Seamkin, the Seam beneath Gate 3). One shell mission, **Under Gate 3:** raise a Sounding Post near the gate core (resonance fields), phase a Purl (Phasing), then hold the core while the Cantor of Nine Silences sings the gate closed. Vey hears the song of Quiet Hour.
-  - Chapters 4 to 8 are story only for now.
+  - **Chapter 4, "Crossed Wires"** returns to Ashfall. Play the Compact in **Handshake**, the Drift in **Borrowed Hulls**, and the Compact in **Crossed Wires**. Allies share sight and can use each other’s Gate Anchors.
+  - Chapters 5 to 8 are story only for now.
 
   Winning a mission unlocks the next, across chapters. Progress and best times are kept between sessions; progress from before chapters 2 and 3 loads as it was, with them locked until the mission before is won.
 - **Army size (the phone army cap):** a menu choice, **Army: 18 a side** or **Army: full size**. At 18, each side may field and queue at most 18 combat units (workers don't count); the top bar shows ARMY n/18 and training is refused at the cap with a reason. The computer obeys the same cap and attacks once it is full. Scripted spawns, raid waves and mission reinforcements aren't limited. Phones start on 18, desktops on full size. Saved with the match; older saves load at full size. The rules are in `ArmyRules.cs`.
@@ -94,7 +95,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
   - A touch scheme for phones: tap, long-press, drag to pan, pinch to zoom. Thumb-first extras: hold a finger still for 0.3 s and then drag to draw a selection box (no Box press needed; an empty one leaves the selection as it was), a long press acts when the finger lifts, and a row of type buttons along the bottom edge, above the selection panel, (one per combat unit type you have, with a count) selects every unit of that type, wherever it is; press twice to jump to them. They work with the mouse too. The rules are in `ThumbControls.cs`.
   - Control groups, an army button and an idle-worker button.
 - **UI:** menu, top resource bar, selection panel, command card with costs and hotkeys, alerts, pause and end-of-match stats. It is built with Unity UI (uGUI), scales with the screen, stays inside phone safe areas, and keeps buttons at least about 44 pt when touch controls are on.
-- **Look:** low-poly models with team colours. The Compact is clean machinery: rovers, astronauts, a speeder, a mech, hangars and turrets. The Drift fly scrap-built craft from the same Space Kit (a mining skiff, a racer, a speeder and a cargo hauler) and moor to a hangar, open frames, a round hangar, a barrel yard and a single-gun turret, all weathered to rust so they read apart from the Compact's white metal; their captain is still a stand-in (see [docs/story/names.md](docs/story/names.md)). The Seamkin borrow models from both, shaded pale lilac. Units have walk, idle and attack animations, turrets track their targets, and there are muzzle flashes, sparks, explosions, construction dust and mining sparkles. If a model is missing, the old shapes are used instead.
+- **Look:** Shattered Meridian opens on the broken orbital gate. The maps use layered basalt cliffs, dusty haul tracks, marked landing aprons, faceted ore and rippling flux vents. Original models give the Compact, Drift and Seamkin distinct headquarters. The Rimrider, Deckhand and Rambarge carry their owner's colours on inset hull panels. The remaining roster uses the existing Kenney and Quaternius models, with animated units, tracking turrets and combat effects.
 - **Sound:** weapons, impacts, explosions, mining and building, UI clicks, voice-free alert stings (under attack, structure complete, unit ready, wave incoming, not enough resources, victory and defeat), and menu and in-game music.
 
 ## Open and play
@@ -103,7 +104,7 @@ An original real-time strategy game in Unity 6 (6000.6). The game builds itself 
 2. In Unity Hub choose **Add > Add project from disk** and pick this `RTSPrototype` folder. Open it with Unity 6.
 3. The first time it opens, Unity may say it changed **Active Input Handling** to "Both". If so, close and reopen Unity.
 4. Run **RTS > Set up project** from the menu bar. This creates `Assets/Game/Main.unity`, adds it to the build and includes the shaders phone builds need.
-5. Open `Assets/Game/Main.unity` and press **Play**. Pick a scenario, faction and difficulty, then press Start.
+5. Open `Assets/Game/Main.unity` and press **Play**. Pick a scenario, faction and difficulty, then press **Deploy**.
 
 **Monthly drops:** `Campaign/ContentDrops.cs` holds the drop manifest. Each drop is 2 to 3 missions or one commander, out at 00:00 UTC on the 1st of its month. A drop's missions are `MissionDef`s with a `drop` id, appended after everything released before them, and hidden until the date. `ContentDropTests` validates the manifest in CI: unique ids, dates, sizes, missions that exist with a briefing, debrief, defeat line and primary objective, and play order. The list is empty until the first drop. The process is in [docs/design/live-ops.md](docs/design/live-ops.md).
 
@@ -246,7 +247,7 @@ All third-party art, sound, music and fonts are CC0, from Kenney, Quaternius and
 | Menu | Early skirmish |
 | --- | --- |
 | ![Menu](docs/screenshots/1-menu.png) | ![Skirmish](docs/screenshots/2-skirmish-early.png) |
-| **Battle** | **Holdout (the Drift)** |
+| **Battle** | **Holdout (the Compact)** |
 | ![Battle](docs/screenshots/3-battle.png) | ![Holdout](docs/screenshots/4-holdout.png) |
 | **Campaign** | **Briefing** |
 | ![Campaign](docs/screenshots/7-campaign.png) | ![Briefing](docs/screenshots/8-briefing.png) |
@@ -319,9 +320,9 @@ The first phone build targets the iPhone. It needs the Mac: Xcode, and **iOS Bui
 
 ## Known limits
 
-- The models are stand-ins from free packs, not final art. The Compact's Picket and Gantry are cartoon animal pilots, and most Drift units and structures are organic stand-ins left over from the Thornwild.
+- Some roster art is still provisional, including the Compact’s Picket and Gantry and the Drift captain.
 - The alert stings were picked by name and haven't been listened to and tuned yet.
-- Unit models are 5,000 to 8,500 triangles at full detail. Unity's Mesh LOD (generated on import) draws simpler versions when units are small on screen.
+- Some imported units reach 8,500 triangles at full detail. Unity's Mesh LOD (generated on import) draws simpler versions when units are small on screen.
 - Phone UI has only been checked in desktop windows that emulate phone sizes, DPI and notches. It hasn't run on a real device yet.
 - Faction balance in AI-vs-AI mirror-difficulty matches, after balance round 5 ([docs/selfplay/round-5.md](docs/selfplay/round-5.md), 360 matches): Compact 48%, Drift 50%, Seamkin 52%. At 40 matches a row every faction is within noise of 50% at each difficulty on those fixed seeds; with randomised matches (`PERTURB=eval`) the Compact won 62% ([docs/selfplay/seam-surge.md](docs/selfplay/seam-surge.md), the "Off" column). The one to watch is the Normal Seamkin at 42%. The round 5 balance search ([docs/selfplay/tuning/balance-round5.md](docs/selfplay/tuning/balance-round5.md)) kept these values. On its fresh-seed check every cell's interval overlapped the 40-60% band, and only Drift vs Seamkin on Normal (67.5% to the Drift) had a measured rate outside it. The far start corner (slot 1) on Ridgeline won 56% of decided mirror-difficulty matches in round 5, after 49% in round 4 and about 57% in rounds 2 and 3.
 - One special ability per unit type.

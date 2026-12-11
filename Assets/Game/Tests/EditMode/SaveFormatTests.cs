@@ -475,6 +475,49 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void DeletingGauntletClearsTheInterruptedWriteToo()
+        {
+            Directory.CreateDirectory(dir);
+            var json = Gauntlet.ToJson(Gauntlet.NewRun(5, 0, 1));
+            File.WriteAllText(SaveStore.GauntletPath, json);
+            File.WriteAllText(SaveStore.GauntletPath + ".tmp", json);
+            Assert.IsNotNull(SaveStore.LoadGauntlet(out _));
+            SaveStore.DeleteGauntlet();
+            Assert.IsNull(SaveStore.LoadGauntlet(out var error));
+            Assert.IsNull(error);
+        }
+
+        [Test]
+        public void BlankFilesOnDiskFollowTheCorruptFileRecoveryRules()
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(SaveStore.ShipPath, " ");
+            File.WriteAllText(SaveStore.ProgressPath, "");
+            SaveStore.LoadShip(out var shipError);
+            Assert.IsNotNull(shipError);
+            Assert.IsTrue(SaveStore.ShipUnwritable);
+            SaveStore.LoadProgress(out var progressError);
+            Assert.IsNotNull(progressError);
+            Assert.IsTrue(File.Exists(SaveStore.BadProgressPath));
+            File.Delete(SaveStore.ShipPath);
+            SaveStore.LoadShip(out _);
+        }
+
+        [Test]
+        public void InvalidNumbersCannotReachTheSimulation()
+        {
+            var s = Sample();
+            s.units[0].destX = float.PositiveInfinity;
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _));
+            s = Sample();
+            s.players[0].ore = float.NaN;
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _));
+            s = Sample();
+            s.buildings[0].hp = float.NegativeInfinity;
+            Assert.IsFalse(SaveCodec.TryParse(SaveCodec.ToJson(s), out _, out _));
+        }
+
+        [Test]
         public void CorruptSaveFileIsReportedNotThrown()
         {
             Directory.CreateDirectory(dir);

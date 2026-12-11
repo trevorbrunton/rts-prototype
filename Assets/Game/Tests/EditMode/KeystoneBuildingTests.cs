@@ -1,6 +1,5 @@
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RTS.Tests
 {
@@ -12,7 +11,6 @@ namespace RTS.Tests
         [SetUp]
         public void MakeGameManager()
         {
-            LogAssert.ignoreFailingMessages = true;
             gmObject = new GameObject("test gm");
             gmObject.AddComponent<GameManager>().scenario = ScenarioId.Skirmish;
         }
@@ -22,13 +20,11 @@ namespace RTS.Tests
         {
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             Object.DestroyImmediate(gmObject);
-            LogAssert.ignoreFailingMessages = false;
         }
 
         [Test]
         public void PaidUpFrontRefundedAndReopenedWhenTheStructureFalls()
         {
-            LogAssert.ignoreFailingMessages = true;
             var w = World.Create(40, 40);
             var p = w.AddPlayer("A", Factions.Compact, Color.blue, true);
             p.ore = 1000; p.flux = 1000;
@@ -47,7 +43,6 @@ namespace RTS.Tests
         [Test]
         public void OnlyTheTierStructuresOfferKeystones()
         {
-            LogAssert.ignoreFailingMessages = true;
             var w = World.Create(40, 40);
             var p = w.AddPlayer("A", Factions.Seamkin, Color.blue, true);
             var f = Factions.Seamkin;

@@ -1,6 +1,5 @@
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RTS.Tests
 {
@@ -280,13 +279,11 @@ namespace RTS.Tests
         public void CleanUp()
         {
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
-            LogAssert.ignoreFailingMessages = false;
         }
 
         [Test]
         public void ARivalControllerThinksAndReportsItsRival()
         {
-            LogAssert.ignoreFailingMessages = true;
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             var w = World.Create(80, 80);
             var me = w.AddPlayer("AI", Factions.Compact, Color.yellow, false);

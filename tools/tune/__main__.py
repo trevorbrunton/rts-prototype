@@ -24,7 +24,7 @@ def build(app):
     log = os.path.join(ROOT, "Logs", "tune-build.log")
     os.makedirs(os.path.dirname(log), exist_ok=True)
     subprocess.run([UNITY, "-batchmode", "-nographics", "-projectPath", ROOT, "-quit", "-logFile", log,
-                    "-executeMethod", "RTS.EditorTools.BuildTools.BuildMac", "-rts-out", app], timeout=1800)
+                    "-executeMethod", "RTS.EditorTools.BuildTools.BuildMac", "-rts-out", app], timeout=1800, check=True)
     with open(log, errors="replace") as f:
         if "RTS build: Succeeded" not in f.read():
             sys.exit(f"build failed, see {log}")

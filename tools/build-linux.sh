@@ -35,7 +35,7 @@ fi
 
 TAR=$ROOT/Builds/ShatteredMeridian-linux-x86_64$SUFFIX.tar.gz
 rm -f "$TAR"
-tar -czf "$TAR" -C "$ROOT/Builds" Linux
+tar -czf "$TAR" -C "$ROOT/Builds" Linux || exit 1
 echo "built $OUT/ShatteredMeridian.x86_64"
 echo "packed $TAR ($(du -h "$TAR" | cut -f1))"
 echo "On Linux: tar -xzf $(basename "$TAR") && ./Linux/ShatteredMeridian.x86_64"

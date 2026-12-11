@@ -1,6 +1,5 @@
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RTS.Tests
 {
@@ -15,12 +14,10 @@ namespace RTS.Tests
         public void CleanUp()
         {
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
-            LogAssert.ignoreFailingMessages = false;
         }
 
         static World NewWorld(FactionDef mine, FactionDef theirs)
         {
-            LogAssert.ignoreFailingMessages = true;
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             var w = World.Create(80, 80);
             w.AddPlayer("AI", mine, Color.yellow, false);

@@ -5,7 +5,7 @@ namespace RTS
     /// <summary>Dedicating a keystone at a tier structure (Keystones): paid up front, ready after its time, one per tier a match.</summary>
     public partial class Building
     {
-        public KeystoneDef keystone;
+        [System.NonSerialized] public KeystoneDef keystone;
         public float keystoneTimer;
 
         /// <summary>The keystones this structure can dedicate (its tier's two), or none.</summary>

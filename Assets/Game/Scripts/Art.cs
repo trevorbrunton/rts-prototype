@@ -50,7 +50,7 @@ namespace RTS
             holder.SetParent(parent, false);
             var inst = Object.Instantiate(prefab, holder, false);
             inst.transform.localRotation = Quaternion.Euler(0, yaw, 0) * inst.transform.localRotation;
-            foreach (var c in inst.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
+            foreach (var c in inst.GetComponentsInChildren<Collider>(true)) RuntimeObjects.Destroy(c);
             foreach (var a in inst.GetComponentsInChildren<Animator>(true)) a.cullingMode = AnimatorCullingMode.CullCompletely;
 
             var rends = inst.GetComponentsInChildren<Renderer>(true);
@@ -64,10 +64,16 @@ namespace RTS
             inst.transform.localPosition = inst.transform.localPosition * k - new Vector3(b.center.x * k, b.min.y * k, b.center.z * k);
 
             string dir = path.Contains("/") ? path.Substring(0, path.LastIndexOf('/')) : "";
+            bool livery = path.StartsWith("Models/Frontier/", System.StringComparison.Ordinal);
             foreach (var r in rends)
             {
                 r.shadowCastingMode = castShadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = true;
+                if (livery)
+                {
+                    r.sharedMaterial = Livery(tint ?? Color.white);
+                    continue;
+                }
                 var mats = r.sharedMaterials;
                 bool changed = false;
                 for (int i = 0; i < mats.Length; i++)
@@ -80,6 +86,12 @@ namespace RTS
                         changed = true;
                     }
                     bool accent = tint != null && IsAccent(mats[i].name);
+                    bool crystal = mats[i].name == "crystal";
+                    if (tint.HasValue && mats[i].renderQueue <= 2500)
+                    {
+                        mats[i] = Hull(mats[i], accent, crystal);
+                        changed = true;
+                    }
                     if (shade != null && !accent) { mats[i] = Shaded(mats[i], shade.Value); changed = true; continue; }
                     if (recolor.TryGetValue(mats[i].name, out var rc)) { mats[i] = Tinted(mats[i], rc); changed = true; continue; }
                     if (!accent) continue;
@@ -89,6 +101,40 @@ namespace RTS
                 if (changed) r.sharedMaterials = mats;
             }
             return holder;
+        }
+
+        static Shader hullShader;
+        static readonly Dictionary<(Material, bool, bool), Material> finishes = new Dictionary<(Material, bool, bool), Material>();
+
+        static readonly Dictionary<Color, Material> liveries = new Dictionary<Color, Material>();
+
+        static Material Livery(Color teamColor)
+        {
+            if (liveries.TryGetValue(teamColor, out var m) && m != null) return m;
+            if (hullShader == null) hullShader = Resources.Load<Shader>("Frontier/Hull");
+            m = new Material(hullShader) { name = "Frontier livery", mainTexture = Texture("Frontier/Livery"), enableInstancing = true };
+            m.SetColor("_TeamColor", teamColor);
+            m.SetFloat("_Livery", 1f);
+            liveries[teamColor] = m;
+            return m;
+        }
+
+        static Material Hull(Material src, bool accent, bool crystal)
+        {
+            var key = (src, accent, crystal);
+            if (finishes.TryGetValue(key, out var m) && m != null) return m;
+            if (hullShader == null) hullShader = Resources.Load<Shader>("Frontier/Hull");
+            bool metal = src.name.StartsWith("metal") || src.name == "dark";
+            m = new Material(hullShader) { name = src.name, mainTexture = src.mainTexture, color = src.color, enableInstancing = true };
+            m.mainTextureScale = src.mainTextureScale;
+            m.mainTextureOffset = src.mainTextureOffset;
+            if (src.name == "metalDark") m.color = new Color(.30f, .36f, .41f);
+            else if (src.name == "metal") m.color = new Color(.68f, .73f, .72f);
+            m.SetFloat("_Metallic", metal ? .48f : .10f);
+            m.SetFloat("_Glossiness", crystal ? .78f : metal ? .52f : .28f);
+            m.SetFloat("_Signal", crystal ? .50f : accent ? .12f : 0f);
+            finishes[key] = m;
+            return m;
         }
 
         static readonly Dictionary<Material, Material> textured = new Dictionary<Material, Material>();

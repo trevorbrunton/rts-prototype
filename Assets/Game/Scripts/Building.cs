@@ -5,7 +5,7 @@ namespace RTS
 {
     public partial class Building : Entity
     {
-        public BuildingDef def;
+        [System.NonSerialized] public BuildingDef def;
         public Vector2Int cell;
         public bool complete;
         public float progress;               // construction 0..1
@@ -49,7 +49,7 @@ namespace RTS
 
             float s = def.size * 0.9f, h = def.height;
             Color body = Color.Lerp(new Color(0.55f, 0.55f, 0.6f), owner.color, 0.55f);
-            Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, 0.05f, 0), new Vector3(def.size * 0.98f, 0.1f, def.size * 0.98f), Visuals.Lit(Visuals.Darken(body, 0.5f)));
+            Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, 0.05f, 0), new Vector3(def.size * 0.98f, 0.1f, def.size * 0.98f), Visuals.Apron);
             b.motion = go.AddComponent<ModelMotion>();
             var modelT = Art.Spawn(def.model, go.transform, new Vector2(def.size * 0.92f, def.size * 0.92f), h * 1.6f, def.modelYaw, owner.color, 0.85f, true, def.modelTint);
             if (modelT != null)
@@ -57,8 +57,7 @@ namespace RTS
                 b.model = modelT;
                 b.modelIsArt = true;
                 Art.AddPickCollider(go, new Vector3(def.size * 0.95f, h, def.size * 0.95f), new Vector3(0, h * 0.5f, 0));
-                // owner-coloured trim around the pad
-                Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, 0.11f, 0), new Vector3(def.size * 1.0f, 0.02f, def.size * 1.0f), Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.22f)), false);
+                Visuals.GroundMark(go.transform, "Reticle", owner.color, def.size * 1.13f, 0.108f);
                 b.motion.Init(null, def.IsTurret ? Art.FindChild(modelT, "turret", "head", "cannon", "spire") : null, null);
             }
             else
@@ -87,7 +86,7 @@ namespace RTS
             b.fullScale = b.model.localScale;
             b.fullPos = b.model.localPosition;
 
-            b.selectionRing = Visuals.SelectionRing(go.transform, def.size * 0.55f, new Color(0.3f, 1f, 0.4f));
+            b.selectionRing = Visuals.SelectionRing(go.transform, def.size * 0.55f, new Color(.58f, 1f, .87f));
             if (def.fieldRadius > 0f)
             {
                 // the resonance field: a faint disc on the ground once the structure is complete

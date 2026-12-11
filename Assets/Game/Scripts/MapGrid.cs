@@ -14,6 +14,7 @@ namespace RTS
         readonly int[] parent;
         readonly int[] stamp;
         readonly bool[] closed;
+        readonly List<Vector3> cells = new List<Vector3>();
         int searchId;
         readonly List<(float f, int idx)> heap = new List<(float, int)>();
 
@@ -156,10 +157,13 @@ namespace RTS
             for (int i = 1; i <= steps; i++)
             {
                 Vector3 p = a + d * (i / (float)steps);
-                if (IsBlockedWorld(p)) return false;
-                // keep a little clearance from corners
-                if (IsBlockedWorld(p + new Vector3(0.3f, 0, 0.3f)) || IsBlockedWorld(p + new Vector3(-0.3f, 0, -0.3f)) ||
-                    IsBlockedWorld(p + new Vector3(0.3f, 0, -0.3f)) || IsBlockedWorld(p + new Vector3(-0.3f, 0, 0.3f))) return false;
+                // The clearance square spans at most two columns and two rows, including the centre cell.
+                int left = Mathf.FloorToInt(p.x - 0.3f), right = Mathf.FloorToInt(p.x + 0.3f);
+                int bottom = Mathf.FloorToInt(p.z - 0.3f), top = Mathf.FloorToInt(p.z + 0.3f);
+                if (!InBounds(left, bottom) || !InBounds(right, top)) return false;
+                int lo = bottom * w, hi = top * w;
+                if (blocked[lo + left] != 0 || blocked[lo + right] != 0 ||
+                    blocked[hi + left] != 0 || blocked[hi + right] != 0) return false;
             }
             return true;
         }
@@ -168,16 +172,19 @@ namespace RTS
         static readonly int[] DY = { 0, 0, 1, -1, 1, -1, 1, -1 };
         static readonly float[] COST = { 1, 1, 1, 1, 1.4142f, 1.4142f, 1.4142f, 1.4142f };
 
-        /// <summary>Returns world-space waypoints from 'from' to 'to' (excluding the start). Empty list if unreachable.</summary>
-        public List<Vector3> FindPath(Vector3 from, Vector3 to)
+        /// <summary>Writes waypoints to the goal or the closest reachable cell, excluding the start.</summary>
+        public void FindPath(Vector3 from, Vector3 to, List<Vector3> result)
         {
-            var result = new List<Vector3>();
+            result.Clear();
             Vector2Int s = NearestFree(WorldToCell(from));
-            Vector2Int t = NearestFree(WorldToCell(to));
+            if (IsBlocked(s)) return;
+            Vector2Int goal = WorldToCell(to);
+            goal.Clamp(Vector2Int.zero, new Vector2Int(w - 1, h - 1));
+            Vector2Int t = NearestFree(goal);
             Vector3 finalPoint = IsBlockedWorld(to) ? CellCenter(t) : new Vector3(to.x, 0, to.z);
 
-            if (!IsBlockedWorld(from) && LineOfSight(from, finalPoint)) { result.Add(finalPoint); return result; }
-            if (s == t) { result.Add(finalPoint); return result; }
+            if (!IsBlockedWorld(from) && LineOfSight(from, finalPoint)) { result.Add(finalPoint); return; }
+            if (s == t) { result.Add(finalPoint); return; }
 
             searchId++;
             heap.Clear();
@@ -213,12 +220,12 @@ namespace RTS
             }
 
             // Walk back from the goal (or the closest reachable cell)
-            var cells = new List<Vector3>();
+            cells.Clear();
             int idx = bestIdx;
             while (idx != -1 && idx != si) { cells.Add(CellCenter(new Vector2Int(idx % w, idx / w))); idx = parent[idx]; }
             cells.Reverse();
             if (bestIdx == ti) cells.Add(finalPoint);
-            if (cells.Count == 0) return result;
+            if (cells.Count == 0) return;
 
             // String-pull smoothing: from each anchor, extend as far as there is a clear straight line
             Vector3 anchor = from;
@@ -235,7 +242,6 @@ namespace RTS
                 anchor = cells[far];
                 i = far + 1;
             }
-            return result;
         }
 
         void Touch(int i)

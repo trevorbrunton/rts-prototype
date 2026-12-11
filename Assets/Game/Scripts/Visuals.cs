@@ -9,16 +9,6 @@ namespace RTS
         static readonly Dictionary<Color, Material> lit = new Dictionary<Color, Material>();
         static readonly Dictionary<Color, Material> unlit = new Dictionary<Color, Material>();
         static Shader litShader, unlitShader;
-        static Texture2D white;
-
-        public static Texture2D White
-        {
-            get
-            {
-                if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
-                return white;
-            }
-        }
 
         static Shader LitShader
         {
@@ -91,15 +81,45 @@ namespace RTS
             go.transform.localPosition = localPos;
             go.transform.localScale = scale;
             go.GetComponent<Renderer>().sharedMaterial = mat;
-            if (!keepCollider) Object.Destroy(go.GetComponent<Collider>());
+            if (!keepCollider) RuntimeObjects.Destroy(go.GetComponent<Collider>());
             return go;
         }
 
-        /// <summary>Flat ring under a selected unit or building.</summary>
-        public static GameObject SelectionRing(Transform parent, float radius, Color c)
+        static Material apron;
+        public static Material Apron
         {
-            var go = Prim(PrimitiveType.Cylinder, parent, new Vector3(0, 0.03f, 0), new Vector3(radius * 2.3f, 0.01f, radius * 2.3f), Unlit(new Color(c.r, c.g, c.b, 0.45f)), false);
-            go.name = "SelectionRing";
+            get
+            {
+                if (apron == null)
+                    apron = new Material(Lit(Color.white)) { name = "Landing apron", mainTexture = Art.Texture("Frontier/Apron") };
+                return apron;
+            }
+        }
+
+        static readonly Dictionary<(string, Color), Material> marks = new Dictionary<(string, Color), Material>();
+
+        public static GameObject GroundMark(Transform parent, string texture, Color color, float diameter, float height, int queue = 3000)
+        {
+            var key = (texture, color);
+            if (!marks.TryGetValue(key, out var mat) || mat == null)
+            {
+                mat = NewUnlit(color);
+                mat.mainTexture = Art.Texture("Frontier/" + texture);
+                mat.renderQueue = queue;
+                marks[key] = mat;
+            }
+            var go = Prim(PrimitiveType.Quad, parent, Vector3.up * height, new Vector3(diameter, diameter, 1f), mat, false);
+            go.name = texture;
+            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var renderer = go.GetComponent<Renderer>();
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return go;
+        }
+
+        public static GameObject SelectionRing(Transform parent, float radius, Color color)
+        {
+            var go = GroundMark(parent, "Reticle", color, radius * 2.85f, 0.045f);
             go.SetActive(false);
             return go;
         }
@@ -163,14 +183,16 @@ namespace RTS
                 e.kind = k; e.line = lr;
                 return e;
             }
-            go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Object.Destroy(go.GetComponent<Collider>());
+            go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            RuntimeObjects.Destroy(go.GetComponent<Collider>());
             go.transform.SetParent(PoolRoot, false);
             var eff = go.AddComponent<Effect>();
             eff.kind = k;
             eff.rend = go.GetComponent<Renderer>();
             eff.rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             eff.mat = Visuals.NewUnlit(Color.white);
+            eff.mat.mainTexture = Art.Texture("Frontier/Reticle");
             eff.rend.sharedMaterial = eff.mat;
             return eff;
         }
@@ -195,8 +217,8 @@ namespace RTS
             var e = Take(Kind.Marker);
             e.transform.position = pos + Vector3.up * 0.05f;
             e.color = c; e.life = 0.45f;
-            e.startScale = new Vector3(1.4f, 0.01f, 1.4f);
-            e.endScale = new Vector3(0.2f, 0.01f, 0.2f);
+            e.startScale = new Vector3(1.8f, 1.8f, 1f);
+            e.endScale = new Vector3(0.72f, 0.72f, 1f);
             e.transform.localScale = e.startScale;
             e.mat.color = new Color(c.r, c.g, c.b, 0.8f);
         }
@@ -216,7 +238,7 @@ namespace RTS
 
         void OnDestroy()
         {
-            if (mat != null) Destroy(mat);
+            RuntimeObjects.Destroy(mat);
         }
     }
 }

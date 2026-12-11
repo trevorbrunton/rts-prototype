@@ -1,6 +1,5 @@
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RTS.Tests
 {
@@ -12,7 +11,6 @@ namespace RTS.Tests
         [SetUp]
         public void MakeGameManager()
         {
-            LogAssert.ignoreFailingMessages = true;   // Destroy outside play mode logs an error
             gmObject = new GameObject("test gm");
             gmObject.AddComponent<GameManager>().scenario = ScenarioId.Skirmish;
         }
@@ -22,7 +20,6 @@ namespace RTS.Tests
         {
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             Object.DestroyImmediate(gmObject);
-            LogAssert.ignoreFailingMessages = false;
         }
 
         [Test]
@@ -58,7 +55,6 @@ namespace RTS.Tests
         [Test]
         public void RecountCountsLivingCombatUnitsAndQueuedOnes()
         {
-            LogAssert.ignoreFailingMessages = true;   // set again in the test body, as TrainedUnitCountTests does
             var w = World.Create(40, 40);
             var p = w.AddPlayer("A", Factions.Compact, Color.blue, true);
             p.armyCap = ArmyRules.SquadCap;
@@ -74,7 +70,6 @@ namespace RTS.Tests
         [Test]
         public void TrainingIsRefusedAtTheCapWithAReason()
         {
-            LogAssert.ignoreFailingMessages = true;   // set again in the test body, as TrainedUnitCountTests does
             var w = World.Create(40, 40);
             var p = w.AddPlayer("A", Factions.Compact, Color.blue, true);
             p.ore = p.flux = 10000;

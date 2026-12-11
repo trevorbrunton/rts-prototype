@@ -12,20 +12,20 @@ namespace RTS.UI
     /// </summary>
     public static class UIKit
     {
-        public static readonly Color Accent = new Color(0.25f, 0.88f, 0.82f);
-        public static readonly Color PanelFill = new Color(0.035f, 0.05f, 0.07f, 0.86f);
-        public static readonly Color PanelEdge = new Color(0.25f, 0.88f, 0.82f, 0.35f);
-        public static readonly Color ButtonFill = new Color(0.09f, 0.13f, 0.17f, 0.95f);
-        public static readonly Color ButtonOn = new Color(0.08f, 0.38f, 0.38f, 0.98f);
+        public static readonly Color Accent = new Color(0.57f, 0.88f, 0.82f);
+        public static readonly Color PanelFill = new Color(0.044f, 0.070f, 0.083f, 0.94f);
+        public static readonly Color PanelEdge = new Color(0.58f, 0.67f, 0.66f, 0.34f);
+        public static readonly Color ButtonFill = new Color(0.10f, 0.15f, 0.17f, 0.97f);
+        public static readonly Color ButtonOn = new Color(0.16f, 0.29f, 0.29f, 0.99f);
         public static readonly Color Text = new Color(0.9f, 0.94f, 0.97f);
         public static readonly Color TextDim = new Color(0.62f, 0.7f, 0.76f);
-        public static readonly Color Gold = new Color(1f, 0.82f, 0.37f);
+        public static readonly Color Gold = new Color(0.99f, 0.73f, 0.38f);
 
         /// <summary>Smallest touch target in canvas units. With the touch reference resolution this is about 44 pt.</summary>
         public const float MinTouch = 84f;
 
         static Font font;
-        static Sprite fill, frame, round;
+        static Sprite fill, frame, round, plate, seam;
 
         static Font display;
 
@@ -99,6 +99,29 @@ namespace RTS.UI
             return Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
         }
 
+        // Nine-sliced panel skin. The bevel and corner cuts keep their size on both a card and a full-width dock.
+        static Sprite Plate(bool outline)
+        {
+            var cached = outline ? seam : plate;
+            if (cached != null) return cached;
+            const int size = 32, border = 9;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    int cut = Mathf.Min(x + size - 1 - y, size - 1 - x + y) - 6;
+                    int edge = Mathf.Min(Mathf.Min(x, size - 1 - x), Mathf.Min(y, size - 1 - y));
+                    float v = Mathf.Lerp(.79f, 1f, y / (size - 1f));
+                    float a = cut < 0 || (outline && cut > 1 && edge > 0) ? 0f : 1f;
+                    tex.SetPixel(x, y, new Color(v, v, v, a));
+                }
+            tex.Apply(false, true);
+            cached = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(.5f,.5f), 100f, 0,
+                SpriteMeshType.FullRect, Vector4.one * border);
+            if (outline) seam = cached; else plate = cached;
+            return cached;
+        }
+
         // ---------- Layout ----------
 
         public static RectTransform Rect(string name, Transform parent)
@@ -153,10 +176,11 @@ namespace RTS.UI
         /// <summary>A dark translucent panel with a thin accent edge. Panels block world input under them.</summary>
         public static RectTransform Panel(Transform parent, string name, bool edge = true)
         {
-            var img = Image(parent, name, PanelFill, true);
+            var img = Image(parent, name, PanelFill, true, Plate(false));
+            img.type = UnityEngine.UI.Image.Type.Sliced;
             if (edge)
             {
-                var f = Image(img.transform, "Edge", PanelEdge, false, Frame);
+                var f = Image(img.transform, "Edge", PanelEdge, false, Plate(true));
                 f.type = UnityEngine.UI.Image.Type.Sliced;
                 f.rectTransform.Stretch();
             }
@@ -192,7 +216,7 @@ namespace RTS.UI
             {
                 on = v;
                 bg.color = v ? ButtonOn : ButtonFill;
-                edge.color = v ? Accent : new Color(1, 1, 1, 0.12f);
+                edge.color = v ? Accent : new Color(1, 1, 1, 0.20f);
             }
 
             public void SetEnabled(bool v)
@@ -208,7 +232,8 @@ namespace RTS.UI
         public static Btn Button(Transform parent, string name, string text, UnityAction onClick, int fontSize = 26, bool withIcon = false, bool clickSound = true)
         {
             var b = new Btn();
-            b.bg = Image(parent, name, ButtonFill, true);
+            b.bg = Image(parent, name, ButtonFill, true, Plate(false));
+            b.bg.type = UnityEngine.UI.Image.Type.Sliced;
             b.button = b.bg.gameObject.AddComponent<Button>();
             b.bg.gameObject.AddComponent<CanvasGroup>();
             var colors = b.button.colors;
@@ -216,13 +241,14 @@ namespace RTS.UI
             colors.highlightedColor = new Color(1.25f, 1.25f, 1.25f);
             colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
             colors.selectedColor = Color.white;
-            colors.colorMultiplier = 1.3f;
+            colors.colorMultiplier = 1f;
             colors.fadeDuration = 0.06f;
             b.button.colors = colors;
             b.button.navigation = new Navigation { mode = Navigation.Mode.None };
             if (onClick != null) b.button.onClick.AddListener(() => { if (clickSound) Audio.UI(); onClick(); });
 
-            b.edge = Image(b.bg.transform, "Edge", new Color(1, 1, 1, 0.12f), false, Frame);
+            b.edge = Image(b.bg.transform, "Edge", new Color(1, 1, 1, 0.20f), false, Plate(true));
+            b.edge.type = UnityEngine.UI.Image.Type.Sliced;
             b.edge.rectTransform.Stretch();
             if (withIcon)
             {

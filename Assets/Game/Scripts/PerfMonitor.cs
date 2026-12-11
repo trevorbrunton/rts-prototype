@@ -19,9 +19,12 @@ namespace RTS
         Text label;
         float refresh;
 
+#if DEBUG
         // recording for the stress test
         readonly List<float> recorded = new List<float>(8192);   // preallocated so recording doesn't allocate mid-benchmark
         bool recording;
+
+#endif
 
         void Awake()
         {
@@ -47,11 +50,13 @@ namespace RTS
         void Update()
         {
             if (Input.GetKeyDown(KeyCode.F8)) Visible = !Visible;
+#if DEBUG
             // development builds and the editor: F9 drops a 100-a-side battle near the middle of the map
-            if ((Debug.isDebugBuild || Application.isEditor) && Input.GetKeyDown(KeyCode.F9) && GameManager.I.state == GameState.Playing) { DevHooks.StressBattle(100); Visible = true; }
+            if (Debug.isDebugBuild && Input.GetKeyDown(KeyCode.F9) && GameManager.I.state == GameState.Playing) { DevHooks.StressBattle(100); Visible = true; }
+            if (recording) recorded.Add(Time.unscaledDeltaTime * 1000f);
+#endif
             float dt = Time.unscaledDeltaTime;
             window[wi] = dt; wi = (wi + 1) % window.Length; wn = Mathf.Min(wn + 1, window.Length);
-            if (recording) recorded.Add(dt * 1000f);
 
             label.enabled = Visible;
             if (!Visible) return;
@@ -66,6 +71,7 @@ namespace RTS
                          units + " units   " + QualityTier.Current + " quality";
         }
 
+#if DEBUG
         // engine counters, sampled while recording (development builds report them; release builds read 0)
         static readonly (ProfilerCategory cat, string name, bool time)[] counterDefs =
         {
@@ -125,5 +131,6 @@ namespace RTS
             return s.Count + " frames, avg " + avg.ToString("0.00") + " ms (" + (1000f / avg).ToString("0") + " fps), median " + P(0.5f).ToString("0.00") +
                    ", p95 " + P(0.95f).ToString("0.00") + ", p99 " + P(0.99f).ToString("0.00") + ", worst " + s[s.Count - 1].ToString("0.00") + " ms";
         }
+#endif
     }
 }

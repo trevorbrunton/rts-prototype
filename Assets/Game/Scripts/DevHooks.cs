@@ -1,3 +1,4 @@
+#if DEBUG
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -147,7 +148,8 @@ namespace RTS
                         if (!hq.Enqueue(World.I.local.faction.WorkerDef, out var why)) Debug.Log("RTS screenshot run: could not queue a worker: " + why);
                 }
                 yield return new WaitForSecondsRealtime(3f);
-                Shot(shots, start == "holdout" ? "4-holdout" : "2-skirmish-early");
+                // Finish the base frame before Battle moves the camera and spawns the armies.
+                yield return ShotRoutine(System.IO.Path.Combine(shots, start == "holdout" ? "4-holdout.png" : "2-skirmish-early.png"));
                 if (start != "holdout")
                 {
                     // stage a fight in view: both sides' starting army meets in the middle of the screen
@@ -1033,3 +1035,4 @@ namespace RTS
         }
     }
 }
+#endif

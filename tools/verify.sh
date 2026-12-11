@@ -21,8 +21,6 @@ set -u
 UNITY=${UNITY:-/Applications/Unity/Hub/Editor/6000.6.11f1/Unity.app/Contents/MacOS/Unity}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$ROOT/Builds/verify
-rm -rf "$OUT" "$ROOT"/Logs/verify-*
-mkdir -p "$ROOT/Logs" "$OUT"
 fail=0
 step_fail() { echo "FAILED: $1"; fail=1; }
 
@@ -30,13 +28,16 @@ if pgrep -f "Unity.app/Contents/MacOS/Unity.*-projectPath $ROOT( |$)" > /dev/nul
   echo "Unity has this project open; close it first."; exit 2
 fi
 
+rm -rf "$OUT" "$ROOT"/Logs/verify-*(N) && mkdir -p "$ROOT/Logs" "$OUT" || exit 1
+
 echo "== compile"
 perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -quit -logFile "$ROOT/Logs/verify-compile.log"
 code=$?
 errs=$(grep -c "error CS" "$ROOT/Logs/verify-compile.log")
-warns=$(grep -E "warning CS" "$ROOT/Logs/verify-compile.log" | grep "Assets/Game" | sort -u | wc -l | tr -d ' ')
+game_warnings() { grep -E 'Assets/Game/.*: warning [[:alnum:]]+[0-9]+:' "$1" | sort -u; }
+warns=$(game_warnings "$ROOT/Logs/verify-compile.log" | wc -l | tr -d ' ')
 echo "unity exit $code, compile errors: $errs, warnings in Assets/Game: $warns"
-grep -E "error CS|warning CS.*Assets/Game" "$ROOT/Logs/verify-compile.log" | sort -u | head -20
+grep -E "error CS|Assets/Game/.*: warning " "$ROOT/Logs/verify-compile.log" | sort -u | head -20
 [ $code = 0 ] && [ "$errs" = 0 ] && [ "$warns" = 0 ] || step_fail compile
 [ $fail = 0 ] || { echo "== NOT GREEN"; exit 1; }
 
@@ -61,6 +62,10 @@ echo "== player build"
 perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -quit -logFile "$ROOT/Logs/verify-build.log" -executeMethod RTS.EditorTools.BuildTools.BuildMac -rts-out "$OUT/RTS.app"
 code=$?
 grep -q "RTS build: Succeeded" "$ROOT/Logs/verify-build.log" && [ $code = 0 ] || { step_fail "player build (unity exit $code)"; echo "== NOT GREEN"; exit 1; }
+if [ -n "$(game_warnings "$ROOT/Logs/verify-build.log")" ]; then
+  game_warnings "$ROOT/Logs/verify-build.log"
+  step_fail "player build warnings in Assets/Game"
+fi
 PLAYER=$(ls "$OUT/RTS.app/Contents/MacOS/"* | head -1)
 echo "built $PLAYER"
 
@@ -68,12 +73,12 @@ echo "built $PLAYER"
 # or no completion line). RUN_TIMEOUT (seconds, default 150) limits each run.
 run_player() {
   local name=$1 pattern=$2; shift 2
-  perl -e "alarm ${RUN_TIMEOUT:-150}; exec @ARGV" "$PLAYER" -logFile "$ROOT/Logs/verify-$name.log" "$@" > /dev/null 2>&1
-  local log="$ROOT/Logs/verify-$name.log"
+  perl -e 'alarm shift; exec @ARGV' "${RUN_TIMEOUT:-150}" "$PLAYER" -logFile "$ROOT/Logs/verify-$name.log" "$@" > /dev/null 2>&1
+  local code=$? log="$ROOT/Logs/verify-$name.log"
   [ -f "$log" ] || { step_fail "$name (no log)"; return; }
   local ex=$(grep -cE "Exception|Assertion failed|Debug:LogError" "$log") done_line=$(grep -m1 -E "$pattern" "$log")
-  echo "$name: $ex exception/error lines | ${done_line:-NO COMPLETION LINE}"
-  [ "$ex" = 0 ] && [ -n "$done_line" ] || { step_fail $name; grep -B3 -A6 -E "Exception|Assertion failed|Debug:LogError" "$log" | head -30; }
+  echo "$name: exit $code, $ex exception/error lines | ${done_line:-NO COMPLETION LINE}"
+  [ "$code" = 0 ] && [ "$ex" = 0 ] && [ -n "$done_line" ] || { step_fail $name; grep -B3 -A6 -E "Exception|Assertion failed|Debug:LogError" "$log" | head -30; }
 }
 
 echo "== smoke tests"

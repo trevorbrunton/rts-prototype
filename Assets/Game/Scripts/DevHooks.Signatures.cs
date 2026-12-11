@@ -1,3 +1,4 @@
+#if DEBUG
 using System.Collections;
 using UnityEngine;
 
@@ -95,3 +96,4 @@ namespace RTS
         }
     }
 }
+#endif

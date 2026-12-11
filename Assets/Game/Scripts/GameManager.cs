@@ -30,32 +30,32 @@ namespace RTS
         public bool won;
         public string endTitle = "", endDetail = "";
         public string objective = "";
-        public AIController ai;
+        [System.NonSerialized] public AIController ai;
         /// <summary>
         /// Computer players beyond the main opponent: an ally or a third side in a chapter 4 mission. Ticked after ai.
         /// Only the scenario's setup adds to it: a load rebuilds the scenario, then recreates these, so one added mid-match would be lost.
         /// </summary>
         public readonly System.Collections.Generic.List<AIController> moreAIs = new System.Collections.Generic.List<AIController>();
         /// <summary>An AI playing the local slot (self-play tests only). Ticked here with the other so the order is fixed.</summary>
-        public AIController localAI;
+        [System.NonSerialized] public AIController localAI;
         /// <summary>The Seam Surge node (SeamSurgeRules, objective.seamSurge): skirmish only, null when the rule is off.</summary>
-        public SeamSurge surge;
-        public WaveDirector waves;
+        [System.NonSerialized] public SeamSurge surge;
+        [System.NonSerialized] public WaveDirector waves;
         /// <summary>First-time tips for the player's match (teaching in the game).</summary>
-        public TipWatcher tips;
+        [System.NonSerialized] public TipWatcher tips;
         /// <summary>Opening milestones and the decisive-moment offer for the player's match (Civ report, B and G).</summary>
-        public MatchPacing pacing;
+        [System.NonSerialized] public MatchPacing pacing;
         /// <summary>Puts the player's idle workers back to work (on unless turned off for a test).</summary>
-        public WorkerAutomation workers;
+        [System.NonSerialized] public WorkerAutomation workers;
         public bool autoWorkers = true;
         /// <summary>Squad games in skirmish or holdout: each side's commander (null otherwise).</summary>
-        public CommanderDirector commanders;
-        public Player enemy;
+        [System.NonSerialized] public CommanderDirector commanders;
+        [System.NonSerialized] public Player enemy;
         float checkTimer;
 
         // campaign and saving
         public int missionIndex;
-        public MissionDirector mission;
+        [System.NonSerialized] public MissionDirector mission;
         /// <summary>The last checkpoint of the running mission or holdout, kept in memory (null: none yet).</summary>
         public SaveGame checkpoint;
         public string checkpointLabel = "";
@@ -65,9 +65,9 @@ namespace RTS
         bool resumingCheckpoint;
         public bool HasCheckpoint => checkpoint != null && (scenario == ScenarioId.Campaign || scenario == ScenarioId.Holdout);
         /// <summary>The weekly mutation being played (a holdout with two mutators), or null.</summary>
-        public MutationDef mutation;
+        [System.NonSerialized] public MutationDef mutation;
         /// <summary>The medal drill being played (a skirmish map with the opponent off), or null.</summary>
-        public DrillDef drill;
+        [System.NonSerialized] public DrillDef drill;
         float drillStart;
         /// <summary>Seconds on the drill's clock.</summary>
         /// <summary>Automated checks only: put the drill's clock at this many seconds.</summary>
@@ -110,7 +110,7 @@ namespace RTS
         }
 
         /// <summary>What the last mission brought home, for the ship screen (null until a mission ends).</summary>
-        public Tally? lastTally;
+        [System.NonSerialized] public Tally? lastTally;
         bool lossTallied, wonBefore;
 
         /// <summary>
@@ -140,7 +140,7 @@ namespace RTS
         }
 
         /// <summary>The ship perks this campaign mission started with (saved with it, so a load keeps them as they were).</summary>
-        public ShipRules.Perks shipPerks = new ShipRules.Perks { health = 1f, gather = 1f, sight = 1f, oreShare = 1f, fluxShare = 1f };
+        [System.NonSerialized] public ShipRules.Perks shipPerks = new ShipRules.Perks { health = 1f, gather = 1f, sight = 1f, oreShare = 1f, fluxShare = 1f };
 
         /// <summary>Mbeki's structure perk for this campaign mission (1: none), saved with it.</summary>
         public float crewStructure = 1f;
@@ -172,13 +172,14 @@ namespace RTS
             gameObject.AddComponent<InputController>();
             gameObject.AddComponent<Audio>();
             gameObject.AddComponent<HUD>();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            gameObject.AddComponent<DevHooks>();   // test hooks exist only in the editor and development builds
+#if DEBUG
+            if (Debug.isDebugBuild)
+            {
+                gameObject.AddComponent<DevHooks>();
+                gameObject.AddComponent<AIOverlay>();
+            }
 #endif
             gameObject.AddComponent<PerfMonitor>();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            gameObject.AddComponent<AIOverlay>();   // F7: what the computer players are weighing (dev builds only)
-#endif
             EnsureLight();
         }
 
@@ -206,16 +207,29 @@ namespace RTS
 
         static void EnsureLight()
         {
-            foreach (var l in FindObjectsByType<Light>())
-                if (l.type == LightType.Directional) return;
-            var go = new GameObject("Sun");
-            DontDestroyOnLoad(go);
-            var light = go.AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.intensity = 1.1f;
-            light.shadows = LightShadows.Soft;
-            go.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-            RenderSettings.ambientLight = new Color(0.45f, 0.47f, 0.52f);
+            var sun = RenderSettings.sun;
+            if (sun == null)
+                foreach (var candidate in FindObjectsByType<Light>())
+                    if (candidate.type == LightType.Directional && candidate.cullingMask == -1) { sun = candidate; break; }
+            if (sun == null)
+            {
+                var go = new GameObject("Frontier sun");
+                DontDestroyOnLoad(go);
+                sun = go.AddComponent<Light>();
+                sun.type = LightType.Directional;
+            }
+            RenderSettings.sun = sun;
+            sun.transform.rotation = Quaternion.Euler(38f, -52f, 0f);
+            sun.color = new Color(1f, 0.90f, 0.76f);
+            sun.intensity = 1.12f;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.82f;
+            sun.shadowBias = 0.035f;
+            sun.shadowNormalBias = 0.20f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.48f, 0.57f, 0.68f);
+            RenderSettings.ambientEquatorColor = new Color(0.31f, 0.37f, 0.43f);
+            RenderSettings.ambientGroundColor = new Color(0.21f, 0.20f, 0.20f);
         }
 
         /// <summary>Whether the player chose an opponent in the menu; until then picking a faction picks its usual opponent.</summary>
@@ -470,7 +484,7 @@ namespace RTS
             foreach (var p in world.players) owners.Add((p.faction, p.color));
             UI.Portraits.Prewarm(owners);
             world.fog = new FogOfWar(world) { enabled = fogEnabled };
-            world.fog.Refresh();
+            if (restore == null) world.RefreshVisionNow();
             string warning = restore != null ? MatchSnapshot.Restore(this, world, restore) : null;
             // automation everywhere except Landfall, the mission that teaches gathering by hand
             if (autoWorkers && !(scenario == ScenarioId.Campaign && missionIndex == 0)) workers = new WorkerAutomation(world);
@@ -652,7 +666,6 @@ namespace RTS
         // each with the units that will use it; an order given to one of them while time is held takes it out (the later order wins)
         readonly System.Collections.Generic.List<(string what, System.Collections.Generic.List<Unit> casters, System.Func<string> run)> heldActions =
             new System.Collections.Generic.List<(string, System.Collections.Generic.List<Unit>, System.Func<string>)>();
-        public int HeldActionCount => heldActions.Count;
 
         /// <summary>
         /// While time is held, keeps an action that would take effect at once (an ability) for when time resumes and

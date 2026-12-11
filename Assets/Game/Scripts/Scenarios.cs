@@ -55,8 +55,8 @@ namespace RTS
             if (v != null) SelfPlayMap(w, v);
 
             gm.ai = CreateAI(gm, w, foe, me);
-            CameraRig.I.distance = 30f;
-            CameraRig.I.JumpTo(new Vector3(start0.cell.x + 4, 0, start0.cell.y + 6));
+            CameraRig.I.distance = 25f;
+            CameraRig.I.JumpTo(new Vector3(start0.cell.x + 2, 0, start0.cell.y + 1));
         }
 
         /// <summary>
@@ -138,69 +138,20 @@ namespace RTS
             Expansion(w, new Vector2Int(48, 88), new Vector2(0, 1), 700);
 
             gm.waves = new WaveDirector(w, foe, me, gm.difficulty);
-            CameraRig.I.distance = 34f;
-            CameraRig.I.JumpTo(hq.Center + new Vector3(0, 0, 6));
+            CameraRig.I.distance = 30f;
+            CameraRig.I.JumpTo(hq.Center + new Vector3(0, 0, 1));
         }
 
         // ---------- Building blocks ----------
 
         static void Ground(World w, Color c)
         {
-            var g = Visuals.Prim(PrimitiveType.Cube, World.Root, new Vector3(w.width * 0.5f, -0.05f, w.height * 0.5f), new Vector3(w.width, 0.1f, w.height), GroundMaterial(c, w), false);
+            var g = Visuals.Prim(PrimitiveType.Cube, World.Root, new Vector3(w.width * 0.5f, -0.05f, w.height * 0.5f), new Vector3(w.width, 0.1f, w.height), FrontierTerrain.Ground(c), false);
             g.name = "Ground";
             g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            // faint grid every 8 units helps judge distance
-            var lineColor = Visuals.Unlit(new Color(0f, 0f, 0f, 0.12f));
-            for (int x = 8; x < w.width; x += 8)
-                Visuals.Prim(PrimitiveType.Cube, Scenery, new Vector3(x, 0.005f, w.height * 0.5f), new Vector3(0.06f, 0.01f, w.height), lineColor, false);
-            for (int z = 8; z < w.height; z += 8)
-                Visuals.Prim(PrimitiveType.Cube, Scenery, new Vector3(w.width * 0.5f, 0.005f, z), new Vector3(w.width, 0.01f, 0.06f), lineColor, false);
         }
 
-        // one ground material per colour and map size, kept for the whole session (restarts reuse it, nothing leaks)
-        static readonly Dictionary<(Color, int, int), Material> groundMats = new Dictionary<(Color, int, int), Material>();
-
-        /// <summary>A tiled ground material from generated noise, cached so restarting a match doesn't create new GPU textures.</summary>
-        static Material GroundMaterial(Color c, World w)
-        {
-            if (groundMats.TryGetValue((c, w.width, w.height), out var m) && m != null) return m;
-            const float tile = 10f;
-            var tex = NoiseTexture(c);
-            m = new Material(Visuals.Lit(Color.white)) { name = "Ground", mainTexture = tex };
-            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
-            m.mainTextureScale = new Vector2(w.width / tile, w.height / tile);
-            groundMats[(c, w.width, w.height)] = m;
-            return m;
-        }
-
-        static Texture2D NoiseTexture(Color c)
-        {
-            const int n = 128;
-            var t = new Texture2D(n, n, TextureFormat.RGB24, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, anisoLevel = 4 };
-            var px = new Color[n * n];
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    // tileable value noise from a few octaves of wrapped Perlin
-                    float v = 0f, amp = 0.5f, f = 4f;
-                    for (int o = 0; o < 4; o++)
-                    {
-                        float a = Mathf.PerlinNoise(x / (float)n * f, y / (float)n * f);
-                        float b = Mathf.PerlinNoise((x - n) / (float)n * f, y / (float)n * f);
-                        float cc = Mathf.PerlinNoise(x / (float)n * f, (y - n) / (float)n * f);
-                        float d = Mathf.PerlinNoise((x - n) / (float)n * f, (y - n) / (float)n * f);
-                        float sx = x / (float)n, sy = y / (float)n;
-                        v += amp * Mathf.Lerp(Mathf.Lerp(d, cc, sx), Mathf.Lerp(b, a, sx), sy);
-                        amp *= 0.5f; f *= 2f;
-                    }
-                    px[y * n + x] = Color.Lerp(Visuals.Darken(c, 0.8f), Visuals.Darken(c, 1.25f), v);
-                }
-            t.SetPixels(px);
-            t.Apply(true);
-            return t;
-        }
-
-        /// <summary>Static map dressing (rocks, decor, grid lines) lives under one object so it can be batched.</summary>
+        /// <summary>Static map dressing (rocks, decor, landing sites) lives under one object so it can be batched.</summary>
         static Transform Scenery
         {
             get
@@ -236,25 +187,7 @@ namespace RTS
         {
             float hgt = 1.6f + (r.width * r.height % 5) * 0.25f;
             w.grid.SetRect(r.x, r.y, r.width, r.height, 1);
-            if (Theme.RockModels.Length > 0 && Art.Prefab(Theme.RockModels[0]) != null)
-            {
-                var holder = new GameObject("Rock").transform;
-                holder.SetParent(Scenery, false);
-                var rng = new System.Random(r.x * 7919 + r.y * 104729 + r.width);
-                // fill the blocked rectangle with rock models about two cells across, overlapping a little
-                for (float x = r.x + 1f; x < r.xMax; x += 1.6f)
-                    for (float z = r.y + 1f; z < r.yMax; z += 1.6f)
-                    {
-                        var spot = new GameObject("RockPiece").transform;
-                        spot.SetParent(holder, false);
-                        spot.position = new Vector3(Mathf.Min(x, r.xMax - 1f), 0f, Mathf.Min(z, r.yMax - 1f));
-                        float sz = 2.2f + (float)rng.NextDouble() * 0.8f;
-                        Art.Spawn(Theme.RockModels[rng.Next(Theme.RockModels.Length)], spot, new Vector2(sz, sz), hgt * (0.8f + (float)rng.NextDouble() * 0.4f), (float)rng.NextDouble() * 360f, null, 1f, false);
-                    }
-                return;
-            }
-            var go = Visuals.Prim(PrimitiveType.Cube, Scenery, new Vector3(r.x + r.width * 0.5f, hgt * 0.5f, r.y + r.height * 0.5f), new Vector3(r.width, hgt, r.height), Visuals.Lit(new Color(0.42f, 0.38f, 0.34f)), false);
-            go.name = "Rock";
+            FrontierTerrain.Outcrop(Scenery, r, hgt);
         }
 
         /// <summary>Main base: a finished HQ, workers already mining, ore in an arc behind the HQ and two flux vents.</summary>
@@ -263,6 +196,14 @@ namespace RTS
             var f = p.faction;
             var hqDef = f.Building(f.hq);
             Expansion(w, hqCell, resourceDir);
+            var center = new Vector3(hqCell.x + hqDef.size * .5f, 0, hqCell.y + hqDef.size * .5f);
+            var outward = new Vector3(-resourceDir.x, 0, -resourceDir.y).normalized;
+            var track = Visuals.GroundMark(Scenery, "HaulTrack", Color.white, 1f, .006f, 2950).transform;
+            track.localPosition += center + outward * 10.5f;
+            track.rotation = Quaternion.LookRotation(outward) * Quaternion.Euler(90f, 0, 0);
+            track.localScale = new Vector3(3.6f, 19f, 1f);
+            var apron = Visuals.GroundMark(Scenery, "LandingSite", Color.white, 12f, .009f, 2960);
+            apron.transform.localPosition += center;
             var hq = w.SpawnBuilding(hqDef, p, hqCell, complete);
             for (int i = 0; i < workers; i++)
             {

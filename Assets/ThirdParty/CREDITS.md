@@ -6,8 +6,8 @@ licence file sits next to it.
 
 | Folder | Pack | Author | Source | Licence | Used for |
 | --- | --- | --- | --- | --- | --- |
-| `Kenney-SpaceKit` | Space Kit (2.0) | Kenney | https://kenney.nl/assets/space-kit | CC0 | Compact structures and the Rimrider's speeder; every Drift unit (`craft_miner`, `craft_racer`, `craft_speederD`, `craft_cargoA`) and structure (`hangar_largeB`, `structure`, `hangar_roundB`, `barrels`, `turret_single`), shaded rust; several Seamkin structures; ore crystals, flux vents, small rocks |
-| `Kenney-NatureKit` | Nature Kit | Kenney | https://kenney.nl/assets/nature-kit | CC0 | Cliffs and rocks, plants; Seamkin Sounding Post and Belfry (rocks) |
+| `Kenney-SpaceKit` | Space Kit (2.0) | Kenney | https://kenney.nl/assets/space-kit | CC0 | Compact and Drift structures and craft, several Seamkin structures, flux craters and scattered rocks |
+| `Kenney-NatureKit` | Nature Kit | Kenney | https://kenney.nl/assets/nature-kit | CC0 | Plants, scattered rocks, Seamkin Sounding Post and Belfry |
 | `Kenney-ParticlePack` | Particle Pack | Kenney | https://kenney.nl/assets/particle-pack | CC0 | Muzzle flash, sparks, smoke and sparkle textures |
 | `Kenney-Audio` | Sci-fi Sounds, Impact Sounds, Interface Sounds, Music Jingles | Kenney | https://kenney.nl/assets/sci-fi-sounds, https://kenney.nl/assets/impact-sounds, https://kenney.nl/assets/interface-sounds, https://kenney.nl/assets/music-jingles | CC0 | Weapons, explosions, mining, building, UI clicks, alert stings |
 | `Kenney-Fonts` | Kenney Fonts (Kenney Future) | Kenney | https://kenney.nl/assets/kenney-fonts | CC0 | Titles and section headers |
