@@ -1,0 +1,71 @@
+Mono path[0] = '/Users/trevorbrunton/projects/rts-prototype/.claude/worktrees/tuning-t3/Builds/tune/RTS.app/Contents/Resources/Data/Managed'
+Mono config path = '/Users/trevorbrunton/projects/rts-prototype/.claude/worktrees/tuning-t3/Builds/tune/RTS.app/Contents/MonoBleedingEdge/etc'
+CodeReloadManager initialized
+Found 2 interfaces on host : 0) 192.168.86.248 1) 100.108.79.32
+Player connection [8669478784]  Target information:
+
+Player connection [8669478784]  * "[IP] 192.168.86.248 [Port] 55002 [Flags] 2 [Guid] 3009683561 [EditorId] 2912041056 [Version] 1048832 [Id] OSXPlayer(1,mac.lan) [Debug] 0 [PackageName] OSXPlayer [ProjectName] Shattered Meridian (prototype)" 
+
+Player connection [8669478784]  * "[IP] 100.108.79.32 [Port] 55002 [Flags] 2 [Guid] 3009683561 [EditorId] 2912041056 [Version] 1048832 [Id] OSXPlayer(1,mac.lan) [Debug] 0 [PackageName] OSXPlayer [ProjectName] Shattered Meridian (prototype)" 
+
+Player connection [8669478784] Started UDP target info broadcast (1) on [225.0.0.222:54997].
+
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Initialize engine version: 6000.6.11f1 (34837772f4f8)
+[EntityIdStore] init: VM path (explicit commit), pageSize=16384, blockCount=262144, entitiesPerBlock=1024, blocksPerSlotPage=0, slots reserved=4294967296 bytes
+[Subsystems] Discovering subsystems at path /Users/trevorbrunton/projects/rts-prototype/.claude/worktrees/tuning-t3/Builds/tune/RTS.app/Contents/Resources/Data/UnitySubsystems
+Forcing GfxDevice: Null
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+NullGfxDevice:
+    Version:  NULL 1.0 [1.0]
+    Renderer: Null Device
+    Vendor:   Unity Technologies
+Begin MonoManager ReloadAssembly
+- Finished resetting the current domain, in  0.003 seconds
+[Physics::Module] Selected backend (deferred post-plugins).
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+UnloadTime: 0.340708 ms
+RTS quality: High (setting Auto, memory 49152 MB, graphics memory 128 MB, Mac17,9)
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace () (at /Users/bokken/build/output/unity/unity/Runtime/Export/Scripting/StackTrace.cs:23)
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[]) (at /Users/bokken/build/output/unity/unity/Runtime/Export/Logging/DebugLogHandler.cs:9)
+UnityEngine.Logger:Log (UnityEngine.LogType,object) (at /Users/bokken/build/output/unity/unity/Runtime/Export/Logging/Logger.cs:60)
+UnityEngine.Debug:Log (object) (at /Users/bokken/build/output/unity/unity/Runtime/Export/Debug/Debug.bindings.cs:130)
+RTS.QualityTier:Apply () (at /Users/trevorbrunton/projects/rts-prototype/.claude/worktrees/tuning-t3/Assets/Game/Scripts/QualityTier.cs:53)
+RTS.GameManager:Awake () (at /Users/trevorbrunton/projects/rts-prototype/.claude/worktrees/tuning-t3/Assets/Game/Scripts/GameManager.cs:162)
+UnityEngine.GameObject:Internal_AddComponentWithType (System.Type)
+UnityEngine.GameObject:AddComponent (System.Type) (at /Users/bokken/build/output/unity/unity/Runtime/Export/Scripting/GameObject.bindings.cs:264)
+UnityEngine.GameObject:AddComponent<RTS.GameManager> () (at /Users/bokken/build/output/unity/unity/Runtime/Export/Scripting/GameObject.bindings.cs:269)
+RTS.GameManager:Boot () (at /Users/trevorbrunton/projects/rts-prototype/.claude/worktrees/tuning-t3/Assets/Game/Scripts/GameManager.cs:154)
+
+(Filename: /Users/bokken/build/output/unity/unity/Runtime/Export/Debug/Debug.bindings.cs Line: 130)
+
+RTS tuning catalog: wrote /Users/trevorbrunton/projects/rts-prototype/.claude/worktrees/tuning-t3/docs/selfplay/tuning/catalog.txt
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace () (at /Users/bokken/build/output/unity/unity/Runtime/Export/Scripting/StackTrace.cs:23)
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[]) (at /Users/bokken/build/output/unity/unity/Runtime/Export/Logging/DebugLogHandler.cs:9)
+UnityEngine.Logger:Log (UnityEngine.LogType,object) (at /Users/bokken/build/output/unity/unity/Runtime/Export/Logging/Logger.cs:60)
+UnityEngine.Debug:Log (object) (at /Users/bokken/build/output/unity/unity/Runtime/Export/Debug/Debug.bindings.cs:130)
+RTS.DevHooks:WriteTuningCatalog () (at /Users/trevorbrunton/projects/rts-prototype/.claude/worktrees/tuning-t3/Assets/Game/Scripts/DevHooks.cs:358)
+RTS.DevHooks/<Start>d__54:MoveNext () (at /Users/trevorbrunton/projects/rts-prototype/.claude/worktrees/tuning-t3/Assets/Game/Scripts/DevHooks.cs:97)
+UnityEngine.SetupCoroutine:InvokeMoveNext (System.Collections.IEnumerator,intptr) (at /Users/bokken/build/output/unity/unity/Runtime/Export/Scripting/Coroutines.cs:17)
+
+(Filename: /Users/bokken/build/output/unity/unity/Runtime/Export/Debug/Debug.bindings.cs Line: 130)
+
+Thread 0x16fa5f000 may have been prematurely finalized
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input Polling Thread exited.
+Input System module state changed to: Shutdown.
+Thread 0x16e54b000 may have been prematurely finalized
+CodeReloadManager destroyed
+PlayerConnection::Cleanup##utp:{"type":"MemoryLeaks","version":2,"phase":"Immediate","time":1796284321945,"processId":37581,"allocatedMemory":865729,"memoryLabels":[{"Default":54459},{"Permanent":1472},{"Thread":7224},{"Manager":21990},{"VertexData":8},{"Geometry":408},{"Texture":16},{"Shader":78396},{"Material":212},{"GfxDevice":38016},{"Animation":880},{"FreeType":8},{"FontEngine":736},{"Physics":2000},{"Physics2D":16},{"Serialization":16216},{"Input":43216},{"JobScheduler":456},{"TextLib":280},{"Mono":56},{"ScriptingNativeRuntime":128},{"BaseObject":65648},{"Resource":996},{"Renderer":2736},{"Transform":6525},{"File":4600},{"WebCam":32},{"Culling":32},{"Terrain":11298},{"Wind":24},{"String":3047},{"Utility":319096},{"PoolAlloc":1440},{"AI":40},{"TypeTree":5512},{"ScriptManager":5712},{"CodeReload":440},{"RuntimeInitializeOnLoadManager":64},{"Sprites":78},{"SpriteAtlas":120},{"GI":7200},{"Director":8248},{"CloudService":144},{"WebRequest":520},{"VR":49402},{"SceneManager":408},{"Video":2080},{"LazyScriptCache":32},{"Camera":1169},{"Secure":241},{"SerializationCache":3608},{"APIUpdating":10320},{"Subsystems":336},{"VirtualTexturing":57496},{"Analytics":80},{"Hierarchy":1452},{"UIElements":40},{"CoreStats":14696},{"Identifiers":7152},{"EntityIdStore":33152},{"Gui":40},{"CoreBusinessMetrics":128},{"AssetReference":32}]}

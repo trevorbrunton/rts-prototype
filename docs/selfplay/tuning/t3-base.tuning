@@ -1,0 +1,4 @@
+# T3 base (3 Dec): strategy layer and fight predictor on, after the B0 brain check.
+# Not accepted tuning and not for porting: pass it with --base to AI-phase rounds that tune the brain.
+ai.all.strategyLayer = 1
+ai.all.fightPredictor = 1
