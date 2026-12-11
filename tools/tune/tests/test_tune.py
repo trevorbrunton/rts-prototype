@@ -96,6 +96,8 @@ class MetricsTest(unittest.TestCase):
         self.assertFalse(metrics.t3_check(b, b0)["idle"], "25% of Normal and Hard sides")
         self.assertTrue(metrics.t3_check({**b, "idle_nh": 0.1}, b0)["idle"], "Easy idling doesn't count")
         self.assertTrue(metrics.t3_check({"idle": 0.1}, b0)["idle"], "older summaries without idle_nh still judge")
+        easy_only = metrics.behaviour([self.behaving(5, d="easy", idle0=400)])
+        self.assertIsNone(metrics.t3_check(easy_only, b0)["idle"], "no Normal or Hard sides: not judged on Easy")
         rows = "\n".join(loop.render_behaviour(b))
         self.assertIn("Normal and Hard sides", rows)
 

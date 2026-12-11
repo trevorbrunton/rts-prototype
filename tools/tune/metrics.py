@@ -122,7 +122,7 @@ def t3_check(b, b0):
     close games and comebacks up on the B0 baseline. None where a value is unknown."""
     def known(*vals):
         return all(v is not None for v in vals)
-    idle = b.get("idle_nh") if b.get("idle_nh") is not None else b.get("idle")
+    idle = b["idle_nh"] if "idle_nh" in b else b.get("idle")   # an older summary has no idle_nh: all sides; no Normal or Hard sides: unknown
     c = {"idle": idle < T3_MAX_IDLE if known(idle) else None,
          "scout": b["scout_normal"] >= T3_MIN_SCOUT if known(b.get("scout_normal")) else None,
          "close": b["close"] > b0["close"] if known(b.get("close"), b0.get("close")) else None,
