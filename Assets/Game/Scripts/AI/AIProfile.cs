@@ -118,6 +118,9 @@ namespace RTS
         public bool strategyLayer;                 // H2: score six stances (build up, attack, expand, tech, raid, defend) and act on the winner
         public float stanceSwitchMargin = 0.1f;    // H2: a new stance must beat the held one by this much
         public float stanceCommitSeconds = 15f;    // H2: and the held one is kept at least this long (defending never waits)
+        // H2 stance tilts: multiply the preset's weight for that stance (1: as the preset has it). No defend tilt:
+        // defending must win when attacked at home. Here so a tuning round can move them (StrategyPreset.Tilted).
+        public float stanceBuildUp = 1f, stanceAttack = 1f, stanceExpand = 1f, stanceTech = 1f, stanceRaid = 1f;
         public bool fightPredictor;                // H5: Lanchester odds decide launch, retreat and holding, instead of power ratios
         public float predictCommit = 0.6f;         // H5: launch, and keep pushing, at this chance of winning or better
         public float predictRetreat = 0.25f;       // H5: pull back below this chance (lower for the Drift's salvage)

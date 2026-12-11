@@ -13,6 +13,11 @@ UNITY = os.environ.get("UNITY", "/Applications/Unity/Hub/Editor/6000.6.11f1/Unit
 DEFAULT_PLAYER_APP = os.path.join(ROOT, "Builds", "tune", "RTS.app")
 
 
+def default_screen_matches(phase):
+    """AI tweaks move results less than balance numbers: T3 (3 Dec) found 42-match screens too coarse to show them."""
+    return 80 if phase == "ai" else 40
+
+
 def player_path(app):
     macos = os.path.join(app, "Contents", "MacOS")
     if not os.path.isdir(macos):
@@ -44,7 +49,7 @@ def main(argv=None):
         r.add_argument("--round", type=int, required=(name == "round"), default=1)
         r.add_argument("--phase", choices=("balance", "ai", "exploit"), required=True)
         r.add_argument("--proposals", type=int, default=20)
-        r.add_argument("--screen-matches", type=int, default=40)
+        r.add_argument("--screen-matches", type=int, default=None, help="matches per screen (default 80 for ai, 40 otherwise)")
         r.add_argument("--confirm", type=int, default=3)
         r.add_argument("--confirm-matches", type=int, default=20, help="per pairing in a full run (20 = 360 matches)")
         r.add_argument("--perturb", default="eval", help="off, eval, train or a list (see MatchVariation)")
@@ -57,6 +62,8 @@ def main(argv=None):
             r.add_argument("--out", default=os.path.join(ROOT, "docs", "selfplay", "tuning"))
             r.add_argument("--report", default=None, help="extra markdown for the model, e.g. the last selfplay data report")
             r.add_argument("--b0-logs", default=None, help="log folder of the B0 baseline run, for the T3 stop rule in the report")
+            r.add_argument("--base", default=None, help="tuning in force under every match but never accepted, e.g. "
+                                                         "docs/selfplay/tuning/t3-base.tuning (brain on)")
     lg = sub.add_parser("league", help="ML phase 3: overnight league search over one rival's numbers (fun, not strength)")
     lg.add_argument("--rival", choices=league.RIVALS, required=True)
     lg.add_argument("--hours", type=float, default=8.0, help="stop starting generations after this long")
@@ -113,7 +120,7 @@ def main(argv=None):
     if a.cmd == "balance":
         run_balance(a)
         return
-    cfg = loop.RoundConfig(round=a.round, phase=a.phase, proposals=a.proposals, screen_matches=a.screen_matches, confirm=a.confirm,
+    cfg = loop.RoundConfig(round=a.round, phase=a.phase, proposals=a.proposals, screen_matches=a.screen_matches or default_screen_matches(a.phase), confirm=a.confirm,
                            confirm_matches=a.confirm_matches, perturb=a.perturb, out_dir=getattr(a, "out", ""), budget=getattr(a, "budget", 0.0))
     if getattr(a, "b0_logs", None):
         b0 = results.read_dir(a.b0_logs)
@@ -124,6 +131,9 @@ def main(argv=None):
     print(f"round plan: up to {est['matches']} matches, about {est['hours']} h of Mac time at {a.par} at once")
     if a.cmd == "estimate":
         return
+    if a.base and not os.path.exists(a.base):
+        sys.exit(f"no base tuning at {a.base}")
+    base = open(a.base).read() if a.base else ""
     player = player_path(a.app)
     cat_path = os.path.join(a.out, "catalog.txt")
     os.makedirs(a.out, exist_ok=True)
@@ -132,7 +142,8 @@ def main(argv=None):
     accepted = open(acc_path).read() if os.path.exists(acc_path) else ""
     extra = open(a.report).read() if a.report else ""
     runner = loop.GameRunner(player, os.path.join(ROOT, "Logs", "tune", f"round-{a.round}"), parallel=a.par)
-    out = loop.run_round(cfg, llm.make(a.provider, a.model), runner, catalog_text, accepted, loop.history_from(a.out), extra_report=extra)
+    out = loop.run_round(cfg, llm.make(a.provider, a.model), runner, catalog_text, accepted, loop.history_from(a.out), extra_report=extra,
+                         base_text=base)
     print(f"done: {len(out['accepted'])} accepted, model cost ${out['llm_cost']:.2f}; report {os.path.join(a.out, f'round-{a.round}.md')}")
 
 

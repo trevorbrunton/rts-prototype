@@ -7,6 +7,11 @@ MAX_CHANGES = 3          # changes per proposal: small, so a result can be read
 BALANCE_RANGE = 0.35     # balance and AI tweaks move a number at most this far (relative; 0.15 -> 0.10 is 33%)
 DIFFS = ("easy", "normal", "hard")
 
+# Profile fields the AI never reads while a brain switch is on (AIController.Army.cs / Brain.cs): with the strategy
+# layer the stance decides the launch, so the classic move-out ratio and push window go unused; with the fight
+# predictor its odds decide retreats, so the retreat ratio goes unused. T3 (3 Dec) spent most of its screens on these.
+BRAIN_BYPASSES = {"strategyLayer": ("moveOutRatio", "pushWindow"), "fightPredictor": ("retreatRatio",)}
+
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -53,8 +58,13 @@ PHASES = {
            "beatable, Hard must stay strongest. A tweak that wins is also played by both sides over all difficulties, "
            "and is refused if armies idle more, Normal scouts less, or close games or comebacks drop. Stop the dumb "
            "moves the report shows: idle armies, failed scouting, bad retreats. When the strategy layer "
-           "(strategyLayer) and fight predictor (fightPredictor) are on, their numbers (predictCommit, predictRetreat, "
-           "stance weights and switch margins) are the main things to tune."),
+           "(strategyLayer) is on it decides when to attack, expand, tech and raid; tune it through its stance tilts "
+           "(stanceBuildUp, stanceAttack, stanceExpand, stanceTech, stanceRaid: multipliers on how much it likes each "
+           "stance, 1 = as now), stanceSwitchMargin and stanceCommitSeconds, and the inputs it reads (idleMoveOut, "
+           "moveOutSupply, moveOutMinSupply, attackPowerRatio, expandOreBank, harassInterval). When the fight predictor "
+           "(fightPredictor) is on, predictCommit and predictRetreat decide fights. Micro (focusFire, pullBackHurt, "
+           "abilities) and scouting (scoutTime, rescoutInterval, intelFreshness) still apply. Keys the brain never "
+           "reads are left out of the catalogue."),
     "exploit": ("Exploiter round. You play against the game: find rush, cheese and degenerate builds that beat the "
                 "Normal AI. Each proposal is a build for one computer player, written as 'slot0.<field>' overrides of "
                 "the Normal profile (any field from the ai.normal catalogue, any non-negative value), played against "
@@ -104,14 +114,29 @@ def apply_accepted(catalog_text, accepted_text):
     return "\n".join(f"{k}={fmt(cat[k]) if cat.types[k] != 'float' else repr(round(cat[k], 6))}  # {cat.types[k]}" for k in cat) + "\n"
 
 
+def brain_bypassed(cat):
+    """{key: switch} for the AI keys a round must not offer while that difficulty's brain switch is on: the fields the
+    switch bypasses, and the switch itself (a round tuning the brain keeps it on)."""
+    out = {}
+    for d in DIFFS:
+        for switch, fields in BRAIN_BYPASSES.items():
+            if cat.get(f"ai.{d}.{switch}") == 1:
+                out[f"ai.{d}.{switch}"] = switch
+                for f in fields:
+                    if f"ai.{d}.{f}" in cat:
+                        out[f"ai.{d}.{f}"] = switch
+    return out
+
+
 def phase_keys(catalog_text, phase):
-    """The catalogue lines the model sees in this phase."""
+    """The catalogue lines the model sees in this phase (catalog_text: the numbers in force)."""
     lines = [l for l in catalog_text.splitlines() if "=" in l]
     if phase == "balance":
         # objective.* lines are skirmish rules (the Seam Surge), not faction numbers: never offered to a balance round
         return [l for l in lines if not l.startswith(("ai.", "objective."))]
     if phase == "ai":
-        return [l for l in lines if l.startswith("ai.")]
+        dead = brain_bypassed(parse_catalog(catalog_text))
+        return [l for l in lines if l.startswith("ai.") and l.split("=", 1)[0].strip() not in dead]
     return [l.replace("ai.normal.", "slot0.", 1) for l in lines if l.startswith("ai.normal.")]
 
 
@@ -164,6 +189,8 @@ def _check_change(key, value, cat, phase):
             return f"{key}: wrong phase (objective.* are skirmish rules, not balance numbers)"
         if key not in cat:
             return f"{key}: unknown key"
+        if is_ai and key in (dead := brain_bypassed(cat)):
+            return f"{key}: not read while {dead[key]} is on"
         t, cur = cat.types.get(key), cat[key]
         if t == "bool" or (t == "int" and cur in (0, 1) and value in (0, 1)):
             if value not in (0, 1):

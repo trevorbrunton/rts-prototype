@@ -24,6 +24,7 @@ class RoundConfig:
     perturb: str = "eval"
     budget: float = 6.0
     b0: dict = None             # behaviour of the B0 baseline (metrics.behaviour), for the T3 stop rule
+    base: str = ""              # tuning in force under every match but never accepted (e.g. t3-base.tuning: brain on)
 
 
 # ---------- Playing matches ----------
@@ -130,11 +131,16 @@ def judge_head_to_head(base, new):
 
 # ---------- A round ----------
 
-def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=None, budget=None, extra_report="", log=print):
+def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=None, budget=None, extra_report="", log=print,
+              base_text=""):
+    """base_text: tuning in force under every match, before accepted_text, that accepted.tuning never takes in."""
     from .llm import Budget
     budget = budget or Budget(cfg.budget)
     started = time.time()
     phase = cfg.phase
+    cfg.base = base_text.strip()
+    saved_accepted = accepted_text            # what accepted.tuning keeps; the base stays out of it
+    accepted_text = "\n".join(t for t in (cfg.base, accepted_text.strip()) if t)   # everything in force
     catalog_text = proposals.apply_accepted(catalog_text, accepted_text)   # the numbers really in force
     cat = proposals.parse_catalog(catalog_text)
     base_tuning = accepted_text.strip() or None
@@ -163,7 +169,7 @@ def run_round(cfg, provider, runner, catalog_text, accepted_text="", history=Non
 
     def finish():
         os.makedirs(cfg.out_dir, exist_ok=True)
-        new_accepted = accepted_text.strip()
+        new_accepted = saved_accepted.strip()
         if accepted:
             block = f"# round {cfg.round} ({phase})\n" + "\n".join(proposals.to_tuning(p) for p in accepted)
             new_accepted = (new_accepted + "\n\n" + block).strip()
@@ -432,6 +438,9 @@ def render_round(r):
          f"Provider {r['provider']}, model cost ${r['llm_cost']:.2f} in {r['llm_calls']} call(s), {r['minutes']} minutes. "
          f"Perturbations: {cfg['perturb']}. Screens: about {cfg['screen_matches']} matches each; confirms: "
          f"{'full runs of ' + str(cfg['confirm_matches']) + ' a pairing' if cfg['phase'] == 'balance' else 'three times the screen, on fresh seeds'}.", ""]
+    if cfg.get("base"):
+        lines = [l.split("#", 1)[0].strip() for l in cfg["base"].splitlines()]
+        w += ["Base in force under every match, never accepted: " + "; ".join(l for l in lines if l) + ".", ""]
     if r.get("error"):
         w += [f"**The round stopped early: {r['error']}.** The baseline below is still valid.", ""]
     w += ["## Baseline (accepted changes so far in force)", "", render_summary(s), "",
