@@ -160,5 +160,39 @@ namespace RTS.Tests
             Assert.IsTrue(k.Choose(def, 102f), "defending skips the margin and the commitment");
             Assert.AreEqual(Stance.Defend, k.Current);
         }
+
+        [Test]
+        public void AProfileWithNoStanceTiltKeepsThePresetAsIs()
+        {
+            var normal = AIProfile.For(Difficulty.Normal);
+            Assert.AreSame(StrategyPreset.Classic, StrategyPreset.Classic.Tilted(normal), "default tilts are 1: nothing changes");
+            Assert.AreSame(StrategyPreset.For("dane"), StrategyPreset.For("dane").Tilted(normal));
+        }
+
+        [Test]
+        public void AStanceTiltMultipliesThePresetsWeight()
+        {
+            var p = AIProfile.For(Difficulty.Normal);
+            p.stanceAttack = 1.3f; p.stanceTech = 0.7f;
+            var dane = StrategyPreset.For("dane");
+            var t = dane.Tilted(p);
+            Assert.AreNotSame(dane, t);
+            Assert.AreEqual(dane.attack * 1.3f, t.attack, 1e-5f);
+            Assert.AreEqual(dane.tech * 0.7f, t.tech, 1e-5f);
+            Assert.AreEqual(dane.buildUp, t.buildUp, 1e-5f);
+            Assert.AreEqual(dane.defend, t.defend, 1e-5f, "defending is never tilted");
+            Assert.AreEqual(0.8f, dane.attack, 1e-5f, "the shared preset is unchanged");
+            var s = Calm(); s.edge = 1.1f; s.armyFill = 0.8f;
+            Assert.AreEqual(Scores(s, dane)[(int)Stance.Attack] * 1.3f, Scores(s, t)[(int)Stance.Attack], 1e-4f);
+        }
+
+        [Test]
+        public void StanceTiltsAreInTheTuningCatalogue()
+        {
+            var cat = TuningOverrides.Catalog();
+            foreach (var f in new[] { "stanceBuildUp", "stanceAttack", "stanceExpand", "stanceTech", "stanceRaid" })
+                CollectionAssert.Contains(cat, "ai.normal." + f + "=1.0  # float");
+            Assert.IsFalse(cat.Exists(l => l.StartsWith("ai.normal.stanceDefend")), "defending must win when attacked: not tunable");
+        }
     }
 }

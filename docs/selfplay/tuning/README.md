@@ -20,6 +20,9 @@ Self-play tells us what is out of balance. This loop asks a model for tweaks, te
 
 - **Rounds 1-2, balance.** Unit, structure and faction numbers. Judged on the faction furthest from 50% in mirror-difficulty matches.
 - **Rounds 3-4, AI behaviour.** `ai.<difficulty>.*` profile numbers. Screened head to head: one tweaked AI against the unchanged one at the same difficulty.
+  - Screens are 80 matches by default in this phase (40 in the others): T3's 42-match screens were too coarse to show AI tweaks.
+  - To tune the AI brain, pass `--base docs/selfplay/tuning/t3-base.tuning` (strategy layer and fight predictor on). A base is in force under every match but is never written to `accepted.tuning`, so nothing in it is ported by mistake.
+  - While a difficulty's `strategyLayer` is on, its `moveOutRatio` and `pushWindow` are left out of the catalogue the model sees and refused if proposed (the stance decides the launch); while `fightPredictor` is on, `retreatRatio` is (the predicted odds decide retreats). The switches themselves are left out too. The stance tilts `stanceBuildUp`, `stanceAttack`, `stanceExpand`, `stanceTech` and `stanceRaid` (1 = as the preset has it) are the strategy layer's own numbers.
 - **Rounds 5-6, exploiter.** The model plays against the game: rush and cheese builds as `slot0.*` overrides of the Normal profile, against the unchanged Normal AI. Slot lines are applied after the sampled opening and personality, so a build plays as written. Builds that win more than half go into `exploits.json`; every later round replays them against the game as it then is, so the third stop criterion tracks fixes.
 
 ### Stop criteria

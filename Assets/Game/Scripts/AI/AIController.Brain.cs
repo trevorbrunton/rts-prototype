@@ -23,7 +23,7 @@ namespace RTS
         {
             if (preset == null)
             {
-                preset = StrategyPreset.For(stats.rival);
+                preset = StrategyPreset.For(stats.rival).Tilted(profile);   // tilts at 1 (default): the preset as is
                 stance.switchMargin = profile.stanceSwitchMargin;
                 stance.commitSeconds = profile.stanceCommitSeconds;
             }

@@ -66,6 +66,20 @@ namespace RTS
             }
         }
 
+        /// <summary>
+        /// This preset with the profile's stance tilts applied (each weight times its tilt). All tilts at 1 (the default)
+        /// return this same preset, so nothing changes. Defending is never tilted.
+        /// </summary>
+        public StrategyPreset Tilted(AIProfile p)
+        {
+            if (p.stanceBuildUp == 1f && p.stanceAttack == 1f && p.stanceExpand == 1f && p.stanceTech == 1f && p.stanceRaid == 1f) return this;
+            return new StrategyPreset
+            {
+                name = name + "*", buildUp = buildUp * p.stanceBuildUp, attack = attack * p.stanceAttack, expand = expand * p.stanceExpand,
+                tech = tech * p.stanceTech, raid = raid * p.stanceRaid, defend = defend,
+            };
+        }
+
         public static readonly StrategyPreset Classic = new StrategyPreset { name = "classic" };
         public static readonly StrategyPreset Unsung = new StrategyPreset { name = "unsung", attack = 1.3f, expand = 0.75f, tech = 0.6f, buildUp = 0.8f };
         public static readonly StrategyPreset Dane = new StrategyPreset { name = "dane", attack = 0.8f, expand = 1.05f, tech = 1.3f, buildUp = 1.15f };

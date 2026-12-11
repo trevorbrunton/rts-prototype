@@ -249,6 +249,39 @@ class ProposalsTest(unittest.TestCase):
         self.assertEqual(proposals.to_tuning(ok[0], slot=0, prefix="seat"), "seat0.attackPowerRatio = 1.1\nseat0.harass = 1")
         self.assertEqual(proposals.to_tuning(ok[0]), "ai.normal.attackPowerRatio = 1.1\nai.normal.harass = 1")
 
+    BRAIN = ("ai.normal.strategyLayer=1  # bool\nai.normal.fightPredictor=1  # bool\nai.normal.predictCommit=0.6  # float\n"
+             "ai.normal.pushWindow=20.0  # float\nai.normal.moveOutRatio=0.7  # float\nai.normal.retreatRatio=0.7  # float\n"
+             "ai.normal.stanceAttack=1.0  # float\nai.hard.strategyLayer=0  # bool\nai.hard.fightPredictor=0  # bool\n"
+             "ai.hard.pushWindow=25.0  # float\nai.hard.retreatRatio=0.8  # float\n")
+
+    def test_ai_phase_hides_and_refuses_knobs_the_brain_bypasses(self):
+        cat = proposals.parse_catalog(self.BRAIN)
+        self.assertEqual(proposals.brain_bypassed(cat), {
+            "ai.normal.pushWindow": "strategyLayer", "ai.normal.moveOutRatio": "strategyLayer",
+            "ai.normal.retreatRatio": "fightPredictor",
+            "ai.normal.strategyLayer": "strategyLayer", "ai.normal.fightPredictor": "fightPredictor"})
+        keys = [l.split("=")[0] for l in proposals.phase_keys(self.BRAIN, "ai")]
+        self.assertEqual(keys, ["ai.normal.predictCommit", "ai.normal.stanceAttack", "ai.hard.strategyLayer", "ai.hard.fightPredictor",
+                                "ai.hard.pushWindow", "ai.hard.retreatRatio"])
+        raw = {"proposals": [{"id": "push", "rationale": "", "changes": [{"key": "ai.normal.pushWindow", "value": 25}]},
+                             {"id": "ret", "rationale": "", "changes": [{"key": "ai.normal.retreatRatio", "value": 0.6}]},
+                             {"id": "off", "rationale": "", "changes": [{"key": "ai.normal.strategyLayer", "value": 0}]},
+                             {"id": "tilt", "rationale": "", "changes": [{"key": "ai.normal.stanceAttack", "value": 1.2}]},
+                             {"id": "hard", "rationale": "", "changes": [{"key": "ai.hard.pushWindow", "value": 30}]}]}
+        ok, rejected = proposals.validate(raw, cat, "ai")
+        self.assertEqual([p["id"] for p in ok], ["tilt", "hard"])
+        self.assertEqual(dict(rejected)["push"], "ai.normal.pushWindow: not read while strategyLayer is on")
+        self.assertEqual(dict(rejected)["ret"], "ai.normal.retreatRatio: not read while fightPredictor is on")
+        # the other phases are unchanged
+        self.assertEqual(proposals.brain_bypassed(self.cat), {})
+        self.assertEqual(len(proposals.phase_keys(self.BRAIN, "exploit")), 7)
+
+    def test_brain_bypass_follows_the_base_in_force(self):
+        text = proposals.apply_accepted(CATALOG + "ai.normal.strategyLayer=0  # bool\nai.normal.pushWindow=20.0  # float\n",
+                                        "ai.all.strategyLayer = 1")
+        self.assertIn("ai.normal.pushWindow", proposals.brain_bypassed(proposals.parse_catalog(text)))
+        self.assertFalse(any(l.startswith("ai.normal.pushWindow") for l in proposals.phase_keys(text, "ai")))
+
     def test_exploit_phase_allows_wild_values_but_only_on_the_exploit_slot(self):
         raw = {"proposals": [{"id": "rush", "rationale": "", "changes": [{"key": "slot0.attackPowerRatio", "value": 0.3}, {"key": "slot0.maxBarracks", "value": 6}]},
                              {"id": "bad", "rationale": "", "changes": [{"key": "drift.deckhand.hp", "value": 30}]}]}
@@ -488,6 +521,28 @@ class LoopTest(unittest.TestCase):
             ex = loop.load_exploits(d)
             self.assertLess(ex["r5-rush"]["rate"], 0.7)
             self.assertEqual(ex["r5-rush"]["round"], 6)
+
+    def test_a_base_is_in_force_for_every_match_but_never_written_as_accepted(self):
+        self.runs = 0
+        reply = {"proposals": [{"id": "sharper", "rationale": "", "changes": [{"key": "ai.normal.attackPowerRatio", "value": 1.1}]}]}
+        with tempfile.TemporaryDirectory() as d:
+            cfg = loop.RoundConfig(round=4, phase="ai", proposals=1, screen_matches=40, confirm=1, confirm_matches=20, out_dir=d)
+            res = loop.run_round(cfg, FakeProvider(reply), self.h2h_runner(0.8, "attackPowerRatio"), CATALOG,
+                                 accepted_text="drift.salvageShare = 0.12", base_text="ai.all.harass = 1", log=lambda *_: None)
+            self.assertEqual([p["id"] for p in res["accepted"]], ["sharper"])
+            acc = read(os.path.join(d, "accepted.tuning"))
+            self.assertIn("ai.normal.attackPowerRatio = 1.1", acc)
+            self.assertIn("drift.salvageShare = 0.12", acc)
+            self.assertNotIn("harass", acc)
+            self.assertEqual(res["config"]["base"], "ai.all.harass = 1")
+            self.assertIn("never accepted: ai.all.harass = 1.", read(os.path.join(d, "round-4.md")))
+        self.assertTrue(self.tunings and all("ai.all.harass = 1" in (t or "") for t in self.tunings), "the base plays in every match")
+
+    def test_ai_rounds_screen_on_80_matches_by_default(self):
+        from tools.tune import __main__ as cli
+        self.assertEqual(cli.default_screen_matches("ai"), 80)
+        self.assertEqual(cli.default_screen_matches("balance"), 40)
+        self.assertEqual(cli.default_screen_matches("exploit"), 40)
 
     def test_ai_round_accepts_a_better_ai_even_if_the_order_was_already_borderline(self):
         self.runs = 0
