@@ -64,6 +64,9 @@ namespace RTS
             s.minArmySupply = profile.moveOutMinSupply;
             s.armyFill = supply / (float)Mathf.Max(1, attackSupply);
             s.idle = homeIdle.Peek(now) / Mathf.Max(1f, profile.idleMoveOut);
+            // boredMoveOut (off by default): the classic idle move-out, so an evenly matched army doesn't sit forever
+            s.boredOut = profile.boredMoveOut && supply >= profile.moveOutMinSupply && s.idle >= 1f &&
+                         (enemyKnown <= 0f || tallyB.power * (1f - Mathf.Clamp(profile.homeGuardShare, 0f, 0.5f)) >= enemyKnown * profile.moveOutRatio);   // the guard stays home, as the classic launch counts it
 
             s.threat = threat;
             s.threatShare = threat ? threatPower / Mathf.Max(1f, DefenceNear(threatAt, profile.threatRadius)) : 0f;

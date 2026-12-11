@@ -103,6 +103,27 @@ namespace RTS.Tests
         }
 
         [Test]
+        public void ABoredArmyAtEvenOddsGoesOnlyWhenTheProfileSaysSo()
+        {
+            // even odds: the attack's odds term is low, so build up wins and the army sits (the Normal idle rise, 12 Dec)
+            var s = Calm(); s.winChance = 0.5f; s.armyFill = 1f; s.idle = 1.2f; s.edge = 0.8f;
+            var sc = Scores(s, StrategyPreset.Classic);
+            Assert.Greater(sc[(int)Stance.BuildUp], sc[(int)Stance.Attack], "boredom alone doesn't move an even army");
+            s.boredOut = true;
+            var why = new string[StrategyLayer.Count];
+            sc = Scores(s, StrategyPreset.Classic, why);
+            Assert.Greater(sc[(int)Stance.Attack], sc[(int)Stance.BuildUp], "boredMoveOut: idled too long, go");
+            StringAssert.Contains("idled", why[(int)Stance.Attack]);
+        }
+
+        [Test]
+        public void BoredMoveOutIsOffByDefault()
+        {
+            foreach (var d in new[] { Difficulty.Easy, Difficulty.Normal, Difficulty.Hard })
+                Assert.IsFalse(AIProfile.For(d).boredMoveOut, d.ToString());
+        }
+
+        [Test]
         public void PresetsTiltTheSameSituation()
         {
             var s = Calm(); s.edge = 1.1f; s.armyFill = 0.8f; s.saturation = 0.9f;
