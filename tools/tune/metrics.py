@@ -74,7 +74,7 @@ def balance_loss(rates):
 
 BEHAVIOUR_TOLERANCE = 0.03   # the smallest drop a behaviour share may take before a tweak is refused
 BEHAVIOUR_Z = 2.0            # ...or this many standard errors of the difference between two runs, if larger
-T3_MAX_IDLE = 0.15           # idle armies under 15% of sides
+T3_MAX_IDLE = 0.15           # idle armies under 15% of Normal and Hard sides (Easy's long first-attack wait is by design)
 T3_MIN_SCOUT = 0.90          # Normal finds the enemy main in 90% of games (counted per Normal side)
 
 
@@ -87,6 +87,8 @@ def behaviour(matches):
     num = selfplay_report.num
     sides = [(m, m.sides.get(x)) for m in matches for x in ("p0", "p1") if m.sides.get(x)]
     idle = [1.0 if num(s.get("idleArmy")) > 0.5 * m.time else 0.0 for m, s in sides]
+    # the T3 target leaves Easy out: Easy waits 360 s for its first attack and 150 s between attacks on purpose (12 Dec)
+    idle_nh = [x for x, (_, s) in zip(idle, sides) if s.get("difficulty") in ("normal", "hard")]
     scout = [0.0 if s.get("scouted", "no") in ("no", None) else 1.0 for _, s in sides if s.get("difficulty") == "normal"]
     fun = [m.fun for m in matches if getattr(m, "fun", None)]
     close = [1.0 if f.get("close") == "1" else 0.0 for f in fun]
@@ -94,8 +96,8 @@ def behaviour(matches):
 
     def share(xs):
         return sum(xs) / len(xs) if xs else None
-    return {"idle": share(idle), "scout_normal": share(scout), "close": share(close), "comeback": share(comeback),
-            "n": {"idle": len(idle), "scout_normal": len(scout), "close": len(close), "comeback": len(comeback)}}
+    return {"idle": share(idle), "idle_nh": share(idle_nh), "scout_normal": share(scout), "close": share(close), "comeback": share(comeback),
+            "n": {"idle": len(idle), "idle_nh": len(idle_nh), "scout_normal": len(scout), "close": len(close), "comeback": len(comeback)}}
 
 
 def behaviour_kept(new, base, tolerance=BEHAVIOUR_TOLERANCE, z=BEHAVIOUR_Z):
@@ -116,11 +118,12 @@ def behaviour_kept(new, base, tolerance=BEHAVIOUR_TOLERANCE, z=BEHAVIOUR_Z):
 
 
 def t3_check(b, b0):
-    """The plan's T3 stop rule: idle armies under 15% of sides, Normal finds the enemy main in 90% of games,
+    """The plan's T3 stop rule: idle armies under 15% of Normal and Hard sides (all sides for a summary without them), Normal finds the enemy main in 90% of games,
     close games and comebacks up on the B0 baseline. None where a value is unknown."""
     def known(*vals):
         return all(v is not None for v in vals)
-    c = {"idle": b["idle"] < T3_MAX_IDLE if known(b.get("idle")) else None,
+    idle = b["idle_nh"] if "idle_nh" in b else b.get("idle")   # an older summary has no idle_nh: all sides; no Normal or Hard sides: unknown
+    c = {"idle": idle < T3_MAX_IDLE if known(idle) else None,
          "scout": b["scout_normal"] >= T3_MIN_SCOUT if known(b.get("scout_normal")) else None,
          "close": b["close"] > b0["close"] if known(b.get("close"), b0.get("close")) else None,
          "comeback": b["comeback"] > b0["comeback"] if known(b.get("comeback"), b0.get("comeback")) else None}

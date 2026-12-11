@@ -411,6 +411,7 @@ def render_behaviour(b):
         return []
     return ["", "| AI behaviour | Share |", "|---|---|",
             f"| Idle armies (sides idle over half the match) | {pct(b.get('idle'))} |",
+            f"| Idle armies, Normal and Hard sides (T3 target) | {pct(b.get('idle_nh'))} |",
             f"| Normal found the enemy main | {pct(b.get('scout_normal'))} |",
             f"| Close games | {pct(b.get('close'))} |",
             f"| Comebacks | {pct(b.get('comeback'))} |"]
@@ -451,8 +452,8 @@ def render_round(r):
     if cfg.get("b0") and s.behaviour:
         t3 = metrics.t3_check(s.behaviour, cfg["b0"])
         w += ["T3 stop rule, this round's baseline against B0 "
-              f"(idle {pct(cfg['b0'].get('idle'))}, scouting {pct(cfg['b0'].get('scout_normal'))}, close {pct(cfg['b0'].get('close'))}, comebacks {pct(cfg['b0'].get('comeback'))}):", "",
-              f"- Idle armies under 15% of sides: **{mark[t3['idle']]}**",
+              f"(idle {pct(cfg['b0'].get('idle'))}, Normal and Hard {pct(cfg['b0'].get('idle_nh'))}, scouting {pct(cfg['b0'].get('scout_normal'))}, close {pct(cfg['b0'].get('close'))}, comebacks {pct(cfg['b0'].get('comeback'))}):", "",
+              f"- Idle armies under 15% of Normal and Hard sides: **{mark[t3['idle']]}**",
               f"- Normal finds the enemy main in 90% of games (per Normal side): **{mark[t3['scout']]}**",
               f"- Close games up on B0: **{mark[t3['close']]}**",
               f"- Comebacks up on B0: **{mark[t3['comeback']]}**", ""]
