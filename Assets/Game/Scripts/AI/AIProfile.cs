@@ -121,6 +121,7 @@ namespace RTS
         // H2 stance tilts: multiply the preset's weight for that stance (1: as the preset has it). No defend tilt:
         // defending must win when attacked at home. Here so a tuning round can move them (StrategyPreset.Tilted).
         public float stanceBuildUp = 1f, stanceAttack = 1f, stanceExpand = 1f, stanceTech = 1f, stanceRaid = 1f;
+        public bool boredMoveOut;                  // H2: an army idle past idleMoveOut with moveOutRatio of the enemy's power attacks whatever the odds (as the classic AI moves out)
         public bool fightPredictor;                // H5: Lanchester odds decide launch, retreat and holding, instead of power ratios
         public float predictCommit = 0.6f;         // H5: launch, and keep pushing, at this chance of winning or better
         public float predictRetreat = 0.25f;       // H5: pull back below this chance (lower for the Drift's salvage)

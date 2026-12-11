@@ -293,6 +293,13 @@ class ProposalsTest(unittest.TestCase):
         self.assertEqual(proposals.brain_bypassed(self.cat), {})
         self.assertEqual(len(proposals.phase_keys(self.BRAIN, "exploit")), 7)
 
+    def test_bored_move_out_brings_the_move_out_ratio_back(self):
+        cat = proposals.parse_catalog(self.BRAIN + "ai.normal.boredMoveOut=1  # bool\n")
+        dead = proposals.brain_bypassed(cat)
+        self.assertNotIn("ai.normal.moveOutRatio", dead, "boredMoveOut reads moveOutRatio")
+        self.assertIn("ai.normal.pushWindow", dead)
+        self.assertNotIn("ai.normal.boredMoveOut", dead)
+
     def test_brain_bypass_follows_the_base_in_force(self):
         text = proposals.apply_accepted(CATALOG + "ai.normal.strategyLayer=0  # bool\nai.normal.pushWindow=20.0  # float\n",
                                         "ai.all.strategyLayer = 1")

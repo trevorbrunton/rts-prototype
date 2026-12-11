@@ -62,7 +62,9 @@ PHASES = {
            "(stanceBuildUp, stanceAttack, stanceExpand, stanceTech, stanceRaid: multipliers on how much it likes each "
            "stance, 1 = as now), stanceSwitchMargin and stanceCommitSeconds, and the inputs it reads (idleMoveOut, "
            "moveOutSupply, moveOutMinSupply, attackPowerRatio, expandOreBank, harassInterval). When the fight predictor "
-           "(fightPredictor) is on, predictCommit and predictRetreat decide fights. Micro (focusFire, pullBackHurt, "
+           "(fightPredictor) is on, predictCommit and predictRetreat decide fights. boredMoveOut (off by default) brings back the classic idle "
+           "move-out under the strategy layer: an army idle past idleMoveOut with moveOutRatio of the enemy's power "
+           "attacks whatever the odds; it targets the idle armies the brain leaves at even odds. Micro (focusFire, pullBackHurt, "
            "abilities) and scouting (scoutTime, rescoutInterval, intelFreshness) still apply. Keys the brain never "
            "reads are left out of the catalogue."),
     "exploit": ("Exploiter round. You play against the game: find rush, cheese and degenerate builds that beat the "
@@ -123,6 +125,8 @@ def brain_bypassed(cat):
             if cat.get(f"ai.{d}.{switch}") == 1:
                 out[f"ai.{d}.{switch}"] = switch
                 for f in fields:
+                    if f == "moveOutRatio" and cat.get(f"ai.{d}.boredMoveOut") == 1:
+                        continue   # the bored move-out reads it again
                     if f"ai.{d}.{f}" in cat:
                         out[f"ai.{d}.{f}"] = switch
     return out
