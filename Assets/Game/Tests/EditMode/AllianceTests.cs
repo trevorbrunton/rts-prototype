@@ -113,6 +113,33 @@ namespace RTS.Tests
             Assert.IsTrue(w.fog.IsExplored(cell));
         }
 
+        [TestCase(ResourceType.Ore)]
+        [TestCase(ResourceType.Flux)]
+        public void ResourceArtIsHiddenUntilAnAllyExploresItsCell(ResourceType type)
+        {
+            var w = NewWorld(2);
+            w.local = w.players[0];
+            var ally = w.players[1];
+            var cell = new Vector2Int(40, 40);
+            var node = ResourceNode.Create(type, cell, 500);
+            w.fog = new FogOfWar(w);
+            w.RefreshVisionNow();
+            Assert.IsFalse(node.VisibleToLocal);
+            var renderers = node.GetComponentsInChildren<Renderer>();
+            Assert.IsNotEmpty(renderers);
+            foreach (var renderer in renderers) Assert.IsFalse(renderer.enabled);
+
+            ally.team = w.local.team;
+            w.SpawnUnit(Picket, ally, MapGrid.CellCenter(cell));
+            w.RefreshVisionNow();
+            ally.team++;
+            w.RefreshVisionNow();
+            Assert.IsFalse(w.fog.IsVisible(cell));
+            Assert.IsTrue(node.seenByLocal);
+            Assert.IsTrue(node.VisibleToLocal);
+            foreach (var renderer in renderers) Assert.IsTrue(renderer.enabled);
+        }
+
         [Test]
         public void AnAllysShotDoesntProvokeAReply()
         {

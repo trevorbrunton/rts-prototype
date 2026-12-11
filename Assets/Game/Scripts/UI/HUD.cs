@@ -171,7 +171,7 @@ namespace RTS
 
         bool compact, touchLayout;
         float QuickHeight => touchLayout ? UIKit.MinTouch : 54f;
-        string Gap => compact ? "   " : "      ";
+        const string Gap = "   ";
         float ObjectiveW => compact ? 330f : 460f;
 
         // ---------- Frame ----------
@@ -303,12 +303,14 @@ namespace RTS
             gauntletBtn.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(2 * (third3 + 10), y));
             BestFit(how.label, 16); BestFit(drillsBtn.label, 16); BestFit(gauntletBtn.label, 16);
             BuildMenuCampaignRow(col, y - 106f, half);
-            layout.columnHeight = -y + 106f + 96f;
+            layout.Finish(-y + 106f + 96f);
         }
 
         static void ChoiceSymbol(UIKit.Btn button, int symbol, Color color)
         {
-            var icon = UIKit.Image(button.bg.transform, "Insignia", color, false, FrontierUI.Symbol(symbol));
+            var sprite = FrontierUI.Symbol(symbol);
+            if (sprite == null) return;
+            var icon = UIKit.Image(button.bg.transform, "Insignia", color, false, sprite);
             icon.rectTransform.Place(new Vector2(0,1), new Vector2(52,52), new Vector2(12,-6));
             button.label.rectTransform.offsetMin = new Vector2(70, button.label.rectTransform.offsetMin.y);
             button.sub.rectTransform.offsetMin = new Vector2(18, button.sub.rectTransform.offsetMin.y);
@@ -434,6 +436,7 @@ namespace RTS
 
         void BuildGame()
         {
+            lastResources = null;
             var g = UIKit.Rect("Game", root).Stretch();
             game = g.gameObject;
 
@@ -828,7 +831,8 @@ namespace RTS
             for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)
                     minimapPixels[y * W + x] = w.grid.Kind(x, y) == 1 ? rock : ground;
-            foreach (var r in w.resources) Plot(r.cell.x, r.cell.y, W, H, r.type == ResourceType.Ore ? ore : flux, 0);
+            foreach (var r in w.resources)
+                if (r.VisibleToLocal) Plot(r.cell.x, r.cell.y, W, H, r.type == ResourceType.Ore ? ore : flux, 0);
             foreach (var b in w.buildings)
             {
                 if (!b.visibleToLocal) continue;
@@ -1006,7 +1010,6 @@ namespace RTS
 
         void ToggleFold()
         {
-            var w = World.I;
             if (folded) { FoldPref = false; peekSuppressedVersion = -1; return; }
             FoldPref = true;
             peekSuppressedVersion = InputController.SelectionVersion;
@@ -1059,14 +1062,16 @@ namespace RTS
 
         UIKit.Btn[] touchOnlyBtns;
 
-        void RefreshGame(GameManager gm)
-        {
-            var w = World.I;
-            var me = w.local;
-            var input = InputController.I;
+        (int ore, int flux, int supply, int limit, int army, int cap, int seconds)? lastResources;
 
+        void RefreshResources(World w, Player me)
+        {
+            var values = (ore: Mathf.FloorToInt(me.ore), flux: Mathf.FloorToInt(me.flux), me.supplyUsed, me.SupplyLimit,
+                me.armyCount, me.armyCap, seconds: Mathf.FloorToInt(w.elapsed));
+            if (lastResources.HasValue && lastResources.Value == values) return;
+            lastResources = values;
             bool blocked = me.supplyUsed >= me.SupplyLimit && me.SupplyLimit < Player.MaxSupply;
-            int mins = Mathf.FloorToInt(w.elapsed / 60f), secs = Mathf.FloorToInt(w.elapsed % 60f);
+            int mins = values.seconds / 60, secs = values.seconds % 60;
             if (!compact)
             {
                 int count = me.armyCap > 0 ? 5 : 4;
@@ -1084,8 +1089,8 @@ namespace RTS
                         meterCells[i].offsetMin = meterCells[i].offsetMax = Vector2.zero;
                     }
                 }
-                meters[0].text = Mathf.FloorToInt(me.ore).ToString();
-                meters[1].text = Mathf.FloorToInt(me.flux).ToString();
+                meters[0].text = values.ore.ToString();
+                meters[1].text = values.flux.ToString();
                 meters[2].text = me.supplyUsed + "/" + me.SupplyLimit;
                 meters[2].color = blocked ? new Color(1,.52f,.44f) : UIKit.Text;
                 if (me.armyCap > 0)
@@ -1095,11 +1100,19 @@ namespace RTS
                 }
                 meters[4].text = mins + ":" + secs.ToString("00");
             }
-            else resourcesText.text = "<color=#80d9ff>ORE</color> " + Mathf.FloorToInt(me.ore) + Gap + "<color=#a8ff80>FLUX</color> " + Mathf.FloorToInt(me.flux) +
+            else resourcesText.text = "<color=#80d9ff>ORE</color> " + values.ore + Gap + "<color=#a8ff80>FLUX</color> " + values.flux +
                                  Gap + (blocked ? "<color=#ff7a6b>" : "") + "SUPPLY " + me.supplyUsed + "/" + me.SupplyLimit + (blocked ? "</color>" : "") +
                                  (me.armyCap > 0 ? Gap + (me.ArmyCapped ? "<color=#ff7a6b>" : "") + "ARMY " + me.armyCount + "/" + me.armyCap + (me.ArmyCapped ? "</color>" : "") : "") +
                                  Gap + "<color=#9aa8b4>" + mins + ":" + secs.ToString("00") + "</color>";
+        }
 
+        void RefreshGame(GameManager gm)
+        {
+            var w = World.I;
+            var me = w.local;
+            var input = InputController.I;
+
+            RefreshResources(w, me);
             if (gm.mission == null) SetActive(missionHint.gameObject, false);
             objectiveText.text = gm.mission != null ? MissionObjectiveText(gm) : gm.drill != null ? DrillObjectiveText(gm, w) : gm.InGauntletFight ? GauntletObjectiveText(gm) : gm.scenario == ScenarioId.Holdout && gm.waves != null
                 ? (gm.mutation != null ? "<color=#ffd15e><b>" + gm.mutation.name + "</b></color>  " : "") + "<color=#e6eef5><b>Wave " + gm.waves.wave + " / " + gm.waves.totalWaves + "</b></color>\n" + (gm.waves.wave < gm.waves.totalWaves ? "Next wave in " + Mathf.CeilToInt(gm.waves.TimeToNext) + "s" : "Final wave") + ". Raiders left: " + gm.waves.Remaining

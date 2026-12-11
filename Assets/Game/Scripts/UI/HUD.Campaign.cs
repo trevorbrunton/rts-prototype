@@ -119,7 +119,7 @@ namespace RTS
             float third = (2 * half + 10 - 20) / 3f;
             var camp = UIKit.Button(col, "Campaign", "Campaign", ShowCampaign, 32);
             camp.Rt.Place(new Vector2(0, 1), new Vector2(third, 96), new Vector2(0, y));
-            camp.sub.text = CampaignDefs.CampaignTitle + ": chapters 1 to 3";
+            camp.sub.text = CampaignDefs.CampaignTitle;
             camp.sub.fontSize = 20;
             camp.label.rectTransform.Stretch(6, 6, 4, 26);
             continueBtn = UIKit.Button(col, "Continue", "Continue saved game", () =>

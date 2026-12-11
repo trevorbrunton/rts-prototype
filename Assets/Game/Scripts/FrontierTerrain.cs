@@ -12,7 +12,9 @@ namespace RTS
 
         static Material Surface(Color tint, bool cliff)
         {
-            var m = new Material(Resources.Load<Shader>("Frontier/Geology"));
+            var shader = Resources.Load<Shader>("Frontier/Geology");
+            if (shader == null) return Visuals.Lit(tint);
+            var m = new Material(shader);
             m.name = cliff ? "Banded basalt" : "Regolith";
             m.mainTexture = Art.Texture("Frontier/Regolith");
             m.color = tint;

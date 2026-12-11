@@ -81,6 +81,12 @@ namespace RTS
                 b.SetVisible(b.seenByLocal);
             }
 
+            foreach (var node in world.resources)
+            {
+                if (enabled && IsExplored(node.cell)) node.seenByLocal = true;
+                node.RefreshVisibility(!enabled || node.seenByLocal);
+            }
+
             bool changed = false;
             for (int i = 0; i < state.Length; i++)
             {
@@ -117,6 +123,11 @@ namespace RTS
 
         internal void Dispose()
         {
+            if (Shader.GetGlobalTexture("_MeridianVisibility") == tex)
+            {
+                Shader.SetGlobalTexture("_MeridianVisibility", null);
+                Shader.SetGlobalVector("_MeridianMapScale", Vector4.zero);
+            }
             RuntimeObjects.Destroy(material);
             RuntimeObjects.Destroy(tex);
         }
