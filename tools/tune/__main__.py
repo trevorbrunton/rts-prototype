@@ -120,7 +120,7 @@ def main(argv=None):
     if a.cmd == "balance":
         run_balance(a)
         return
-    cfg = loop.RoundConfig(round=a.round, phase=a.phase, proposals=a.proposals, screen_matches=a.screen_matches or default_screen_matches(a.phase), confirm=a.confirm,
+    cfg = loop.RoundConfig(round=a.round, phase=a.phase, proposals=a.proposals, screen_matches=a.screen_matches if a.screen_matches is not None else default_screen_matches(a.phase), confirm=a.confirm,
                            confirm_matches=a.confirm_matches, perturb=a.perturb, out_dir=getattr(a, "out", ""), budget=getattr(a, "budget", 0.0))
     if getattr(a, "b0_logs", None):
         b0 = results.read_dir(a.b0_logs)
