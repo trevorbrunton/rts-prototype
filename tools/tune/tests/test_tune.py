@@ -84,6 +84,21 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(loop.behaviour_worse(dict(noisy, scout_normal=0.70), base), "Normal scouts less")
         self.assertEqual(loop.render_behaviour({"idle": None, "scout_normal": None, "close": None, "comeback": None, "n": {}}), [])
 
+    def test_t3_idle_target_counts_normal_and_hard_sides_only(self):
+        ms = [self.behaving(1, d="easy", idle0=400, idle1=400),   # Easy's scripted wait (12 Dec): not judged
+              self.behaving(2, idle0=300),                          # one of two Normal sides idle
+              self.behaving(3, d="hard")]
+        b = metrics.behaviour(ms)
+        self.assertAlmostEqual(b["idle"], 3 / 6)
+        self.assertAlmostEqual(b["idle_nh"], 1 / 4)
+        self.assertEqual(b["n"]["idle_nh"], 4)
+        b0 = {"close": None, "comeback": None}
+        self.assertFalse(metrics.t3_check(b, b0)["idle"], "25% of Normal and Hard sides")
+        self.assertTrue(metrics.t3_check({**b, "idle_nh": 0.1}, b0)["idle"], "Easy idling doesn't count")
+        self.assertTrue(metrics.t3_check({"idle": 0.1}, b0)["idle"], "older summaries without idle_nh still judge")
+        rows = "\n".join(loop.render_behaviour(b))
+        self.assertIn("Normal and Hard sides", rows)
+
     def test_t3_unknown_is_not_failed(self):
         c = metrics.t3_check({"idle": 0.1, "scout_normal": 0.95, "close": None, "comeback": None}, {"close": None, "comeback": None})
         self.assertIsNone(c["close"]); self.assertIsNone(c["done"])
