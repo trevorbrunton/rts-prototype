@@ -60,10 +60,10 @@ namespace RTS
                 Application.targetFrameRate = 60;
                 QualitySettings.vSyncCount = 0;
             }
-            QualitySettings.shadows = low ? ShadowQuality.Disable : ShadowQuality.HardOnly;
-            QualitySettings.shadowDistance = low ? 0f : 60f;
-            QualitySettings.shadowCascades = 1;
-            QualitySettings.shadowResolution = low ? ShadowResolution.Low : ShadowResolution.Medium;
+            QualitySettings.shadows = low ? ShadowQuality.Disable : ShadowQuality.All;
+            QualitySettings.shadowDistance = low ? 0f : 85f;
+            QualitySettings.shadowCascades = low || Application.isMobilePlatform ? 1 : 2;
+            QualitySettings.shadowResolution = low ? ShadowResolution.Low : Application.isMobilePlatform ? ShadowResolution.Medium : ShadowResolution.High;
             QualitySettings.antiAliasing = low ? 0 : (Application.isMobilePlatform ? 2 : 4);
             // Mesh LOD (generated on import): a higher threshold switches to simpler meshes sooner
             QualitySettings.meshLodThreshold = low ? 2f : 1f;

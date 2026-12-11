@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RTS.Tests
 {
@@ -17,9 +16,6 @@ namespace RTS.Tests
         [SetUp]
         public void MakeGameManager()
         {
-            // building units and structures removes primitive colliders with Destroy, which Unity reports as an
-            // error outside play mode; it is harmless here (the objects are thrown away after each test)
-            LogAssert.ignoreFailingMessages = true;
             gmObject = new GameObject("test gm");
             gm = gmObject.AddComponent<GameManager>();   // Awake doesn't run in edit mode, so nothing else boots
             gm.scenario = ScenarioId.Skirmish;
@@ -30,12 +26,10 @@ namespace RTS.Tests
         {
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             Object.DestroyImmediate(gmObject);
-            LogAssert.ignoreFailingMessages = false;
         }
 
         static World NewWorld()
         {
-            LogAssert.ignoreFailingMessages = true;   // set inside the test body; the test runner resets it per test
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             var w = World.Create(40, 40);
             w.AddPlayer("A", Factions.Compact, Color.blue, true);
@@ -80,6 +74,26 @@ namespace RTS.Tests
             var s = MatchSnapshot.Capture(gm, w);
             Assert.IsTrue(SaveCodec.TryParse(SaveCodec.ToJson(s), out var back, out var error), error);
             return back;
+        }
+
+        [Test]
+        public void RestoredUnitsUseSavedResearchAndCanTransitAlliedGatesImmediately()
+        {
+            var w = NewWorld();
+            var ally = w.players[0];
+            var me = w.players[1];
+            me.team = ally.team;
+            me.upgradeLevel[(int)UpgradeType.Armor] = 1;
+            var anchor = w.SpawnBuilding(ally.faction.Building("gate_anchor"), ally, new Vector2Int(8, 8), true);
+            var u = w.SpawnUnit(me.faction.Unit("deckhand"), me, new Vector3(18, 0, 18));
+            u.Transit(anchor);
+            float armor = u.armor;
+            var save = RoundTrip(w);
+
+            var restored = NewWorld();
+            Assert.IsNull(MatchSnapshot.Restore(gm, restored, save));
+            Assert.AreEqual(armor, restored.units[0].armor);
+            Assert.AreSame(restored.buildings[0], restored.units[0].TransitAnchor);
         }
 
         [Test]
@@ -161,7 +175,6 @@ namespace RTS.Tests
 
         static World SeamkinWorld()
         {
-            LogAssert.ignoreFailingMessages = true;
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             var w = World.Create(40, 40);
             w.AddPlayer("A", Factions.Seamkin, Color.magenta, true);
@@ -292,7 +305,6 @@ namespace RTS.Tests
 
         static World DriftWorld()
         {
-            LogAssert.ignoreFailingMessages = true;
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             var w = World.Create(40, 40);
             w.AddPlayer("A", Factions.Drift, Color.yellow, true);

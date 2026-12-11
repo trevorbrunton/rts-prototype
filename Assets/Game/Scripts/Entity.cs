@@ -55,7 +55,7 @@ namespace RTS
     /// <summary>Anything with an owner and hit points: units and buildings.</summary>
     public abstract class Entity : MonoBehaviour
     {
-        public Player owner;
+        [System.NonSerialized] public Player owner;
         /// <summary>Unique number for this entity within the session (for AI memory keyed by entity).</summary>
         public readonly int uid = ++lastUid;
         static int lastUid;
@@ -80,7 +80,6 @@ namespace RTS
         /// <summary>What a wreck of this is worth to a salvaging faction (SalvageRules).</summary>
         public abstract float SalvageValue { get; }
         public Vector3 Pos => transform.position;
-        public bool IsOwnedBy(Player p) => owner == p;
         /// <summary>False while out of reach (a Seamkin unit phased into the Seam): nothing can target, see, hurt or stun it.</summary>
         public virtual bool Targetable => true;
 
@@ -134,7 +133,7 @@ namespace RTS
             Fx.Play(FxType.Explosion, Pos + Vector3.up * 0.6f, Color.white, Mathf.Clamp(radius * 1.6f, 0.8f, 4f));
             Audio.Play(this is Building ? Sfx.ExplodeBig : Sfx.Explode, Pos);
             World.I.Remove(this);
-            Destroy(gameObject);
+            RuntimeObjects.Destroy(gameObject);
         }
 
         public void SetSelected(bool on)

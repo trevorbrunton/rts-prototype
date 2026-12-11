@@ -1,3 +1,4 @@
+#if DEBUG
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -28,10 +29,10 @@ namespace RTS
         public static bool IsStale(string folderName, int myPid, System.Func<int, long?> processStart, long? recorded)
         {
             if (!folderName.StartsWith(Prefix, System.StringComparison.Ordinal)) return false;
-            if (!int.TryParse(folderName.Substring(Prefix.Length), out int pid) || pid == myPid) return false;
+            if (!int.TryParse(folderName.Substring(Prefix.Length), out int pid) || pid <= 0 || pid == myPid) return false;
             long? start = processStart(pid);
             if (start == null) return true;                                     // no such process
-            if (recorded == null || start.Value == StartUnknown) return false;  // can't tell: keep it
+            if (recorded == null || recorded <= 0 || recorded > System.DateTime.MaxValue.Ticks || start.Value == StartUnknown) return false;  // can't tell: keep it
             return System.Math.Abs(start.Value - recorded.Value) > SameStart;    // the PID was reused
         }
 
@@ -998,3 +999,4 @@ namespace RTS
         }
     }
 }
+#endif

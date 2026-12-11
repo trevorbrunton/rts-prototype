@@ -156,7 +156,8 @@ namespace RTS
             float usable = root.rect.width;
             if (usable <= 0f) return;
             bool want = usable < 1850f;   // the centred 860-wide top bar meets the objective panel below about 1804
-            if (want == compact && game != null) return;
+            if (want == compact && touchLayout == GameManager.I.touchMode && game != null) return;
+            touchLayout = GameManager.I.touchMode;
             compact = want;
             MinimapSize = compact ? 236f : 300f;
             CardW = compact ? 104f : 130f;
@@ -168,7 +169,8 @@ namespace RTS
             game.SetActive(wasActive);
         }
 
-        bool compact;
+        bool compact, touchLayout;
+        float QuickHeight => touchLayout ? UIKit.MinTouch : 54f;
         string Gap => compact ? "   " : "      ";
         float ObjectiveW => compact ? 330f : 460f;
 
@@ -231,27 +233,24 @@ namespace RTS
             backdrop.rectTransform.Stretch();
             backdrop.transform.SetAsFirstSibling();
             menu = backdrop.gameObject;
-            var glow = UIKit.Image(backdrop.transform, "Glow", new Color(UIKit.Accent.r, UIKit.Accent.g, UIKit.Accent.b, 0.06f), false, UIKit.Round);
-            glow.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(2400, 1400), new Vector2(0, 500));
-
             var safe = UIKit.Rect("Safe", backdrop.transform).Stretch();
             safe.gameObject.AddComponent<SafeAreaFit>();
-            var col = UIKit.Rect("Column", UIKit.Scroller(safe, 1180f));
-            col.Place(new Vector2(0.5f, 1f), new Vector2(1240, 1180), Vector2.zero);
+            var layout = safe.gameObject.AddComponent<MatchMenuLayout>();
+            var col = layout.Build(safe);
 
-            float y = 0f;
-            var title = UIKit.Label(col, "Title", "PROJECT RTS", 68, UIKit.Text, TextAnchor.UpperLeft, FontStyle.Bold).Disp();
-            title.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 84), new Vector2(0, y));
-            var line = UIKit.Image(col, "Rule", UIKit.Accent);
-            line.rectTransform.Place(new Vector2(0, 1), new Vector2(120, 4), new Vector2(0, y - 86));
-            var subtitle = UIKit.Label(col, "Subtitle", "Prototype. Working title; names are placeholders.", 24, UIKit.TextDim);
-            subtitle.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 34), new Vector2(0, y - 98));
-            y -= 150f;
-
+            var title = UIKit.Label(col, "Setup title", "Match setup", 58, UIKit.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
+            title.rectTransform.Place(new Vector2(0, 1), new Vector2(740, 86), Vector2.zero);
+            var start = UIKit.Button(col, "Start", "Deploy", gm.StartGame, 36);
+            start.Rt.Place(new Vector2(1, 1), new Vector2(252, 84), Vector2.zero);
+            start.bg.color = UIKit.Gold;
+            start.label.color = new Color(.09f, .11f, .12f);
+            float y = -108f;
             Header(col, "SCENARIO", ref y);
             float half = 615f;
             skirmishBtn = BigChoice(col, "Skirmish: Ridgeline", "1v1 against the computer. Build a base, raise an army, destroy every enemy structure.", new Vector2(0, y), half, 120, () => gm.scenario = ScenarioId.Skirmish);
             holdoutBtn = BigChoice(col, "Holdout: Last Light", "Defend a walled compound against 10 waves of raiders coming through three gates.", new Vector2(half + 10, y), half, 120, () => gm.scenario = ScenarioId.Holdout);
+            ChoiceSymbol(skirmishBtn, 3, UIKit.Gold);
+            ChoiceSymbol(holdoutBtn, 4, UIKit.Gold);
             y -= 140f;
 
             Header(col, "YOUR FACTION", ref y);
@@ -263,12 +262,11 @@ namespace RTS
                 var f = Factions.All[i];
                 factionBtns[i] = BigChoice(col, f.name, f.tagline + " " + f.traitText, new Vector2(i * (third + 10), y), third, 160, () => gm.PickFaction(k));
                 factionBtns[i].sub.fontSize = 18;
-                var swatch = UIKit.Image(factionBtns[i].bg.transform, "Swatch", f.color);
-                swatch.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(8, 130), new Vector2(10, 0));
+                ChoiceSymbol(factionBtns[i], i, f.color);
             }
             y -= 180f;
 
-            Header(col, "OPPONENT (SKIRMISH AND HOLDOUT) AND ARMY SIZE", ref y);
+            Header(col, "OPPONENT & ARMY SIZE", ref y);
             // the opponents share the row with the army size toggle (Full, or the phone cap)
             float armyW = 300f, opp = (1240f - armyW - 10f * nf) / nf;
             for (int i = 0; i < nf; i++)
@@ -296,23 +294,29 @@ namespace RTS
             AudioSliders(col, new Vector2(0, y), 1240f);
             y -= 84f;
 
-            var start = UIKit.Button(col, "Start", "START", gm.StartGame, 40);
-            float third3 = (2 * half + 10 - 30) / 4f;   // Start, How to play, Drills, Gauntlet
-            start.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(0, y));
-            start.SetOn(true);
+            float third3 = (2 * half + 10 - 20) / 3f;
             var how = UIKit.Button(col, "HowTo", "How to play", () => help.SetActive(!help.activeSelf), 28);
-            how.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(third3 + 10, y));
+            how.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(0, y));
             var drillsBtn = UIKit.Button(col, "Drills", "Medal drills", ShowDrills, 28);
-            drillsBtn.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(2 * (third3 + 10), y));
+            drillsBtn.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(third3 + 10, y));
             var gauntletBtn = UIKit.Button(col, "Gauntlet", "Gauntlet", ShowGauntlet, 28);
-            gauntletBtn.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(3 * (third3 + 10), y));
+            gauntletBtn.Rt.Place(new Vector2(0, 1), new Vector2(third3, 96), new Vector2(2 * (third3 + 10), y));
             BestFit(how.label, 16); BestFit(drillsBtn.label, 16); BestFit(gauntletBtn.label, 16);
             BuildMenuCampaignRow(col, y - 106f, half);
+            layout.columnHeight = -y + 106f + 96f;
+        }
+
+        static void ChoiceSymbol(UIKit.Btn button, int symbol, Color color)
+        {
+            var icon = UIKit.Image(button.bg.transform, "Insignia", color, false, FrontierUI.Symbol(symbol));
+            icon.rectTransform.Place(new Vector2(0,1), new Vector2(52,52), new Vector2(12,-6));
+            button.label.rectTransform.offsetMin = new Vector2(70, button.label.rectTransform.offsetMin.y);
+            button.sub.rectTransform.offsetMin = new Vector2(18, button.sub.rectTransform.offsetMin.y);
         }
 
         static void Header(Transform parent, string text, ref float y)
         {
-            var h = UIKit.Label(parent, "Header", text, 24, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold).Disp();
+            var h = UIKit.Label(parent, "Header", text, 22, UIKit.Gold, TextAnchor.LowerLeft, FontStyle.Bold);
             h.rectTransform.Place(new Vector2(0, 1), new Vector2(1240, 34), new Vector2(0, y));
             y -= 42f;
         }
@@ -416,6 +420,9 @@ namespace RTS
 
         // ---------- In-game HUD ----------
 
+        readonly RectTransform[] meterCells = new RectTransform[5];
+        readonly Text[] meters = new Text[5];
+        int meterCount;
         Text resourcesText, objectiveText, hintText, tooltipText;
         RectTransform objectivePanel, hintPanel, tooltipPanel, cardPanel;
         UIKit.Btn hintCancel, armyBtn, idleBtn, setBtn, boxBtn, clearBtn, baseBtn;
@@ -445,33 +452,53 @@ namespace RTS
             resourcesText.resizeTextForBestFit = true; resourcesText.resizeTextMinSize = 14; resourcesText.resizeTextMaxSize = 28;
             resourcesText.horizontalOverflow = HorizontalWrapMode.Wrap;
             if (compact) resourcesText.lineSpacing = 0.9f;
+            else
+            {
+                resourcesText.gameObject.SetActive(false);
+                var names = new[] { "ORE", "FLUX", "SUPPLY", "ARMY", "TIME" };
+                var colors = new[] { new Color(.54f,.84f,.95f), new Color(.72f,.87f,.56f), UIKit.TextDim, UIKit.Gold, UIKit.TextDim };
+                for (int i = 0; i < names.Length; i++)
+                {
+                    var cell = UIKit.Rect(names[i], top);
+                    meterCells[i] = cell;
+                    var head = UIKit.Label(cell, "Metric", names[i], 16, colors[i], TextAnchor.MiddleLeft, FontStyle.Bold);
+                    head.rectTransform.Stretch(16, 4, 2, 34);
+                    meters[i] = UIKit.Label(cell, "Value", "", 30, UIKit.Text, TextAnchor.MiddleLeft, FontStyle.Bold);
+                    meters[i].rectTransform.Stretch(16, 4, 20, 1);
+                    if (i > 0)
+                        UIKit.Image(cell, "Divider", UIKit.PanelEdge).rectTransform.Place(new Vector2(0,.5f), new Vector2(1,32), Vector2.zero);
+                }
+                meterCount = 0;
+            }
 
             var menuBtn = UIKit.Button(g, "Menu", "Menu", () => GameManager.I.Pause(), 28);
-            menuBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10));
+            menuBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, QuickHeight), new Vector2(-12, -10));
 
             // tactical pause and slow motion: the match stays on screen and takes orders
             holdBtn = UIKit.Button(g, "Hold Time", "Pause", () => GameManager.I.ToggleTacticalPause(), 26);
-            holdBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10 - UIKit.MinTouch - 6));
+            holdBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, QuickHeight), new Vector2(-12, -10 - QuickHeight - 6));
             speedBtn = UIKit.Button(g, "Speed", "Speed 1x", () => GameManager.I.ChangeSpeed(0), 24);
-            speedBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12, -10 - 2 * (UIKit.MinTouch + 6)));
+            speedBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, QuickHeight), new Vector2(-12, -10 - 2 * (QuickHeight + 6)));
             // the faction power: right under the speed controls
             powerBtn = UIKit.Button(g, "Power", "Power", () => InputController.I.BeginPowerTarget(), 20);
-            powerBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12 - 150 - 8, -10 - UIKit.MinTouch - 6));
+            powerBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, QuickHeight), new Vector2(-12 - 150 - 8, -10 - QuickHeight - 6));
             BestFit(powerBtn.label, 12);
             speedText = UIKit.Label(g, "Speed Status", "", 24, UIKit.Gold, TextAnchor.MiddleRight, FontStyle.Bold);
-            speedText.rectTransform.Place(new Vector2(1, 1), new Vector2(560, 34), new Vector2(-12, -10 - 3 * (UIKit.MinTouch + 6)));
+            speedText.rectTransform.Place(new Vector2(1, 1), new Vector2(560, 34), new Vector2(-12, -10 - 3 * (QuickHeight + 6)));
             var speedShadow = speedText.gameObject.AddComponent<Shadow>();
             speedShadow.effectColor = new Color(0, 0, 0, 0.8f); speedShadow.effectDistance = new Vector2(2, -2);
 
             // touch: fold the controls away to see more of the battlefield
             hideBtn = UIKit.Button(g, "Hide", "Hide HUD", ToggleFold, 24);
-            hideBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, UIKit.MinTouch), new Vector2(-12 - 150 - 8, -10));
+            hideBtn.Rt.Place(new Vector2(1, 1), new Vector2(150, QuickHeight), new Vector2(-12 - 150 - 8, -10));
 
             objectivePanel = UIKit.Panel(g, "Objective");
             objectivePanel.Place(new Vector2(0, 1), new Vector2(ObjectiveW, 92), new Vector2(12, -10));
             objectiveText = UIKit.Label(objectivePanel, "Text", "", 22, UIKit.TextDim);
             objectiveText.rectTransform.Stretch(18, 14, 10, 8);
             BestFit(objectiveText, 15);
+            var objectiveAccent = UIKit.Image(objectivePanel, "Objective accent", UIKit.Gold);
+            objectiveAccent.rectTransform.Place(new Vector2(0, .5f), new Vector2(4, 52), new Vector2(2, 0));
             BuildHorizon(g);
 
             for (int i = 0; i < messageLines.Length; i++)
@@ -498,44 +525,51 @@ namespace RTS
         {
             var input = (System.Func<InputController>)(() => InputController.I);
             float x = 12f, y = 12f + MinimapSize + 12f;
-            float colW = 5 * UIKit.MinTouch + 4 * 5f;
+            float groupW = touchLayout ? UIKit.MinTouch : 66f;
+            float colW = 5 * groupW + 4 * 5f;
             float half = (colW - 6f) / 2f;
             armyBtn = UIKit.Button(g, "Army", "Army", () => input().SelectArmy(), 26);
-            armyBtn.Rt.Place(Vector2.zero, new Vector2(half, UIKit.MinTouch), new Vector2(x, y));
+            armyBtn.Rt.Place(Vector2.zero, new Vector2(half, QuickHeight), new Vector2(x, y));
             armyBtn.key.text = "F2";
+            if (!touchLayout) armyBtn.label.rectTransform.Stretch(24, 4, 3, 3);
             idleBtn = UIKit.Button(g, "Idle", "Idle workers", () => input().SelectIdleWorker(), 24);
-            idleBtn.Rt.Place(Vector2.zero, new Vector2(half, UIKit.MinTouch), new Vector2(x + half + 6, y));
+            idleBtn.Rt.Place(Vector2.zero, new Vector2(half, QuickHeight), new Vector2(x + half + 6, y));
             idleBtn.key.text = "F1";
-            y += UIKit.MinTouch + 6f;
+            if (!touchLayout) idleBtn.label.rectTransform.Stretch(24, 4, 3, 3);
+            y += QuickHeight + 6f;
             for (int i = 0; i < 5; i++)
             {
                 int k = i;
                 var b = UIKit.Button(g, "Group " + (i + 1), (i + 1).ToString(), () => input().GroupButton(k), 28);
-                b.Rt.Place(Vector2.zero, new Vector2(UIKit.MinTouch, UIKit.MinTouch), new Vector2(x + i * (UIKit.MinTouch + 5f), y));
+                b.Rt.Place(Vector2.zero, new Vector2(groupW, QuickHeight), new Vector2(x + i * (groupW + 5f), y));
                 groupBtns[i] = b;
             }
-            y += UIKit.MinTouch + 6f;
+            y += QuickHeight + 6f;
             float t = (colW - 18f) / 4f;
             setBtn = UIKit.Button(g, "Set", "Set", () => input().setGroupArmed = !input().setGroupArmed, 24);
-            setBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x, y));
+            setBtn.Rt.Place(Vector2.zero, new Vector2(t, QuickHeight), new Vector2(x, y));
             boxBtn = UIKit.Button(g, "Box", "Box", () => input().boxArmed = !input().boxArmed, 24);
-            boxBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x + (t + 6), y));
+            boxBtn.Rt.Place(Vector2.zero, new Vector2(t, QuickHeight), new Vector2(x + (t + 6), y));
             clearBtn = UIKit.Button(g, "Clear", "Clear", () => input().ClearSelection(), 24);
-            clearBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x + 2 * (t + 6), y));
+            clearBtn.Rt.Place(Vector2.zero, new Vector2(t, QuickHeight), new Vector2(x + 2 * (t + 6), y));
             baseBtn = UIKit.Button(g, "Base", "Base", () => { var hq = World.I.MainBase(World.I.local); if (hq != null) CameraRig.I.JumpTo(hq.Center); }, 24);
-            baseBtn.Rt.Place(Vector2.zero, new Vector2(t, UIKit.MinTouch), new Vector2(x + 3 * (t + 6), y));
+            baseBtn.Rt.Place(Vector2.zero, new Vector2(t, QuickHeight), new Vector2(x + 3 * (t + 6), y));
+            touchOnlyBtns = new[] { setBtn, boxBtn, clearBtn, baseBtn };
+            lastSlimIdle = lastIdle = -1;
             // thumb-first: one button per combat unit type, selecting all of that type anywhere (twice: jump to them).
             // On the bottom edge, just above the selection panel: clear of the objective panel on any screen or notch.
             // right of the quick-button column (which is wider than the minimap), and on a compact screen three of them,
             // so they end before the tooltip and hint panels over the command card
             float tx = 12 + Mathf.Max(MinimapSize, colW) + 12, ty = 12 + 2 * CardH + CardGap + 20 + 6, tw = compact ? 112f : 150f;
+            typeStrip = UIKit.Rect("Unit types", g);
+            typeStrip.Place(Vector2.zero, new Vector2(typeBtns.Length * (tw + 6), QuickHeight), new Vector2(tx, ty));
             typeMax = compact ? 3 : typeBtns.Length;
             typeTimer = 0f;   // a rebuilt HUD shows its row at once
             for (int i = 0; i < typeBtns.Length; i++)
             {
                 int k = i;
-                var b = UIKit.Button(g, "Type " + i, "", () => { if (k < typeRow.Count) input().SelectAllOfType(typeRow[k].def); }, 20);
-                b.Rt.Place(Vector2.zero, new Vector2(tw, UIKit.MinTouch), new Vector2(tx + i * (tw + 6), ty));
+                var b = UIKit.Button(typeStrip, "Type " + i, "", () => { if (k < typeRow.Count) input().SelectAllOfType(typeRow[k].def); }, 20);
+                b.Rt.Place(Vector2.zero, new Vector2(tw, QuickHeight), new Vector2(i * (tw + 6), 0));
                 b.label.resizeTextForBestFit = true; b.label.resizeTextMinSize = 12; b.label.resizeTextMaxSize = 20;
                 b.bg.gameObject.SetActive(false);
                 typeBtns[i] = b;
@@ -543,6 +577,7 @@ namespace RTS
         }
 
         readonly UIKit.Btn[] typeBtns = new UIKit.Btn[4];
+        RectTransform typeStrip;
         int typeMax = 4;
         List<UnitTypeRow.Entry> typeRow = new List<UnitTypeRow.Entry>();
         readonly List<UnitDef> typeScratch = new List<UnitDef>();
@@ -632,13 +667,15 @@ namespace RTS
         void BuildSelectionPanel(Transform g)
         {
             float left = 12 + MinimapSize + 12, right = 12 + 4 * CardW + 3 * CardGap + 20 + 12;
+            dockExpanded = true;
             selPanel = UIKit.Panel(g, "Selection");
             selPanel.anchorMin = new Vector2(0, 0); selPanel.anchorMax = new Vector2(1, 0);
             selPanel.pivot = new Vector2(0, 0);
             selPanel.offsetMin = new Vector2(left, 12); selPanel.offsetMax = new Vector2(-right, 12 + 2 * CardH + CardGap + 20);
 
             emptyText = UIKit.Label(selPanel, "Empty", "", 22, UIKit.TextDim, TextAnchor.MiddleLeft);
-            emptyText.rectTransform.Stretch(24, 24, 16, 16);
+            emptyText.rectTransform.Stretch(18, 18, 4, 4);
+            BestFit(emptyText, 15);
 
             singleView = UIKit.Rect("Single", selPanel).Stretch(16, 16, 12, 12);
             var iconBack = UIKit.Image(singleView, "IconBack", new Color(1, 1, 1, 0.05f));
@@ -784,8 +821,8 @@ namespace RTS
                 minimap = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
                 minimapPixels = new Color32[W * H];
             }
-            var ground = new Color32(40, 50, 46, 255);
-            var rock = new Color32(104, 96, 88, 255);
+            var ground = new Color32(49, 59, 61, 255);
+            var rock = new Color32(149, 130, 101, 255);
             var ore = new Color32(90, 210, 255, 255);
             var flux = new Color32(150, 255, 90, 255);
             for (int y = 0; y < H; y++)
@@ -826,7 +863,7 @@ namespace RTS
 
         /// <summary>Green for your own, blue for an ally's (chapter 4), red for an enemy's: on the minimap and health bars.</summary>
         static Color32 SideColor(Player owner, Player local) =>
-            owner == local ? new Color32(77, 255, 115, 255)
+            owner == local ? new Color32(108, 236, 190, 255)
             : local != null && local.IsAlly(owner) ? new Color32(90, 190, 255, 255)
             : new Color32(255, 89, 77, 255);
 
@@ -899,7 +936,7 @@ namespace RTS
                 // only the rows that fit between the objective panel and the quick buttons on this screen (none on a short one)
                 const float row = 32f;
                 float screenH = ((RectTransform)horizonPanel.parent).rect.height;
-                float quickTop = 12 + MinimapSize + 12 + 3 * (UIKit.MinTouch + 6);
+                float quickTop = 12 + MinimapSize + 12 + 3 * (QuickHeight + 6);
                 int fit = Mathf.Clamp(Mathf.FloorToInt((screenH - 10 - 92 - 6 - 12 - quickTop - 12) / row), 0, Horizon.Shown);
                 horizonTray = Horizon.Pick(Horizon.Collect(gm, w), fit);
                 horizonPanel.sizeDelta = new Vector2(horizonPanel.sizeDelta.x, horizonTray.Count * row + 12);
@@ -965,7 +1002,7 @@ namespace RTS
         // pressing Hide during a peek closes them until the player changes the selection (units dying doesn't count)
         int peekSuppressedVersion = -1;
         int lastSlimIdle = -1, lastIdle = -1;
-        bool folded;
+        bool folded, dockExpanded;
 
         void ToggleFold()
         {
@@ -998,11 +1035,19 @@ namespace RTS
 
             bool full = !folded;
             SetActive(selPanel.gameObject, full);
-            SetActive(cardPanel.gameObject, full);
+            bool commands = selCount > 0 || input.mode != InputController.Mode.Normal;
+            SetActive(cardPanel.gameObject, full && commands);
+            if (full && commands != dockExpanded)
+            {
+                dockExpanded = commands;
+                float dockHeight = commands ? 2 * CardH + CardGap + 20 : QuickHeight;
+                float right = commands ? 24 + 4 * CardW + 3 * CardGap + 20 : 12;
+                selPanel.offsetMax = new Vector2(-right, 12 + dockHeight);
+                typeStrip.anchoredPosition = new Vector2(typeStrip.anchoredPosition.x, 18 + dockHeight);
+            }
             SetActive(armyBtn.bg.gameObject, full);
             SetActive(idleBtn.bg.gameObject, full);
             foreach (var b in groupBtns) SetActive(b.bg.gameObject, full);
-            touchOnlyBtns ??= new[] { setBtn, boxBtn, clearBtn, baseBtn };
             foreach (var b in touchOnlyBtns) SetActive(b.bg.gameObject, full && touch);
             if (!full) { SetActive(hintPanel.gameObject, false); SetActive(tooltipPanel.gameObject, false); }
             SetActive(slimBar.gameObject, folded);
@@ -1022,7 +1067,35 @@ namespace RTS
 
             bool blocked = me.supplyUsed >= me.SupplyLimit && me.SupplyLimit < Player.MaxSupply;
             int mins = Mathf.FloorToInt(w.elapsed / 60f), secs = Mathf.FloorToInt(w.elapsed % 60f);
-            resourcesText.text = "<color=#80d9ff>ORE</color> " + Mathf.FloorToInt(me.ore) + Gap + "<color=#a8ff80>FLUX</color> " + Mathf.FloorToInt(me.flux) +
+            if (!compact)
+            {
+                int count = me.armyCap > 0 ? 5 : 4;
+                if (meterCount != count)
+                {
+                    meterCount = count;
+                    int slot = 0;
+                    for (int i = 0; i < meterCells.Length; i++)
+                    {
+                        bool show = i != 3 || me.armyCap > 0;
+                        meterCells[i].gameObject.SetActive(show);
+                        if (!show) continue;
+                        meterCells[i].anchorMin = new Vector2((float)slot / count, 0);
+                        meterCells[i].anchorMax = new Vector2((float)++slot / count, 1);
+                        meterCells[i].offsetMin = meterCells[i].offsetMax = Vector2.zero;
+                    }
+                }
+                meters[0].text = Mathf.FloorToInt(me.ore).ToString();
+                meters[1].text = Mathf.FloorToInt(me.flux).ToString();
+                meters[2].text = me.supplyUsed + "/" + me.SupplyLimit;
+                meters[2].color = blocked ? new Color(1,.52f,.44f) : UIKit.Text;
+                if (me.armyCap > 0)
+                {
+                    meters[3].text = me.armyCount + "/" + me.armyCap;
+                    meters[3].color = me.ArmyCapped ? new Color(1,.52f,.44f) : UIKit.Text;
+                }
+                meters[4].text = mins + ":" + secs.ToString("00");
+            }
+            else resourcesText.text = "<color=#80d9ff>ORE</color> " + Mathf.FloorToInt(me.ore) + Gap + "<color=#a8ff80>FLUX</color> " + Mathf.FloorToInt(me.flux) +
                                  Gap + (blocked ? "<color=#ff7a6b>" : "") + "SUPPLY " + me.supplyUsed + "/" + me.SupplyLimit + (blocked ? "</color>" : "") +
                                  (me.armyCap > 0 ? Gap + (me.ArmyCapped ? "<color=#ff7a6b>" : "") + "ARMY " + me.armyCount + "/" + me.armyCap + (me.ArmyCapped ? "</color>" : "") : "") +
                                  Gap + "<color=#9aa8b4>" + mins + ":" + secs.ToString("00") + "</color>";
@@ -1092,7 +1165,8 @@ namespace RTS
                 b.button.interactable = true;
                 b.SetOn(d.active);
                 b.SetEnabled(d.enabled);
-                Sprite icon = d.unit != null ? Portraits.For(d.unit, me.color) : d.building != null ? Portraits.For(d.building, me.color) : null;
+                Sprite icon = d.unit != null ? Portraits.For(d.unit, me.color) : d.building != null ? Portraits.For(d.building, me.color) : FrontierUI.OrderSymbol(d.label);
+                b.icon.color = d.unit == null && d.building == null ? UIKit.Accent : Color.white;
                 b.icon.sprite = icon; b.icon.enabled = icon != null;
                 // with an icon the name goes small at the bottom and the cost replaces the sub line
                 b.SetText(d.label);
@@ -1346,7 +1420,7 @@ namespace RTS
             SetActive(bk.gameObject, true);
             RectTransformUtility.ScreenPointToLocalPointInRectangle(worldRoot, sp, null, out var local);
             bk.rectTransform.anchoredPosition = local;
-            bk.rectTransform.sizeDelta = new Vector2(width, 9);
+            bk.rectTransform.sizeDelta = new Vector2(width, 7);
             fl.fillAmount = Mathf.Clamp01(frac);
             fl.color = c;
         }
@@ -1407,7 +1481,7 @@ namespace RTS
             pauseGfxBtn.Rt.Place(new Vector2(0, 1), new Vector2(w * 0.5f - 5, 90), new Vector2(40 + w * 0.5f + 5, y)); y -= 100;
             var quit = UIKit.Button(p, "Quit", "Quit to menu", gm.QuitToMenu, 30);
             quit.Rt.Place(new Vector2(0, 1), new Vector2(w, 90), new Vector2(40, y)); y -= 120;
-            var audioHeader = UIKit.Label(p, "AudioHeader", "AUDIO", 24, UIKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold).Disp();
+            var audioHeader = UIKit.Label(p, "AudioHeader", "AUDIO", 22, UIKit.Gold, TextAnchor.LowerLeft, FontStyle.Bold);
             audioHeader.rectTransform.Place(new Vector2(0, 1), new Vector2(w, 34), new Vector2(40, y)); y -= 44;
             foreach (var (name, get, set) in new (string, System.Func<float>, UnityEngine.Events.UnityAction<float>)[]
                      { ("Master", () => Audio.Master, v => Audio.Master = v), ("Music", () => Audio.MusicVol, v => Audio.MusicVol = v), ("Effects", () => Audio.EffectsVol, v => Audio.EffectsVol = v) })

@@ -1,6 +1,5 @@
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RTS.Tests
 {
@@ -14,12 +13,10 @@ namespace RTS.Tests
         public void CleanUp()
         {
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
-            LogAssert.ignoreFailingMessages = false;
         }
 
         static World NewWorld(int players)
         {
-            LogAssert.ignoreFailingMessages = true;
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             var w = World.Create(48, 48);
             var factions = new[] { Factions.Compact, Factions.Drift, Factions.Seamkin };
@@ -96,6 +93,24 @@ namespace RTS.Tests
             Assert.IsTrue(w.VisionOf(a).IsVisible(new Vector3(40f, 0f, 40f)), "the ally's unit lights my map");
             Assert.IsTrue(w.CanSee(a, enemy), "an enemy next to my ally is in my sight");
             Assert.IsFalse(w.VisionOf(foe).IsVisible(new Vector3(6f, 0f, 6f)), "the third side shares nothing");
+        }
+
+        [Test]
+        public void FogRemembersGroundAfterAnAllianceEnds()
+        {
+            var w = NewWorld(2);
+            w.local = w.players[0];
+            var ally = w.players[1];
+            ally.team = w.local.team;
+            var cell = new Vector2Int(40, 40);
+            w.SpawnUnit(Picket, ally, MapGrid.CellCenter(cell));
+            w.fog = new FogOfWar(w);
+            w.RefreshVisionNow();
+            Assert.IsTrue(w.fog.IsVisible(cell));
+            ally.team++;
+            w.RefreshVisionNow();
+            Assert.IsFalse(w.fog.IsVisible(cell));
+            Assert.IsTrue(w.fog.IsExplored(cell));
         }
 
         [Test]

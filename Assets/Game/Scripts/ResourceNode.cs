@@ -14,6 +14,7 @@ namespace RTS
         Transform model;
         Vector3 modelBase = Vector3.one;
         float ventTimer;
+        static Material fluxPool;
 
         public int TripAmount => type == ResourceType.Ore ? 5 : 4;
         public float MineTime => type == ResourceType.Ore ? 2.0f : 2.5f;
@@ -38,7 +39,11 @@ namespace RTS
                 {
                     n.radius = 0.9f;
                     // glowing pool in the crater so vents read as flux from far away
-                    Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.08f, 0), new Vector3(0.9f, 0.01f, 0.9f), Visuals.Unlit(new Color(0.6f, 1f, 0.35f, 0.85f)), false);
+                    if (fluxPool == null) fluxPool = new Material(Resources.Load<Shader>("Frontier/Flux"));
+                    var pool = Visuals.Prim(PrimitiveType.Quad, go.transform, new Vector3(0, .09f, 0),
+                        new Vector3(.86f, .86f, 1), fluxPool, false);
+                    pool.transform.localRotation = Quaternion.Euler(90f, 0, 0);
+                    pool.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 }
             }
             else if (type == ResourceType.Ore)
@@ -90,7 +95,7 @@ namespace RTS
             depleted = true;
             World.I.grid.SetRect(cell.x, cell.y, 1, 1, 0);
             World.I.resources.Remove(this);
-            Destroy(gameObject);
+            RuntimeObjects.Destroy(gameObject);
         }
     }
 }

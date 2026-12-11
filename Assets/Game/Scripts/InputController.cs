@@ -14,8 +14,8 @@ namespace RTS
         public enum Mode { Normal, Placing, AttackTarget, AbilityTarget, PowerTarget }
 
         public Mode mode = Mode.Normal;
-        public BuildingDef placingDef;
-        public AbilityDef targetingAbility;   // the ability waiting for a target in Mode.AbilityTarget
+        [System.NonSerialized] public BuildingDef placingDef;
+        [System.NonSerialized] public AbilityDef targetingAbility;   // the ability waiting for a target in Mode.AbilityTarget
         /// <summary>Moorings: the hulk being placed in Mode.Placing (null when placing a new structure).</summary>
         public Building mooring;
         public bool boxArmed;          // touch: the next drag draws a selection box

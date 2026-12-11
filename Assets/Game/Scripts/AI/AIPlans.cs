@@ -339,6 +339,13 @@ namespace RTS
             }
         }
 
+        internal void UpdateExplored(byte[] state)
+        {
+            for (int i = 0; i < visible.Length; i++)
+                if (visible[i]) state[i] = 2;
+                else if (state[i] == 2) state[i] = 1;
+        }
+
         public bool IsVisible(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && visible[y * w + x];
         public bool IsVisible(Vector3 p) => IsVisible(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z));
 

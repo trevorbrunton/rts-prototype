@@ -9,7 +9,7 @@ namespace RTS
     public partial class Building
     {
         /// <summary>The upgrade being researched here, or null.</summary>
-        public UpgradeDef research;
+        [System.NonSerialized] public UpgradeDef research;
         public float researchTimer, researchTime;
         int researchLevel;
 

@@ -27,6 +27,19 @@
 # in the usual Hub place).
 set -u
 ROUND=${1:?round name, e.g. round-1}; N=${2:-20}; PAR=${3:-8}
+# These values become path components and shell arithmetic operands below.
+[[ "$ROUND" != . && "$ROUND" != .. && "$ROUND" != */* ]] || { echo "ROUND must be one directory name" >&2; exit 2; }
+[[ "$N" == <-> && "$PAR" == <-> ]] && (( N > 0 && PAR > 0 && N % 2 == 0 )) || {
+  echo "MATCHES_PER_PAIRING must be positive and even; PARALLEL must be positive" >&2; exit 2
+}
+FPAIRS=(${=${FACTIONS:-0:1 0:2 1:2}})
+PAIRS=(${=${DIFFS:-easy:easy normal:normal hard:hard hard:normal normal:easy hard:easy}})
+for pair in "${PAIRS[@]}"; do
+  [[ "$pair" == (easy|normal|hard):(easy|normal|hard) ]] || { echo "Invalid difficulty pairing: $pair" >&2; exit 2; }
+done
+for pair in "${FPAIRS[@]}"; do
+  [[ "$pair" == [0-2]:[0-2] ]] || { echo "Invalid faction pairing: $pair" >&2; exit 2; }
+done
 if [ "$(uname)" = Linux ]; then
   UNITY=${UNITY:-$HOME/Unity/Hub/Editor/6000.6.11f1/Editor/Unity}
   BUILD=(-executeMethod RTS.EditorTools.BuildTools.BuildLinux -rts-dev -buildTarget Linux64)
@@ -38,12 +51,11 @@ else
 fi
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$ROOT/Logs/selfplay/$ROUND
-(( N % 2 == 0 )) || { echo "MATCHES_PER_PAIRING must be even so both slots play both factions equally"; exit 1; }
-rm -rf "$OUT"; mkdir -p "$OUT" "$ROOT/docs/selfplay"
+rm -rf "$OUT" && mkdir -p "$OUT" "$ROOT/docs/selfplay" || exit 1
 if [ "${NO_BUILD:-0}" = 1 ]; then
   [ -e "$ROOT/$PLAYER_OUT" ] && { [ "$(uname)" != Linux ] || [ -x "$ROOT/$PLAYER_OUT" ]; } || { echo "NO_BUILD=1 but no player at $PLAYER_OUT"; exit 1; }
 else
-  perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -quit -logFile "$OUT/build.log" $BUILD -rts-out "$ROOT/$PLAYER_OUT"
+  perl -e 'alarm 1200; exec @ARGV' "$UNITY" -batchmode -nographics -projectPath "$ROOT" -quit -logFile "$OUT/build.log" $BUILD -rts-out "$ROOT/$PLAYER_OUT" || exit 1
   grep -q "RTS build: Succeeded" "$OUT/build.log" || { echo "build failed"; exit 1; }
 fi
 MIRROR=(); [ "${MIRROR_STARTS:-0}" = 1 ] && MIRROR=(-rts-mirror-starts)
@@ -58,8 +70,6 @@ EXTRA=()
 [ "${BRAIN:-0}" = 1 ] && EXTRA+=(-rts-brain)
 [ "${FIGHTS:-0}" = 1 ] && EXTRA+=(-rts-fights)
 [ -n "${TUNING:-}" ] && EXTRA+=(-rts-tuning "$(cd "$(dirname "$TUNING")" && pwd)/$(basename "$TUNING")")
-FPAIRS=(${=${FACTIONS:-0:1 0:2 1:2}})
-PAIRS=(${=${DIFFS:-easy:easy normal:normal hard:hard hard:normal normal:easy hard:easy}})
 # matches per process. The player swaps sides every other match, starting with the factions given; a batch that
 # starts on an odd match number starts swapped, so slot 0's faction follows the seed's parity across batches of any
 # size and the split is exactly even whenever MATCHES_PER_PAIRING is.
@@ -96,4 +106,4 @@ for job in $jobs_list; do
   if (( got != $4 )); then echo "$(basename "$log"): $got of $4 results" | tee -a "$OUT/incomplete.txt"; fi
 done
 [ -f "$OUT/incomplete.txt" ] && echo "WARNING: incomplete batches (above); the report covers only the matches that finished"
-python3 -I "$ROOT/tools/selfplay_report.py" "$OUT" "$ROOT/docs/selfplay/$ROUND-data.md" "$ROUND"
+python3 -I "$ROOT/tools/selfplay_report.py" -- "$OUT" "$ROOT/docs/selfplay/$ROUND-data.md" "$ROUND"

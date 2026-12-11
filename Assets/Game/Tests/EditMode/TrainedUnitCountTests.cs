@@ -1,6 +1,5 @@
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RTS.Tests
 {
@@ -12,7 +11,6 @@ namespace RTS.Tests
         [SetUp]
         public void MakeGameManager()
         {
-            LogAssert.ignoreFailingMessages = true;   // see MatchSnapshotTests: Destroy outside play mode logs an error
             gmObject = new GameObject("test gm");
             gmObject.AddComponent<GameManager>().scenario = ScenarioId.Skirmish;
         }
@@ -22,14 +20,12 @@ namespace RTS.Tests
         {
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             Object.DestroyImmediate(gmObject);
-            LogAssert.ignoreFailingMessages = false;
         }
 
         [Test]
         public void ScenarioSpawnsAreNotCountedAsTrained()
         {
             // CodeRabbit 4755209598: builtByType counted the six starting workers as trained
-            LogAssert.ignoreFailingMessages = true;
             var w = World.Create(40, 40);
             var p = w.AddPlayer("A", Factions.Compact, Color.blue, true);
             var worker = Factions.Compact.WorkerDef;

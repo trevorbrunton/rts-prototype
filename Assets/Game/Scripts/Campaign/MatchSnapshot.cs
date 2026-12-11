@@ -38,23 +38,31 @@ namespace RTS
                 elapsed = w.elapsed,
             };
             foreach (var p in w.players)
-                s.players.Add(new PlayerSave { ore = p.ore, flux = p.flux, oreGathered = p.oreGathered, fluxGathered = p.fluxGathered, unitsBuilt = p.unitsBuilt, unitsLost = p.unitsLost, kills = p.kills, salvaged = p.salvaged, oreFromDebris = p.oreFromDebris, upgrades = (int[])p.upgradeLevel.Clone() });
-            // the computer's last base move (Moorings), so a load doesn't let it move again at once
-            foreach (var p in w.players) if (p.id < s.players.Count) s.players[p.id].team = p.team;
-            foreach (var ai in new List<AIController>(gm.moreAIs) { gm.ai, gm.localAI })
-                if (ai != null && ai.Owner != null && ai.Owner.id < s.players.Count) s.players[ai.Owner.id].lastRelocation = ai.LastRelocation;
-            // a fallen commander's remaining wait, so a load doesn't restart it
-            if (gm.commanders != null)
-                foreach (var p in w.players) if (p.id < s.players.Count) s.players[p.id].commanderRespawn = gm.commanders.RespawnLeft(p);
-            foreach (var p in w.players)
             {
-                if (p.id >= s.players.Count) continue;
-                // a strike that hasn't landed isn't saved: its cost and its use come back
-                float power = p.power; int uses = p.powerUses;
-                for (int k = gm.PendingPowersFor(p); k > 0 && uses > 0; k--) { uses--; power += FactionPowers.Cost(uses); }
-                s.players[p.id].power = Mathf.Min(FactionPowers.Cap, power); s.players[p.id].powerUses = uses;
+                // A strike that hasn't landed is refunded in the snapshot.
+                float power = p.power;
+                int uses = p.powerUses;
+                for (int k = gm.PendingPowersFor(p); k > 0 && uses > 0; k--)
+                {
+                    uses--;
+                    power += FactionPowers.Cost(uses);
+                }
+                s.players.Add(new PlayerSave
+                {
+                    team = p.team, ore = p.ore, flux = p.flux, oreGathered = p.oreGathered, fluxGathered = p.fluxGathered,
+                    unitsBuilt = p.unitsBuilt, unitsLost = p.unitsLost, kills = p.kills, salvaged = p.salvaged,
+                    oreFromDebris = p.oreFromDebris, upgrades = (int[])p.upgradeLevel.Clone(),
+                    commanderRespawn = gm.commanders?.RespawnLeft(p) ?? 0f,
+                    power = Mathf.Min(FactionPowers.Cap, power), powerUses = uses, keystones = new List<string>(p.keystones),
+                });
             }
-            foreach (var p in w.players) if (p.id < s.players.Count) s.players[p.id].keystones = new List<string>(p.keystones);
+            void SaveRelocation(AIController ai)
+            {
+                if (ai?.Owner != null) s.players[ai.Owner.id].lastRelocation = ai.LastRelocation;
+            }
+            foreach (var ai in gm.moreAIs) SaveRelocation(ai);
+            SaveRelocation(gm.ai);
+            SaveRelocation(gm.localAI);
             // a keystone being dedicated isn't saved either: its cost comes back
             foreach (var b in w.buildings)
                 if (b != null && b.alive && b.keystone != null && b.owner != null && b.owner.id < s.players.Count)
@@ -140,6 +148,8 @@ namespace RTS
         {
             int skipped = 0;
             w.ClearEntities();
+            // Unit creation reads armour research, and replaying a transit order checks the saved alliance.
+            RestorePlayers(w, s);
 
             var nodes = new Dictionary<Vector2Int, ResourceNode>();
             foreach (var rs in s.resources)
@@ -265,28 +275,6 @@ namespace RTS
                 u.RestorePhase(us.phaseLeft, new Vector3(us.phaseX, 0f, us.phaseZ), us.hasPhaseFrom ? new Vector3(us.phaseFromX, 0f, us.phaseFromZ) : (Vector3?)null);
             }
 
-            // stats last: spawning counts as "built"
-            for (int i = 0; i < w.players.Count && i < s.players.Count; i++)
-            {
-                var p = w.players[i]; var ps = s.players[i];
-                if (ps.team >= 0) p.team = ps.team;
-                p.ore = Mathf.Max(0f, ps.ore); p.flux = Mathf.Max(0f, ps.flux);
-                p.oreGathered = ps.oreGathered; p.fluxGathered = ps.fluxGathered;
-                p.power = Mathf.Clamp(ps.power, 0f, FactionPowers.Cap); p.powerUses = Mathf.Max(0, ps.powerUses);
-                p.unitsBuilt = ps.unitsBuilt; p.unitsLost = ps.unitsLost; p.kills = ps.kills; p.salvaged = ps.salvaged; p.oreFromDebris = Mathf.Max(0f, ps.oreFromDebris);
-                // researched upgrade levels (older saves have none); research in progress isn't saved and restarts from zero
-                if (ps.upgrades != null)
-                    for (int u = 0; u < p.upgradeLevel.Length && u < ps.upgrades.Length; u++) p.upgradeLevel[u] = Mathf.Max(0, ps.upgrades[u]);
-                p.keystones.Clear(); p.keystonePending.Clear();
-                if (ps.keystones != null)
-                    foreach (var id in ps.keystones)
-                    {
-                        var k = System.Array.Find(p.faction.keystones, x => x.id == id);   // an id this build doesn't know is skipped
-                        if (k != null && Keystones.ChosenAt(p, k.tier) == null) p.keystones.Add(id);   // one per tier, whatever the file says
-                    }
-                p.RefreshKeystones();
-            }
-
             w.elapsed = s.elapsed;
             if (gm.waves != null && s.waves != null && s.waves.present)
             {
@@ -300,8 +288,8 @@ namespace RTS
                 var mask = FogCodec.Decode(s.fogExplored, w.width * w.height);
                 if (mask != null) w.fog.LoadExplored(mask);
                 else if (!string.IsNullOrEmpty(s.fogExplored)) warning = (warning == null ? "" : warning + " ") + "Explored map could not be restored.";
-                w.fog.Refresh();
             }
+            w.RefreshVisionNow();
             // the computer opponent starts afresh on top of its restored base
             if (gm.ai != null)
             {
@@ -322,6 +310,30 @@ namespace RTS
             if (skipped > 0) warning = (warning == null ? "" : warning + " ") + skipped + " saved item(s) were not recognised and were left out.";
             if (noRoom > 0) warning = (warning == null ? "" : warning + " ") + noRoom + " saved structure(s) adrift that can no longer cast off (a Berth, Slipway, Wreckyard or Gun Mast) found no open ground anywhere on the map to moor on and were left out.";
             return warning;
+        }
+
+        static void RestorePlayers(World w, SaveGame s)
+        {
+            for (int i = 0; i < w.players.Count && i < s.players.Count; i++)
+            {
+                var p = w.players[i]; var ps = s.players[i];
+                if (ps.team >= 0) p.team = ps.team;
+                p.ore = Mathf.Max(0f, ps.ore); p.flux = Mathf.Max(0f, ps.flux);
+                p.oreGathered = ps.oreGathered; p.fluxGathered = ps.fluxGathered;
+                p.power = Mathf.Clamp(ps.power, 0f, FactionPowers.Cap); p.powerUses = Mathf.Max(0, ps.powerUses);
+                p.unitsBuilt = ps.unitsBuilt; p.unitsLost = ps.unitsLost; p.kills = ps.kills; p.salvaged = ps.salvaged; p.oreFromDebris = Mathf.Max(0f, ps.oreFromDebris);
+                // researched upgrade levels (older saves have none); research in progress isn't saved and restarts from zero
+                if (ps.upgrades != null)
+                    for (int u = 0; u < p.upgradeLevel.Length && u < ps.upgrades.Length; u++) p.upgradeLevel[u] = Mathf.Clamp(ps.upgrades[u], 0, p.faction.Upgrade((UpgradeType)u).MaxLevel);
+                p.keystones.Clear(); p.keystonePending.Clear();
+                if (ps.keystones != null)
+                    foreach (var id in ps.keystones)
+                    {
+                        var k = System.Array.Find(p.faction.keystones, x => x.id == id);   // an id this build doesn't know is skipped
+                        if (k != null && Keystones.ChosenAt(p, k.tier) == null) p.keystones.Add(id);   // one per tier, whatever the file says
+                    }
+                p.RefreshKeystones();
+            }
         }
 
         /// <summary>Order by name; numbers and names this build doesn't know (another branch's orders) load as Idle.</summary>

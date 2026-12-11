@@ -7,7 +7,7 @@ namespace RTS
 
     public partial class Unit : Entity
     {
-        public UnitDef def;
+        [System.NonSerialized] public UnitDef def;
         public OrderType order = OrderType.Idle;
         public Vector3 destination;
         public Entity target;
@@ -22,6 +22,7 @@ namespace RTS
         /// <summary>Squad games: keeps a slot behind the commander and fights near it (CommanderDirector).</summary>
         public bool followsCommander;
 
+        readonly List<Vector3> waypoints = new List<Vector3>();
         List<Vector3> path;
         int pathIdx;
         Vector3 pathGoal;
@@ -57,8 +58,7 @@ namespace RTS
             {
                 u.model = modelT;
                 Art.AddPickCollider(go, new Vector3(def.radius * 2f, def.Height, def.radius * 2f), new Vector3(0, def.Height * 0.5f, 0));
-                // owner colour disc under the model so ownership reads at a glance
-                u.ownerDisc = Visuals.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0, 0.02f, 0), new Vector3(def.radius * 1.6f, 0.01f, def.radius * 1.6f), Visuals.Unlit(new Color(owner.color.r, owner.color.g, owner.color.b, 0.3f)), false);
+                u.ownerDisc = Visuals.GroundMark(go.transform, "Contact", owner.color, def.radius * 2.80f, 0.022f);
                 topY = def.Height;
                 u.motion.Init(modelT, null, def.model);
             }
@@ -84,7 +84,7 @@ namespace RTS
                 u.carryVisual = Visuals.Prim(PrimitiveType.Cube, go.transform, new Vector3(0, topY + 0.35f, -0.1f), Vector3.one * 0.3f, Visuals.Lit(Color.white), false);
                 u.carryVisual.SetActive(false);
             }
-            u.selectionRing = Visuals.SelectionRing(go.transform, def.radius, new Color(0.3f, 1f, 0.4f));
+            u.selectionRing = Visuals.SelectionRing(go.transform, def.radius, new Color(.58f, 1f, .87f));
             if (def.ability != null && def.ability.kind == AbilityKind.Phase)
             {
                 // while phased the model is hidden and its owner sees only this faint shimmer (enemies see nothing)
@@ -424,7 +424,8 @@ namespace RTS
 
         void SetPath(Vector3 goal)
         {
-            path = World.I.grid.FindPath(Pos, goal);
+            World.I.grid.FindPath(Pos, goal, waypoints);
+            path = waypoints;
             pathIdx = 0;
             pathGoal = goal;
             stuckTimer = 0f;

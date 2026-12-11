@@ -1,6 +1,5 @@
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RTS.Tests
 {
@@ -17,7 +16,6 @@ namespace RTS.Tests
         [SetUp]
         public void MakeWorld()
         {
-            LogAssert.ignoreFailingMessages = true;   // Destroy outside play mode logs an error
             gmObject = new GameObject("test gm");
             gmObject.AddComponent<GameManager>().scenario = ScenarioId.Campaign;
             w = World.Create(96, 96);
@@ -32,7 +30,6 @@ namespace RTS.Tests
             Object.DestroyImmediate(gmObject);
             var fx = GameObject.Find("Effects");
             if (fx != null) Object.DestroyImmediate(fx);
-            LogAssert.ignoreFailingMessages = false;
         }
 
         static MissionDef ColdSalvage => CampaignDefs.Missions[CampaignDefs.IndexOf("cold_salvage")];
@@ -42,7 +39,6 @@ namespace RTS.Tests
         [Test]
         public void TheSalvageCampIsPaidForAndWorthTheObjective()
         {
-            LogAssert.ignoreFailingMessages = true;
             Scenarios.SalvageCamp(w, compact);
             float worth = 0f;
             int n = 0;
@@ -56,7 +52,6 @@ namespace RTS.Tests
         [Test]
         public void KillingTheCampPaysTheDriftSalvage()
         {
-            LogAssert.ignoreFailingMessages = true;
             Scenarios.SalvageCamp(w, compact);
             var raider = w.SpawnUnit(drift.faction.Unit("scrapjack"), drift, new Vector3(60, 0, 60));
             var picket = w.units.Find(u => u.owner == compact && !u.IsWorker);
@@ -73,7 +68,6 @@ namespace RTS.Tests
         [Test]
         public void AStructureBuiltByTheWrecksDoesNotCountAsMooredThere()
         {
-            LogAssert.ignoreFailingMessages = true;
             var f = drift.faction;
             var site = w.grid.WorldToCell(Scenarios.WreckMoorSite);
             var berth = w.SpawnBuilding(f.Building(f.supply), drift, site, true);
@@ -84,7 +78,6 @@ namespace RTS.Tests
         [Test]
         public void TheMooringMooredByTheWrecksCounts()
         {
-            LogAssert.ignoreFailingMessages = true;
             var f = drift.faction;
             // only the Mooring casts off (Trevor, 2 Dec 2026), so Cold Salvage moves the Mooring itself
             var hq = w.SpawnBuilding(f.Building(f.hq), drift, new Vector2Int(10, 10), true);

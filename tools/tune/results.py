@@ -46,9 +46,8 @@ def parse(line):
 
 
 def read_lines(lines):
-    lines = list(lines)
-    fun = selfplay_report.parse_fun(lines)   # by seed; one log's seeds are distinct
-    out = [parse(l) for l in lines if MARK in l]
+    results, fun, _, _ = selfplay_report.read_log(lines)
+    out = [parse(line) for line in results]
     for m in out:
         m.fun = fun.get(str(m.seed)) or {}
     return out

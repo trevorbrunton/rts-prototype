@@ -212,7 +212,9 @@ namespace RTS
             if (float.IsNaN(s.elapsed) || float.IsInfinity(s.elapsed) || s.elapsed < 0f) return "The save's game time is invalid.";
             if (s.players == null || s.players.Count == 0) return "The save has no players.";
             foreach (var p in s.players)
-                if (p == null || !Finite(p.lastRelocation)) return "The save has a player with a bad state.";
+                if (p == null || !Finite(p.lastRelocation) || !Finite(p.commanderRespawn) || !Finite(p.ore)
+                    || !Finite(p.flux) || !Finite(p.oreGathered) || !Finite(p.fluxGathered)
+                    || !Finite(p.salvaged) || !Finite(p.oreFromDebris) || !Finite(p.power)) return "The save has a player with a bad state.";
             s.units ??= new List<UnitSave>();
             s.buildings ??= new List<BuildingSave>();
             s.resources ??= new List<ResourceSave>();
@@ -220,6 +222,8 @@ namespace RTS
             s.mission ??= new MissionSave();
             s.mission.objectives ??= new List<ObjectiveSave>();
             s.surge ??= new SurgeSave();
+            if (!Finite(s.shipHealth) || !Finite(s.shipSight) || !Finite(s.shipGather) || !Finite(s.crewStructure)
+                || !Finite(s.waves.nextWaveAt) || !Finite(s.mission.counter)) return "The save has an invalid mission state.";
             if (s.surge.present)
             {
                 if (sc != ScenarioId.Skirmish) return "The save has a Seam Surge outside a skirmish.";
@@ -229,6 +233,8 @@ namespace RTS
             foreach (var u in s.units)
             {
                 if (u == null || string.IsNullOrEmpty(u.def) || u.owner < 0 || u.owner >= s.players.Count) return "The save has a unit with a bad owner or type.";
+                if (!Finite(u.x) || !Finite(u.z) || !Finite(u.destX) || !Finite(u.destZ) || !Finite(u.rotY) || !Finite(u.hp))
+                    return "The save has a unit with invalid movement or health.";
                 if (!Finite(u.phaseLeft) || u.phaseLeft < 0f || !Finite(u.phaseX) || !Finite(u.phaseZ) || !Finite(u.abilityCd) || u.abilityCd < 0f
                     || !Finite(u.phaseFromX) || !Finite(u.phaseFromZ))
                     return "The save has a unit with a bad ability state.";
@@ -237,6 +243,8 @@ namespace RTS
             foreach (var b in s.buildings)
             {
                 if (b == null || string.IsNullOrEmpty(b.def) || b.owner < 0 || b.owner >= s.players.Count) return "The save has a structure with a bad owner or type.";
+                if (!Finite(b.hp) || !Finite(b.progress) || !Finite(b.prodTimer) || !Finite(b.rallyX) || !Finite(b.rallyZ))
+                    return "The save has a structure with invalid health, production or rally point.";
                 if (!Finite(b.debrisUsed) || b.debrisUsed < 0f) return "The save has a structure with a bad debris pile.";
                 b.queue ??= new List<string>();
                 if (!Finite(b.settle) || b.settle < 0f || !Finite(b.gateCd) || b.gateCd < 0f) return "The save has a structure with a bad mooring or gate state.";
@@ -361,13 +369,18 @@ namespace RTS
             var mask = new byte[length];
             if (data.Length == 0) return length == 0 ? mask : null;
             int pos = 0; byte cur = 0;
-            foreach (var part in data.Split(','))
+            int start = 0;
+            while (true)
             {
+                int end = data.IndexOf(',', start);
+                var part = end < 0 ? data.AsSpan(start) : data.AsSpan(start, end - start);
                 // run > length - pos, not pos + run > length: the sum can overflow and pass the check
                 if (!int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out int run) || run < 0 || run > length - pos) return null;
                 if (cur == 1) for (int i = 0; i < run; i++) mask[pos + i] = 1;
                 pos += run;
                 cur ^= 1;
+                if (end < 0) break;
+                start = end + 1;
             }
             return pos == length ? mask : null;
         }
@@ -494,6 +507,12 @@ namespace RTS
             string text;
             try { text = ReadRecovering(ShipPath, IsCompleteShip); }
             catch (Exception e) { error = e.Message; KeepBadShip(); return new ShipLog(); }
+            if (text != null && string.IsNullOrWhiteSpace(text))
+            {
+                error = "The ship log is empty.";
+                KeepBadShip();
+                return new ShipLog();
+            }
             var log = ShipLog.FromJson(text, out error);
             if (log != null) return log;
             KeepBadShip();
@@ -558,7 +577,11 @@ namespace RTS
         public static void DeleteGauntlet()
         {
             if (GauntletUnwritable) return;
-            try { if (File.Exists(GauntletPath)) File.Delete(GauntletPath); }
+            try
+            {
+                File.Delete(GauntletPath + ".tmp");
+                File.Delete(GauntletPath);
+            }
             catch (Exception e) { Debug.LogWarning("RTS: could not remove the Gauntlet run: " + e.Message); }
         }
 
@@ -588,8 +611,8 @@ namespace RTS
         {
             try
             {
-                if (File.Exists(SavePath)) File.Delete(SavePath);
-                if (File.Exists(SavePath + ".tmp")) File.Delete(SavePath + ".tmp");
+                File.Delete(SavePath + ".tmp");
+                File.Delete(SavePath);
             }
             catch (Exception e) { Debug.LogWarning("RTS: could not delete the save: " + e.Message); }
             hasSave = null;
@@ -607,12 +630,20 @@ namespace RTS
             try { text = ReadRecovering(ProgressPath, IsCompleteProgress); }
             catch (Exception e) { error = e.Message; }
             if (text == null && error == null) return CampaignProgress.New();
+            if (text != null && string.IsNullOrWhiteSpace(text)) error = "Campaign progress file is empty.";
             var p = error == null ? CampaignProgress.FromJson(text, out error) : CampaignProgress.New();
             if (error != null)
             {
-                try { if (File.Exists(ProgressPath)) File.Copy(ProgressPath, BadProgressPath, true); }
+                ProgressNotice = "Campaign progress couldn't be read and was reset.";
+                try
+                {
+                    if (File.Exists(ProgressPath))
+                    {
+                        File.Copy(ProgressPath, BadProgressPath, true);
+                        ProgressNotice += " The old file is kept as campaign.bad.json.";
+                    }
+                }
                 catch (Exception e) { Debug.LogWarning("RTS: could not keep a copy of the unreadable progress file: " + e.Message); }
-                ProgressNotice = "Campaign progress couldn't be read and was reset. The old file is kept as campaign.bad.json.";
             }
             return p;
         }

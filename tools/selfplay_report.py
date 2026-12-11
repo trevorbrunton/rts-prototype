@@ -2,11 +2,11 @@
 
 usage: python3 tools/selfplay_report.py LOG_DIR OUT.md ROUND_NAME
 """
+import argparse
 import glob
 import os
 import re
 import statistics as st
-import sys
 from collections import defaultdict
 
 
@@ -79,24 +79,24 @@ def mix(side):
 FACTION_ORDER = ["compact", "drift", "seamkin"]   # menu order (Factions.All)
 
 
-def parse_fun(lines):
-    """The "RTS aitest fun:" lines of one log (FunMeter.cs), by seed. Logs from before the fun meter have none."""
-    out = {}
-    for l in lines:
-        if "RTS aitest fun:" in l:
-            kv = parse_kv(l.split("RTS aitest fun:", 1)[1])
-            out[kv.get("seed")] = kv
-    return out
-
-
-def parse_surge(lines):
-    """The "RTS aitest surge:" lines of one log (SeamSurge.cs, objective.seamSurge = 1), by seed. None without the rule."""
-    out = {}
-    for l in lines:
-        if "RTS aitest surge:" in l:
-            kv = parse_kv(l.split("RTS aitest surge:", 1)[1])
-            out[kv.get("seed")] = kv
-    return out
+def read_log(lines):
+    """Read one batch once. Summary events can appear before or after their match result."""
+    results = []
+    fun = {}
+    surge = {}
+    exceptions = 0
+    for line in lines:
+        if "Exception" in line:
+            exceptions += 1
+        if "RTS aitest result:" in line:
+            results.append(line)
+        elif "RTS aitest fun:" in line:
+            values = parse_kv(line.split("RTS aitest fun:", 1)[1])
+            fun[values.get("seed")] = values
+        elif "RTS aitest surge:" in line:
+            values = parse_kv(line.split("RTS aitest surge:", 1)[1])
+            surge[values.get("seed")] = values
+    return results, fun, surge, exceptions
 
 
 def surge_row(ms):
@@ -220,15 +220,19 @@ def pct(a, b):
 
 
 def main():
-    log_dir, out_path, round_name = sys.argv[1], sys.argv[2], sys.argv[3]
+    parser = argparse.ArgumentParser(description="Generate a Markdown report from self-play logs.")
+    parser.add_argument("log_dir")
+    parser.add_argument("out_path")
+    parser.add_argument("round_name")
+    args = parser.parse_args()
+    log_dir, out_path, round_name = args.log_dir, args.out_path, args.round_name
     matches = []
     exceptions_total = 0
     missing = []
-    for path in sorted(glob.glob(os.path.join(log_dir, "*-vs-*.log"))):
-        lines = [l for l in open(path, errors="replace") if "RTS aitest result:" in l]
-        fun = parse_fun(open(path, errors="replace"))
-        surge = parse_surge(open(path, errors="replace"))
-        exceptions_total += sum(1 for l in open(path, errors="replace") if "Exception" in l)
+    for path in sorted(glob.glob(os.path.join(glob.escape(log_dir), "*-vs-*.log"))):
+        with open(path, errors="replace") as log:
+            lines, fun, surge, exceptions = read_log(log)
+        exceptions_total += exceptions
         if not lines:
             missing.append(os.path.basename(path))
         for l in lines:
@@ -492,10 +496,13 @@ def main():
         w(f"- Processes with no result line (crash or time limit): {', '.join(missing)}")
     incomplete = os.path.join(log_dir, "incomplete.txt")
     if os.path.exists(incomplete):
+        with open(incomplete) as batches:
+            details = "; ".join(line.strip() for line in batches if line.strip())
         w("- **Incomplete batches** (fewer result lines than matches asked for): "
-          + "; ".join(l.strip() for l in open(incomplete) if l.strip()))
+          + details)
     w("")
-    open(out_path, "w").write("\n".join(lines) + "\n")
+    with open(out_path, "w") as report:
+        report.write("\n".join(lines) + "\n")
     print(f"wrote {out_path}: {n} matches")
 
 

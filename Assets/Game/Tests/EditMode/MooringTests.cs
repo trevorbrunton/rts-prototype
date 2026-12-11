@@ -1,6 +1,5 @@
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RTS.Tests
 {
@@ -16,14 +15,11 @@ namespace RTS.Tests
         public void CleanUp()
         {
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
-            LogAssert.ignoreFailingMessages = false;
         }
 
         /// <summary>A 40x40 world with the Drift in slot 0 and the Compact in slot 1 (no human: no HUD or sound).</summary>
         static World NewWorld()
         {
-            // building units removes primitive colliders with Destroy, which Unity reports as an error outside play mode
-            LogAssert.ignoreFailingMessages = true;
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             var w = World.Create(40, 40);
             w.AddPlayer("Drift", Factions.Drift, Color.yellow, false);
@@ -334,7 +330,6 @@ namespace RTS.Tests
         {
             // CodeRabbit on PR #7: with no valid cell within the 24-ring search, Reachable returned the unchecked point,
             // so a hulk sent to the middle of a big sealed pocket stopped inside it
-            LogAssert.ignoreFailingMessages = true;
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             var w = World.Create(120, 120);
             w.AddPlayer("Drift", Factions.Drift, Color.yellow, false);
@@ -400,7 +395,6 @@ namespace RTS.Tests
 
         static World PhaseWorld()
         {
-            LogAssert.ignoreFailingMessages = true;
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             var w = World.Create(40, 40);
             w.AddPlayer("Drift", Factions.Drift, Color.yellow, false);

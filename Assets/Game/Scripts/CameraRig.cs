@@ -9,7 +9,7 @@ namespace RTS
         public Camera cam;
         public Vector3 focus = new Vector3(20, 0, 20);
         public float distance = 30f, minDistance = 12f, maxDistance = 60f;
-        public float pitch = 56f;
+        public float pitch = 51f;
         public bool edgeScroll = true;
         Vector3 lastMiddleMouse;
 
@@ -34,7 +34,7 @@ namespace RTS
             cam.farClipPlane = 400f;
             cam.allowDynamicResolution = true;   // the Low tier renders the world at 70% on phones (QualityTier.ApplyRenderScale)
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.04f, 0.05f, 0.08f);
+            cam.backgroundColor = new Color(0.064f, 0.094f, 0.125f);
             Apply();
         }
 

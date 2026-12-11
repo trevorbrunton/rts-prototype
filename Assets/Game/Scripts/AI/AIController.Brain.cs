@@ -14,9 +14,6 @@ namespace RTS
         StrategyPreset preset;
         float lastRaidAt = -999f;
 
-        /// <summary>The stance the strategy layer holds (BuildUp when the layer is off).</summary>
-        public Stance CurrentStance => stance.Current;
-
         bool Holds(Stance s) => profile.strategyLayer && stance.Current == s;
 
         // ---------- H2: strategy layer ----------

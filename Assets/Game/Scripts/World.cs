@@ -9,10 +9,10 @@ namespace RTS
         public static World I;
         public static Transform Root => I.transform;
 
-        public MapGrid grid;
+        [System.NonSerialized] public MapGrid grid;
         public int width, height;
         public readonly List<Player> players = new List<Player>();
-        public Player local;
+        [System.NonSerialized] public Player local;
         public readonly List<Unit> units = new List<Unit>();
         public readonly List<Building> buildings = new List<Building>();
         public readonly List<ResourceNode> resources = new List<ResourceNode>();
@@ -21,7 +21,7 @@ namespace RTS
         /// <summary>Sites the computer players leave alone (a mission's moor ground or contested middle). Empty in a skirmish.</summary>
         public readonly List<Vector2Int> aiSkipsSites = new List<Vector2Int>();
         public readonly List<Entity> selection = new List<Entity>();
-        public FogOfWar fog;
+        [System.NonSerialized] public FogOfWar fog;
         public float elapsed;
         /// <summary>
         /// Seed for gameplay randomness in the next world. Automated runs set it (and SeedFixed) for repeatable matches;
@@ -30,10 +30,10 @@ namespace RTS
         public static int Seed = 1;
         public static bool SeedFixed;
         /// <summary>Gameplay randomness only. Effects, sound and model variety use UnityEngine.Random, so they can't change a match.</summary>
-        public System.Random rng;
+        [System.NonSerialized] public System.Random rng;
         readonly List<VisionMap> visions = new List<VisionMap>();
         float visionTimer;
-        public Vector3? lastAlertPos;
+        [System.NonSerialized] public Vector3? lastAlertPos;
         float lastAttackAlert = -99f;
 
         public static World Create(int w, int h)
@@ -48,7 +48,11 @@ namespace RTS
             return world;
         }
 
-        void OnDestroy() { if (I == this) I = null; }
+        void OnDestroy()
+        {
+            fog?.Dispose();
+            if (I == this) I = null;
+        }
 
         public Player AddPlayer(string name, FactionDef faction, Color color, bool human)
         {
@@ -61,15 +65,15 @@ namespace RTS
 
         // ---------- Spawning ----------
 
-        /// <summary>
-        /// Puts a unit on the map. <paramref name="trained"/>: it came out of production, so it counts in units built
-        /// and gives salvage when killed (scenario spawns such as the starting workers, waves and restored saves don't).
-        /// </summary>
         /// <summary>Called for every unit that enters the match (weekly mutations scale them).</summary>
         public System.Action<Unit> unitSpawned;
         /// <summary>Called for every structure placed or spawned (the opening doctrine scales the player's).</summary>
         public System.Action<Building> buildingSpawned;
 
+        /// <summary>
+        /// Puts a unit on the map. <paramref name="trained"/>: it came out of production, so it counts in units built
+        /// and gives salvage when killed (scenario spawns such as the starting workers, waves and restored saves don't).
+        /// </summary>
         public Unit SpawnUnit(UnitDef def, Player owner, Vector3 pos, bool trained = false)
         {
             var u = Unit.Create(def, owner, pos);
@@ -172,7 +176,7 @@ namespace RTS
         /// </summary>
         public void ClearEntities()
         {
-            static void Kill(GameObject go) { go.SetActive(false); if (Application.isPlaying) Destroy(go); else DestroyImmediate(go); }
+            static void Kill(GameObject go) { go.SetActive(false); RuntimeObjects.Destroy(go); }
             selection.Clear();
             foreach (var u in units) { if (u == null) continue; u.alive = false; Kill(u.gameObject); }
             foreach (var b in buildings)
@@ -248,13 +252,6 @@ namespace RTS
             return false;
         }
 
-        public int CountUnits(Player p)
-        {
-            int n = 0;
-            foreach (var u in units) if (u.owner == p) n++;
-            return n;
-        }
-
         public float Rand(float min, float max) => min + (float)rng.NextDouble() * (max - min);
 
         /// <summary>What a player sees right now, rebuilt a few times a second.</summary>
@@ -268,20 +265,20 @@ namespace RTS
         {
             if (e.owner == viewer || viewer != null && viewer.IsAlly(e.owner)) return true;   // allies share sight (chapter 4)
             if (!e.Targetable) return false;
-            if (viewer == local && viewer.isHuman) return e.visibleToLocal;
+            if (viewer != null && viewer == local && viewer.isHuman) return e.visibleToLocal;
             var v = VisionOf(viewer);
             if (v == null) return true;
             return e is Building b ? v.SeesRect(b.cell, b.def.size) : v.IsVisible(e.Pos);
         }
 
         /// <summary>Recomputes every player's vision now (it otherwise refreshes every 0.2 s). Used after spawning test units.</summary>
-        public void RefreshVisionNow() { RefreshVision(); visionTimer = 0.2f; }
-
-        void RefreshVision()
+        public void RefreshVisionNow()
         {
+            visionTimer = 0.2f;
             foreach (var v in visions) v.Clear();
             foreach (var u in units) if (u.alive && u.owner != null) RevealFor(u.owner, u.Pos, u.vision);
             foreach (var b in buildings) if (b.alive && b.owner != null) RevealFor(b.owner, b.Center, b.vision + b.radius * 0.5f);
+            fog?.Refresh(VisionOf(local));
         }
 
         /// <summary>What a player's units and structures see, every player on its team sees too.</summary>
@@ -404,8 +401,7 @@ namespace RTS
             elapsed += Time.deltaTime;
             RecountSupply();
             visionTimer -= Time.deltaTime;
-            if (visionTimer <= 0f) { visionTimer = 0.2f; RefreshVision(); }
-            fog?.Tick(Time.deltaTime);
+            if (visionTimer <= 0f) RefreshVisionNow();
         }
 
         /// <summary>Recounts every player's supply used and cap (every frame; tests call it directly).</summary>
@@ -429,7 +425,8 @@ namespace RTS
             if (a.IgnoresCrowding && b.IgnoresCrowding) return;
             if (a.IgnoresCrowding && b.owner == a.owner && b.IsWorker) return;
             if (b.IgnoresCrowding && a.owner == b.owner && a.IsWorker) return;
-            float dx = b.Pos.x - a.Pos.x, dz = b.Pos.z - a.Pos.z;
+            Vector3 offset = b.Pos - a.Pos;
+            float dx = offset.x, dz = offset.z;
             float min = a.radius + b.radius;
             float d2 = dx * dx + dz * dz;
             if (d2 >= min * min) return;
@@ -476,7 +473,8 @@ namespace RTS
             for (int i = 0; i < n; i++)
             {
                 var u = units[i];
-                int bx = Mathf.Clamp((int)(u.Pos.x / BucketSize), 0, bucketW - 1), bz = Mathf.Clamp((int)(u.Pos.z / BucketSize), 0, bucketH - 1);
+                Vector3 pos = u.Pos;
+                int bx = Mathf.Clamp((int)(pos.x / BucketSize), 0, bucketW - 1), bz = Mathf.Clamp((int)(pos.z / BucketSize), 0, bucketH - 1);
                 int k = bz * bucketW + bx;
                 bucketNext[i] = bucketHead[k]; bucketHead[k] = i;
             }
@@ -484,7 +482,8 @@ namespace RTS
             {
                 var a = units[i];
                 if (!a.alive) continue;
-                int bx = Mathf.Clamp((int)(a.Pos.x / BucketSize), 0, bucketW - 1), bz = Mathf.Clamp((int)(a.Pos.z / BucketSize), 0, bucketH - 1);
+                Vector3 pos = a.Pos;
+                int bx = Mathf.Clamp((int)(pos.x / BucketSize), 0, bucketW - 1), bz = Mathf.Clamp((int)(pos.z / BucketSize), 0, bucketH - 1);
                 for (int oz = -1; oz <= 1; oz++)
                     for (int ox = -1; ox <= 1; ox++)
                     {
@@ -501,7 +500,8 @@ namespace RTS
             foreach (var u in units)
             {
                 if (!u.alive) continue;
-                Vector3 p = u.Pos;
+                Vector3 original = u.Pos;
+                Vector3 p = original;
                 p.x = Mathf.Clamp(p.x, 0.5f, width - 0.5f);
                 p.z = Mathf.Clamp(p.z, 0.5f, height - 0.5f);
                 var c = grid.WorldToCell(p);
@@ -511,7 +511,7 @@ namespace RTS
                     p = Vector3.MoveTowards(p, free, 6f * dt);
                 }
                 p.y = 0f;
-                u.transform.position = p;
+                if (!p.Equals(original)) u.transform.position = p;
             }
         }
     }

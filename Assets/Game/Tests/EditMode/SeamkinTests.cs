@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace RTS.Tests
 {
@@ -18,14 +17,11 @@ namespace RTS.Tests
         public void CleanUp()
         {
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
-            LogAssert.ignoreFailingMessages = false;
         }
 
         /// <summary>A 40x40 world with the Seamkin in slot 0 and the Compact in slot 1, both seeing by their own vision.</summary>
         static World NewWorld()
         {
-            // building units removes primitive colliders with Destroy, which Unity reports as an error outside play mode
-            LogAssert.ignoreFailingMessages = true;
             if (World.I != null) Object.DestroyImmediate(World.I.gameObject);
             var w = World.Create(40, 40);
             w.AddPlayer("Seamkin", Factions.Seamkin, Color.magenta, false);

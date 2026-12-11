@@ -494,6 +494,12 @@ namespace RTS
             return g;
         }
 
+        void OnDestroy()
+        {
+            RuntimeObjects.Destroy(glow);
+            RuntimeObjects.Destroy(ring);
+        }
+
         /// <summary>0 = cold, 1 = lit.</summary>
         public void SetCharge(float c)
         {
